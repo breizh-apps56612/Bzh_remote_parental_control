@@ -219,7 +219,8 @@ class BoxDashboardActivity : AppCompatActivity() {
         val chart = ActivityChartView(c).apply {
             this.sessions = sess; this.groupNames = groupNames; this.dayStart = dayStart; this.limitMin = limitMin
             weekStarts = starts
-                weekLabels = starts.mapIndexed { i, t -> if (i == 6) "Auj." else fmt.format(java.util.Date(t)).trimEnd('.').replaceFirstChar { ch -> ch.uppercase() } }
+            val fmt = SimpleDateFormat("EEE", Locale.FRANCE)
+            weekLabels = starts.mapIndexed { i, t -> if (i == 6) "Auj." else fmt.format(java.util.Date(t)).trimEnd('.').replaceFirstChar { ch -> ch.uppercase() } }
             onPick = { readout.text = it; readout.setTextColor(Ui.color(c, R.color.ink)) }
         }
         fun stat(v: String, l: String) = LinearLayout(c).apply {
@@ -926,7 +927,6 @@ class BoxDashboardActivity : AppCompatActivity() {
         val w = week ?: run { card.addView(Ui.text(c, loadingText(), 14f, muted = true), Ui.lp(c, 16)); return }
         val now = System.currentTimeMillis()
         val days = (6 downTo 0).map { Usage.addDays(Usage.startOfDay(now), -it) }
-        val fmt = SimpleDateFormat("EEE", Locale.FRANCE)
         val daily = w.optJSONArray("daily")
         val values = days.indices.map { i -> daily?.optLong(i) ?: 0L }
         val total = values.sum()
