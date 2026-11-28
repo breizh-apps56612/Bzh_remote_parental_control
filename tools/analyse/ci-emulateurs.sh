@@ -41,6 +41,16 @@ else ko "Démarrage des émulateurs"; exit 1; fi
 # ---------- 2. Installation ----------
 timeout 180 adb -s $PH install -r -g "$APK_PHONE" >/dev/null 2>&1 && ok "Installation appli téléphone" || ko "Installation appli téléphone"
 timeout 180 adb -s $TV install -r -g "$APK_BOX" >/dev/null 2>&1 && ok "Installation appli Box (TV)" || ko "Installation appli Box (TV)"
+
+# ---------- Nom « Contrat parental » et icône adaptative (Téléphone 2.6.10 / TV 1.4.62) ----------
+AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1); AAPT2=${AAPT%/aapt}/aapt2   # release : chemins res/ raccourcis, on lit la table de ressources
+if [ -n "$AAPT" ]; then
+  bp=$(timeout 60 "$AAPT" dump badging "$APK_PHONE" 2>/dev/null); bt=$(timeout 60 "$AAPT" dump badging "$APK_BOX" 2>/dev/null)
+  [[ $bp == *"application-label:'Contrat parental'"* ]] && ok "Nom de l'appli téléphone" "Contrat parental" || ko "Nom de l'appli téléphone" "attendu : Contrat parental"
+  [[ $bt == *"application-label:'Contrat parental TV'"* ]] && ok "Nom de l'appli Box" "Contrat parental TV" || ko "Nom de l'appli Box" "attendu : Contrat parental TV"
+  timeout 60 "$AAPT2" dump resources "$APK_PHONE" 2>/dev/null | grep -A6 "drawable/ic_launcher$" | grep -q "anydpi-v26" && ok "Icône adaptative téléphone" "Android 8+" || ko "Icône adaptative téléphone" "icône adaptative absente"
+  timeout 60 "$AAPT2" dump resources "$APK_BOX" 2>/dev/null | grep -A6 "drawable/ic_launcher$" | grep -q "anydpi-v26" && ok "Icône adaptative Box" "Android 8+" || ko "Icône adaptative Box" "icône adaptative absente"
+else info "Nom et icône" "aapt introuvable sur le banc"; fi
 # Protection activée comme le ferait le parent dans les Paramètres de la TV
 timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services $PKG_TV/.GuardService
 timeout 20 adb -s $TV shell settings put secure accessibility_enabled 1
