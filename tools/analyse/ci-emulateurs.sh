@@ -42,7 +42,7 @@ else ko "Démarrage des émulateurs"; exit 1; fi
 timeout 180 adb -s $PH install -r -g "$APK_PHONE" >/dev/null 2>&1 && ok "Installation appli téléphone" || ko "Installation appli téléphone"
 timeout 180 adb -s $TV install -r -g "$APK_BOX" >/dev/null 2>&1 && ok "Installation appli Box (TV)" || ko "Installation appli Box (TV)"
 
-# ---------- Nom « Contrat parental » et icône adaptative (Téléphone 2.6.10 / TV 1.4.60) ----------
+# ---------- Nom « Contrat parental » et icône adaptative (Téléphone 2.6.10 / TV 1.4.62) ----------
 AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1)
 if [ -n "$AAPT" ]; then
   bp=$(timeout 60 "$AAPT" dump badging "$APK_PHONE" 2>/dev/null); bt=$(timeout 60 "$AAPT" dump badging "$APK_BOX" 2>/dev/null)
