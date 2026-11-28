@@ -16,8 +16,15 @@ on:
     branches: [ "**", "!dependabot/**" ]   # toute branche : chaque développement est testé avant d'arriver sur main
     paths-ignore: [ "site/**", "**.md" ]
   pull_request:                  # ex. mises à jour Dependabot ; jamais les copies (forks), voir « if » plus bas
+  schedule:
+    - cron: "23 2 * * *"         # chaque nuit sur main : passage COMPLET, filet de sécurité des sous-bancs ciblés
   workflow_dispatch:
     inputs:
+      zones:
+        description: "Zones de la TV à tester"
+        type: choice
+        options: [ "toutes", "ciblées (fichiers changés)" ]
+        default: "toutes"
       api_tv:
         description: "Version Android de la TV (API)"
         type: choice
@@ -44,12 +51,81 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  emulateurs:
+  # Sous-bancs ciblés : d'après les fichiers changés (tools/analyse/zones.py), quelles zones de la TV jouer.
+  # Le socle et la partie téléphone sont toujours joués. Passage complet : nuit, « Run workflow » (par défaut),
+  # stress test, ou [complet] dans le message du commit. La partie TV complète est coupée en deux machines en parallèle.
+  zones:
     if: >-
       github.repository_owner == 'breizh-apps56612' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      groupes: ${{ steps.z.outputs.groupes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 200
+
+      - name: Zones à tester
+        id: z
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          AVANT: ${{ github.event.before || '' }}
+          MSG: ${{ github.event.head_commit.message || '' }}
+          IN_ZONES: ${{ inputs.zones || '' }}
+          STRESS: ${{ (inputs.stress == 'oui' || startsWith(github.ref_name, 'stress/') || contains(github.event.head_commit.message, '[stress]')) && '1' || '0' }}
+        run: |
+          complet=""
+          case "$EVENT" in
+            schedule) complet="passage de la nuit" ;;
+            workflow_dispatch) [[ "$IN_ZONES" == ciblées* ]] || complet="lancé à la main" ;;
+          esac
+          [ "$STRESS" = 1 ] && complet="stress test"
+          grep -qF '[complet]' <<< "$MSG" && complet="[complet] dans le message du commit"
+          if [ -n "$complet" ]; then
+            Z=tout; D="toutes les zones (passage complet : $complet)"
+          else
+            git fetch -q --no-tags --depth=200 origin "+refs/heads/main:refs/remotes/origin/main" || true
+            base=""
+            if [ "$REF" = refs/heads/main ] && [ "$EVENT" = push ]; then
+              [[ "$AVANT" =~ ^[0-9a-f]{40}$ && "$AVANT" != 0000000000000000000000000000000000000000 ]] && git cat-file -e "$AVANT^{commit}" 2>/dev/null && base=$AVANT
+            else
+              base=$(git merge-base origin/main HEAD 2>/dev/null || true)
+            fi
+            if [ -n "$base" ]; then
+              git diff --name-only "$base" HEAD > "$RUNNER_TEMP/fichiers.txt"
+              python3 -I tools/analyse/zones.py < "$RUNNER_TEMP/fichiers.txt" > "$RUNNER_TEMP/zones.txt"
+              Z=$(sed -n 's/^ZONES=//p' "$RUNNER_TEMP/zones.txt"); D=$(sed -n 's/^ZONES_DETAIL=//p' "$RUNNER_TEMP/zones.txt")
+              echo "Fichiers changés depuis ${base:0:7} :"; cat "$RUNNER_TEMP/fichiers.txt"
+            else
+              Z=tout; D="toutes les zones (point de départ des changements introuvable)"
+            fi
+          fi
+          echo "Zones : $D"
+          Z="$Z" D="$D" python3 -I -c '
+          import json, os
+          z, d = os.environ["Z"], os.environ["D"]
+          liste = ["code_parent", "multi", "accueil", "contournement"] if z == "tout" else [x for x in z.split(",") if x]
+          g = [{"nom": "principal", "zones": ",".join(x for x in liste if x != "contournement"), "tel": "1",
+                "artefact": "emulateurs-resultats", "detail": d + (" · contournements sur une 2e machine en parallèle" if "contournement" in liste else "")}]
+          if "contournement" in liste:
+              g.append({"nom": "contournements", "zones": "contournement", "tel": "0",
+                        "artefact": "emulateurs-resultats-contournements", "detail": "contournements par l’enfant, sur une 2e machine en parallèle"})
+          print("groupes=" + json.dumps(g, ensure_ascii=False))' >> "$GITHUB_OUTPUT"
+          { echo "### Sous-bancs"; echo; echo "$D"; } >> "$GITHUB_STEP_SUMMARY"
+
+  emulateurs:
+    needs: zones
+    name: emulateurs (${{ matrix.nom }})
+    runs-on: ubuntu-latest
     timeout-minutes: 95
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.zones.outputs.groupes) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,7 +147,10 @@ jobs:
           API_TV: ${{ inputs.api_tv || '30' }}
           API_PHONE: ${{ inputs.api_phone || '30' }}
           STRESS: ${{ (inputs.stress == 'oui' || startsWith(github.ref_name, 'stress/') || contains(github.event.head_commit.message, '[stress]')) && '1' || '0' }}
-        run: '{ echo "API_TV=$API_TV"; echo "API_PHONE=$API_PHONE"; echo "STRESS=$STRESS"; } >> "$GITHUB_ENV"'
+          GROUPE: ${{ matrix.nom }}
+        run: |
+          [ "$GROUPE" = principal ] || STRESS=0   # stress test : machine principale seulement
+          { echo "API_TV=$API_TV"; echo "API_PHONE=$API_PHONE"; echo "STRESS=$STRESS"; } >> "$GITHUB_ENV"
 
       - name: Activer KVM (accélération des émulateurs)
         run: |
@@ -142,6 +221,10 @@ jobs:
           APK_PHONE: app/build/outputs/apk/release/app-release.apk
           APK_BOX: box/build/outputs/apk/release/box-release.apk
           OUT: ${{ runner.temp }}/emu-resultats
+          ZONES: ${{ matrix.zones }}
+          ZONES_DETAIL: ${{ matrix.detail }}
+          PARTIE_TEL: ${{ matrix.tel }}
+          GROUPE: ${{ matrix.nom }}
         run: |
           for i in $(seq 1 90); do command -v tesseract >/dev/null && break; sleep 2; done   # OCR du code d'appairage
           EMU_MODE=instantane bash tools/analyse/ci-emulateurs.sh
@@ -155,7 +238,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: emulateurs-resultats
+          name: ${{ matrix.artefact }}
           path: ${{ runner.temp }}/emu-resultats
           retention-days: 7
           if-no-files-found: warn

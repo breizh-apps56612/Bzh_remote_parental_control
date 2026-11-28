@@ -9,6 +9,9 @@
 #   OUT                  dossier des résultats (défaut ./emu-resultats) : resume.md, captures/, journaux/
 #   CIBLE                les-deux (défaut, banc normal) | telephone | tv : un seul émulateur (banc « Tous les Android »,
 #                        .github/workflows/matrice.yml, avec IMG, FORMAT, FORMAT_NOM et TOUR_MIN — voir matrice-lib.sh)
+#   ZONES                sous-bancs TV à jouer (tools/analyse/zones.py) : « tout » (défaut si absent), vide = socle seul,
+#                        ou liste parmi code_parent,multi,accueil,contournement. Le socle est toujours joué.
+#   PARTIE_TEL           1 (défaut) : partie téléphone jouée ; 0 : machine des contournements (le téléphone sert juste d'appareil)
 # Code de sortie : 0 si tout est vert, 1 sinon.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -21,6 +24,8 @@ PH=emulator-5554; TV=emulator-5556
 PKG_PH=fr.paul.telecommande; PKG_TV=fr.paul.telecommande.box
 RESUME=$OUT/resume.md; ECHECS=0
 CIBLE=${CIBLE:-les-deux}
+ZONES=${ZONES-tout}; PARTIE_TEL=${PARTIE_TEL:-1}
+zone() { [ "$ZONES" = tout ] || [[ ",$ZONES," == *",$1,"* ]]; }   # zone TV à jouer dans ce passage ?
 cote_tel() { [ "$CIBLE" != tv ]; }          # partie téléphone de ce passage
 cote_tv()  { [ "$CIBLE" != telephone ]; }   # partie TV de ce passage
 api_num() { local a=${1%%[.-]*}; echo "${a:-0}"; }   # « 37.0 » → 37
@@ -47,6 +52,7 @@ if [ "${EMU_DEJA_LA:-0}" = 1 ]; then ok "Émulateurs déjà démarrés (session 
 elif [ "$CIBLE" != les-deux ] && emu_demarrer "$OUT/journaux"; then ok "Démarrage de l'émulateur" "$EMU_SECONDES s, démarrage à froid · appareil $EMU_APPAREIL · écran $EMU_TAILLE"
 elif [ "$CIBLE" = les-deux ] && emu_demarrer "$OUT/journaux"; then ok "Démarrage des deux émulateurs" "$EMU_SECONDES s ($([ "$EMU_REVEIL" = instantane ] && echo "réveil depuis l'instantané" || echo "démarrage à froid"))"
 else ko "Démarrage des émulateurs"; exit 1; fi
+[ -n "${ZONES_DETAIL:-}" ] && info "Sous-banc${GROUPE:+ « $GROUPE »}" "$ZONES_DETAIL"
 
 # ---------- 2. Installation ----------
 installer() { # installer <appareil> <apk> <api> <nom> ; -g (autorisations accordées) n'existe qu'à partir d'Android 6
@@ -164,7 +170,7 @@ cap $PH 03-telephone-apres-monkey
 # Banc normal : la partie téléphone tourne EN MÊME TEMPS que la partie TV (≈ 3 min de gagnées). Ses lignes vont dans un
 # résumé à part, recollé à la fin ; ses échecs sont comptés via un fichier (un sous-shell ne modifie pas ECHECS).
 TEL_PID=
-if cote_tel; then
+if cote_tel && [ "$PARTIE_TEL" = 1 ]; then
   if [ "$CIBLE" = les-deux ]; then
     ( RESUME="$OUT/.resume-telephone.md"; ECHECS=0; : > "$RESUME"; partie_telephone; echo "$ECHECS" > "$OUT/.echecs-telephone" ) &
     TEL_PID=$!
@@ -209,18 +215,22 @@ try:
     print(("OUI " if ok else "NON ") + str(len(s) if isinstance(s, list) else "absent"))
 except Exception as e: print("NON " + str(e)[:80])')
   [[ $r == OUI* ]] && ok "Activité : détail des séances envoyé par la TV" "${r#OUI } séance(s)" || ko "Activité : détail des séances envoyé par la TV" "$r"
-  # Code parent refusé (TV, téléphone, validation) : toujours affiché sur la TV (Box 1.4.58)
+  # Code parent refusé (TV, téléphone, validation) : toujours affiché sur la TV (Box 1.4.58) — zone code_parent
+  if zone code_parent; then
   sortie=$(TV=$TV OUT="$OUT" timeout 240 python3 -I "$HERE/test_code_parent.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-code-parent.txt"
   while IFS='|' read -r etat nom detail; do
     case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
   done <<< "$sortie"
   grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests du code parent" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
-  # Plusieurs téléphones (Téléphone 2.6.11 / Box 1.4.63) : mêmes règles partout, récupérées par un nouveau téléphone, un code parent par téléphone
+  fi
+  # Plusieurs téléphones (Téléphone 2.6.11 / Box 1.4.63) : mêmes règles partout, récupérées par un nouveau téléphone, un code parent par téléphone — zone multi
+  if zone multi; then
   sortie=$(TV=$TV OUT="$OUT" timeout 420 python3 -I "$HERE/test_multi_telephones.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-multi-telephones.txt"
   while IFS='|' read -r etat nom detail; do
     case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
   done <<< "$sortie"
   grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests plusieurs téléphones" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+  fi
 
   # Pastille de profil : retirée en Box 1.4.66 (on vérifie qu'elle n'apparaît plus)
   touche() { for k in "$@"; do timeout 20 adb -s $TV shell input keyevent KEYCODE_$k; sleep 0.8; done; }
@@ -254,6 +264,7 @@ print("\n".join(json.dumps(o) for o in out))' "$@" > "$f"
     sleep 1
   }
   SANS_HID=0
+  if zone accueil; then   # zone accueil : accueil de la TV, pastille retirée, vraies touches de télécommande
   if [ -n "$(timeout 20 adb -s $TV shell ls /system/bin/hid 2>/dev/null | tr -d '\r' | grep -v 'No such')" ]; then info "Télécommande du banc" "clavier USB virtuel (hid)"
   elif [ "$CIBLE" = les-deux ]; then ko "Télécommande du banc" "outil hid absent de l'émulateur"
   else SANS_HID=1; info "Télécommande du banc" "outil hid absent de cet Android : vraies touches non testables, touches simulées (adb)"; fi
@@ -283,16 +294,19 @@ except Exception as e: print("erreur " + str(e)[:80])'; }
   if [ "$duree" -le 30 ] && [ "${anr:-0}" = 0 ] && vivant $TV $PKG_TV; then ok "Touches de télécommande sur l'écran de l'appli Box : sans blocage" "12 touches en $duree s"
   else ko_touches "Touches de télécommande sur l'écran de l'appli Box : sans blocage" "12 touches en $duree s, ANR : ${anr:-?}"; fi
   touche HOME; sleep 2
+  fi   # fin de la zone accueil
 
   cli set_rules '{"rules":{"enabled":false,"version":9002}}' >/dev/null; sleep 2; touche HOME
 
-  # Contournements par l'enfant : Paramètres par une entrée directe, heure changée, accessibilité coupée, arrêt forcé (Box 1.4.63)
+  # Contournements par l'enfant : Paramètres par une entrée directe, heure changée, accessibilité coupée, arrêt forcé (Box 1.4.63) — zone contournement
+  if zone contournement; then
   sortie=$(TV=$TV OUT="$OUT" APK_BOX="$APK_BOX" timeout 540 python3 -I "$HERE/test_contournement.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-contournement.txt"
   while IFS='|' read -r etat nom detail; do
     case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
   done <<< "$sortie"
   grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests de contournement" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
   for i in $(seq 1 20); do timeout 5 bash -c '</dev/tcp/127.0.0.1/7363' 2>/dev/null && break; sleep 3; done
+  fi
 
   # Stress : « Code refusé » affiché 10 fois sur 10 (il ratait une fois sur 4 avant Box 1.4.63)
   if [ "${STRESS:-0}" = 1 ]; then
