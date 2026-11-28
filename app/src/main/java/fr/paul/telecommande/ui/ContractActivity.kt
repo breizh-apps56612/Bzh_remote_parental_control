@@ -1,5 +1,7 @@
 package fr.paul.telecommande.ui
 
+import fr.paul.telecommande.core.BoxLink
+
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -331,12 +333,13 @@ class ContractActivity : AppCompatActivity() {
         val p = rules.profiles.firstOrNull { it.id == profile.id } ?: run { Ui.toast(this, "Ce profil n'existe plus"); finish(); return }
         ContractWizard.apply(p, mix, answers, showChild, now)
         rules.enabled = true
-        rules.pinHash = store.boxPinHash
-        rules.version = now
-        store.saveBoxRules(device.id, rules)
+        BoxLink.stage(this, device, rules)
         lifecycleScope.launch {
-            val ok = runCatching { BoxClient.of(this@ContractActivity, device).call("set_rules", JSONObject().put("rules", rules.toJson())) }.isSuccess
-            Ui.toast(this@ContractActivity, if (ok) "Contrat de ${p.name} envoyé à la TV" else "TV injoignable : le contrat partira dès qu'elle répondra")
+            when (BoxLink.push(this@ContractActivity, device, rules)) {
+                BoxLink.SendResult.Sent -> Ui.toast(this@ContractActivity, "Contrat de ${p.name} envoyé à la TV")
+                BoxLink.SendResult.Offline -> Ui.toast(this@ContractActivity, "TV injoignable : le contrat partira dès qu'elle répondra")
+                BoxLink.SendResult.Conflict -> Unit
+            }
             finish()
         }
     }

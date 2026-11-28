@@ -65,6 +65,8 @@ class BoxDashboardActivity : AppCompatActivity() {
         Premium.darkStatusBar(this)
         render()
         lifecycleScope.launch { while (isActive) { load(); delay(30_000) } }
+        // Règles changées depuis un autre téléphone de la maison : l'écran se met à jour tout seul
+        lifecycleScope.launch { BoxLink.rulesUpdated.collect { if (it == device.id) render() } }
     }
 
     /** Retour du contrat ou des règles : on réaffiche avec les règles enregistrées. */
@@ -847,14 +849,14 @@ class BoxDashboardActivity : AppCompatActivity() {
         val store = ParentalStore(this)
         val r = store.boxRules(device.id)
         f.applyTo(r)
-        r.pinHash = store.boxPinHash
-        r.version = System.currentTimeMillis()
-        store.saveBoxRules(device.id, r)
+        BoxLink.stage(this, device, r)
         render()
         lifecycleScope.launch {
-            runCatching { BoxClient.of(this@BoxDashboardActivity, device).call("set_rules", JSONObject().put("rules", r.toJson())) }
-                .onSuccess { Ui.toast(this@BoxDashboardActivity, "Règle corrigée sur la TV ✓") }
-                .onFailure { Ui.toast(this@BoxDashboardActivity, "TV injoignable : la correction partira à sa prochaine connexion") }
+            when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
+                BoxLink.SendResult.Sent -> Ui.toast(this@BoxDashboardActivity, "Règle corrigée sur la TV ✓")
+                BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "TV injoignable : la correction partira à sa prochaine connexion")
+                BoxLink.SendResult.Conflict -> render()
+            }
         }
     }
 
@@ -872,13 +874,14 @@ class BoxDashboardActivity : AppCompatActivity() {
                 r.profiles[i] = p.copy(dailyTotalMin = (base + delta).coerceIn(15, 24 * 60),
                     weekendMin = if (p.weekendMin > 0) (p.weekendMin + delta).coerceIn(15, 24 * 60) else 0)
             } else r.dailyTotalMin = (r.dailyTotalMin + delta).coerceIn(0, 24 * 60)
-            r.pinHash = store.boxPinHash
-            r.version = System.currentTimeMillis()
-            store.saveBoxRules(device.id, r)
+            BoxLink.stage(this, device, r)
             render()
             lifecycleScope.launch {
-                runCatching { BoxClient.of(this@BoxDashboardActivity, device).call("set_rules", JSONObject().put("rules", r.toJson())) }
-                    .onFailure { Ui.toast(this@BoxDashboardActivity, "TV injoignable : la nouvelle limite sera envoyée à sa prochaine connexion") }
+                when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
+                    BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "TV injoignable : la nouvelle limite sera envoyée à sa prochaine connexion")
+                    BoxLink.SendResult.Conflict -> render()
+                    BoxLink.SendResult.Sent -> Unit
+                }
             }
         }
         if (unlocked) apply() else Ui.requirePin(this, "Code parent pour modifier le temps par jour.") { apply() }
@@ -1052,13 +1055,14 @@ class BoxDashboardActivity : AppCompatActivity() {
             val r = store.boxRules(device.id)
             r.profiles.firstOrNull { it.id == profileId }?.let { p ->
                 block(r, p)
-                r.pinHash = store.boxPinHash
-                r.version = System.currentTimeMillis()
-                store.saveBoxRules(device.id, r)
+                BoxLink.stage(this, device, r)
                 render()
                 lifecycleScope.launch {
-                    runCatching { BoxClient.of(this@BoxDashboardActivity, device).call("set_rules", JSONObject().put("rules", r.toJson())) }
-                        .onFailure { Ui.toast(this@BoxDashboardActivity, "TV injoignable : le contrat sera envoyé à sa prochaine connexion") }
+                    when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
+                        BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "TV injoignable : le contrat sera envoyé à sa prochaine connexion")
+                        BoxLink.SendResult.Conflict -> render()
+                        BoxLink.SendResult.Sent -> Unit
+                    }
                 }
             }
             Unit

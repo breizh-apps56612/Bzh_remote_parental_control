@@ -103,16 +103,26 @@ class ParentalStore(context: Context) {
     fun save(deviceId: String, r: ParentalRules) = prefs.edit().putString("rules_$deviceId", r.toJson().toString()).apply()
 
     val hasPin get() = prefs.contains("pin")
+
+    /**
+     * Code parent de CE téléphone. Chaque parent a le sien : il n'est jamais partagé avec les autres téléphones.
+     * Les TV reliées reçoivent son empreinte à la prochaine connexion (commande set_pin), sans toucher aux règles.
+     */
     fun setPin(pin: String) {
-        val boxHash = fr.paul.telecommande.shared.BoxProtocol.pinHash(pin)
-        prefs.edit().putString("pin", hash(pin)).putString("boxPin", boxHash).apply()
-        // Les box déjà reliées recevront le nouveau code à la prochaine synchronisation
-        prefs.all.keys.filter { it.startsWith("box_") }.forEach { k ->
-            val id = k.removePrefix("box_")
-            val r = boxRules(id)
-            if (r.version > 0) { r.pinHash = boxHash; r.version = System.currentTimeMillis(); saveBoxRules(id, r) }
-        }
+        prefs.edit().putString("pin", hash(pin)).putString("boxPin", fr.paul.telecommande.shared.BoxProtocol.pinHash(pin)).apply()
     }
+
+    /** Empreinte du code déjà reçue par la TV [deviceId] ? Sinon elle part à la prochaine connexion. */
+    fun pinSentTo(deviceId: String) = boxPinHash.isBlank() || prefs.getString("pinSent_$deviceId", "") == boxPinHash
+    fun markPinSent(deviceId: String, h: String) = prefs.edit().putString("pinSent_$deviceId", h).apply()
+
+    /** Dernière version des règles connue à la fois de ce téléphone et de la TV (0 = jamais synchronisé). */
+    fun syncedVersion(deviceId: String) = prefs.getLong("boxSynced_$deviceId", 0L)
+    fun setSyncedVersion(deviceId: String, v: Long) = prefs.edit().putLong("boxSynced_$deviceId", v).apply()
+
+    /** Oublie l'état de synchronisation (box retirée ou réappairée) : la TV fera foi à la prochaine connexion. */
+    fun forgetSync(deviceId: String) = prefs.edit().remove("boxSynced_$deviceId").remove("pinSent_$deviceId").apply()
+
     fun checkPin(pin: String): Boolean {
         val ok = prefs.getString("pin", null) == hash(pin)
         // mémorise l'empreinte attendue par l'appli Box (codes créés avant la v1.5)

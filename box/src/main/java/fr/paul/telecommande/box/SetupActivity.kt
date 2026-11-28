@@ -135,9 +135,12 @@ class SetupActivity : Activity() {
 
         if (phones.isNotEmpty()) {
             root.addView(BoxUi.label(this, "Téléphones appairés", BoxUi.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(32) })
+            root.addView(text("Les règles sont les mêmes sur chaque téléphone. Chaque parent garde son propre code parent : la TV accepte celui de chacun.", 14f))
+            val pins = store.phonePins()
             phones.forEach { (fp, name) ->
                 val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
-                row.addView(text("$name  ·  ${fp.take(8)}…", 16f), LinearLayout.LayoutParams(0, -2, 1f))
+                val pin = if (pins.containsKey(fp)) "son code parent" else "sans code parent"
+                row.addView(text("$name  ·  $pin  ·  ${fp.take(8)}…", 16f), LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(button("Retirer") { withPin { store.removePhone(fp); render() } })
                 root.addView(row)
             }
@@ -203,7 +206,7 @@ class SetupActivity : Activity() {
     /** Le code parent (défini sur le téléphone) protège les actions sensibles. */
     private fun withPin(action: () -> Unit) {
         val store = BoxStore.get(this)
-        if (store.rules().pinHash.isBlank()) { action(); return }
+        if (!store.hasPin()) { action(); return }
         val input = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD; hint = "Code parent" }
         AlertDialog.Builder(this).setTitle("Code parent").setView(input)
             .setPositiveButton("Valider") { _, _ ->
