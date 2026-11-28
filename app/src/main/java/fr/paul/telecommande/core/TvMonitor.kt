@@ -51,7 +51,6 @@ object TvMonitor {
         val lock = Mutex()
         var sessionId = -1L
         var sessionPkg: String? = null
-        var standbySent = false
         var lastStandby = 0L
         var connectedAt = 0L
         val lastHome = HashMap<String, Long>()
@@ -97,7 +96,7 @@ object TvMonitor {
                     // seulement si une vraie appli est ouverte, et au plus une fois par minute.
                     now - connectedAt > 5_000 && pkg != "unknown" && tv.isOn.value && now - lastStandby > 60_000
                 ) {
-                    standbySent = true; lastStandby = now
+                    lastStandby = now
                     DiagLog.log("PARENTAL", "Mise en veille demandée : ${decision.reason} (appli $pkg)")
                     runCatching { tv.sleep() }   // touche VEILLE : ne peut jamais rallumer ni éteindre/rallumer en boucle
                     // Certaines box (Freebox Player…) ignorent la touche VEILLE : on vérifie, puis on ramène à l'accueil
@@ -132,7 +131,6 @@ object TvMonitor {
                 if (!tv.isConnected) {
                     runCatching { tv.connect(DriverHub.SilentPairing) }
                     if (tv.isConnected) {
-                        standbySent = false
                         connectedAt = System.currentTimeMillis()
                         listening?.cancel()
                         // réaction immédiate à chaque changement d'appli ou de veille

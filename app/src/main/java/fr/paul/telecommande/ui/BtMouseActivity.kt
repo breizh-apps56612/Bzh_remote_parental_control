@@ -317,24 +317,6 @@ class BtMouseActivity : AppCompatActivity() {
         }
     }
 
-    private fun step(n: Int, title: String, body: String, action: String? = null, onClick: (() -> Unit)? = null): View {
-        val c = this
-        return LinearLayout(c).apply {
-            background = GradientDrawable().apply { setColor(Ui.color(c, R.color.surface)); cornerRadius = 20 * resources.displayMetrics.density }
-            setPadding(Ui.dp(c, 16), Ui.dp(c, 14), Ui.dp(c, 16), Ui.dp(c, 14))
-            addView(TextView(c).apply {
-                text = "$n"; gravity = Gravity.CENTER; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(android.graphics.Color.WHITE)
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.color(c, R.color.accent)) }
-            }, LinearLayout.LayoutParams(Ui.dp(c, 26), Ui.dp(c, 26)))
-            addView(LinearLayout(c).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(c).apply { text = title; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(Ui.color(c, R.color.ink)) })
-                addView(Ui.text(c, body, 14f, muted = true), Ui.lp(c, 4))
-                if (action != null && onClick != null) addView(Ui.button(c, action, primary = true) { onClick() }, LinearLayout.LayoutParams(-1, Ui.dp(c, 48)).apply { topMargin = Ui.dp(c, 10) })
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = Ui.dp(c, 12) })
-        }
-    }
-
     private fun deviceRow(d: BluetoothDevice, bonded: Boolean): View {
         val c = this
         return LinearLayout(c).apply {

@@ -1,6 +1,6 @@
 name: Émulateurs (téléphone + TV)
 
-# Banc d'essai permanent : à chaque envoi sur n'importe quelle branche (ou à la main, onglet Actions), compile les deux applis,
+# Banc d'essai permanent (émulateurs figés en cache, réveil en quelques secondes) : à chaque envoi sur n'importe quelle branche (ou à la main, onglet Actions), compile les deux applis,
 # démarre un émulateur téléphone et un émulateur Android TV, et vérifie fonctionnement + sécurité.
 # Script : tools/analyse/ci-emulateurs.sh — résultats : résumé du run + artefact « emulateurs-resultats ».
 #
@@ -26,7 +26,7 @@ on:
       api_phone:
         description: "Version Android du téléphone (API)"
         type: choice
-        options: [ "30", "28", "29", "33", "34" ]
+        options: [ "30", "29", "33", "34" ]
         default: "30"
       stress:
         description: "Stress test complet (≈ 25 min de plus)"
@@ -39,7 +39,9 @@ permissions:
 
 concurrency:
   group: emulateurs-${{ github.ref }}
-  cancel-in-progress: false   # le run en cours va au bout ; seul le dernier envoi en attente est gardé
+  # Hors main : un nouvel envoi sur la même branche annule le passage en cours (seul le dernier commit compte, plus de file d'attente).
+  # Sur main : le passage en cours va au bout.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   emulateurs:
@@ -63,16 +65,75 @@ jobs:
           gradle-version: "8.7"
           cache-read-only: true
 
-      # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
-      - name: Compiler les APK (clé de debug jetable)
-        run: gradle --no-daemon :app:assembleRelease :box:assembleRelease
+      # Versions Android : choix manuel (« Run workflow »), sinon 30. Stress : voir le commentaire du banc d'essai.
+      - name: Versions Android et stress
+        env:
+          API_TV: ${{ inputs.api_tv || '30' }}
+          API_PHONE: ${{ inputs.api_phone || '30' }}
+          STRESS: ${{ (inputs.stress == 'oui' || startsWith(github.ref_name, 'stress/') || contains(github.event.head_commit.message, '[stress]')) && '1' || '0' }}
+        run: '{ echo "API_TV=$API_TV"; echo "API_PHONE=$API_PHONE"; echo "STRESS=$STRESS"; } >> "$GITHUB_ENV"'
 
       - name: Activer KVM (accélération des émulateurs)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null
+          (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null) &
+
+      # Compilation EN FOND (processeur) pendant que le cache des émulateurs se télécharge (réseau) : les deux ne se gênent pas.
+      # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
+      - name: Compiler les APK en fond (clé de debug jetable)
+        run: |
+          nohup bash -c 'gradle --no-daemon :app:assembleRelease :box:assembleRelease > "$RUNNER_TEMP/gradle.log" 2>&1; echo $? > "$RUNNER_TEMP/gradle.rc"' >/dev/null 2>&1 &
+
+      # Émulateurs « fantômes » : images Android + émulateurs déjà démarrés et figés (instantané), gardés en cache.
+      # Les images doivent être EXACTEMENT celles de l'instantané (retéléchargées, l'instantané est refusé) : elles sont dans le cache.
+      # La clé du cache change avec la version de l'émulateur, les versions Android et le script de démarrage.
+      - name: Version de l'émulateur
+        run: |
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "emulator" "platform-tools" >/dev/null
+          rev=$(grep -oP '<major>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<minor>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<micro>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1)
+          { echo "EMU_REV=$rev"; echo "SDK=$ANDROID_HOME"; echo "ANDROID_AVD_HOME=$RUNNER_TEMP/avd"; } >> "$GITHUB_ENV"
+          echo "Émulateur $rev"
+
+      - name: Récupérer les émulateurs figés (cache)
+        id: fantomes
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ env.SDK }}/system-images/android-${{ env.API_PHONE }}/default
+            ${{ env.SDK }}/system-images/android-${{ env.API_TV }}/android-tv
+            ${{ runner.temp }}/avd
+            ~/.android/adbkey
+            ~/.android/adbkey.pub
+          key: fantomes-v3-emu${{ env.EMU_REV }}-tel${{ env.API_PHONE }}-tv${{ env.API_TV }}-${{ hashFiles('tools/analyse/emu-lib.sh') }}
+
+      # Seulement si le cache est absent (nouvelle version de l'émulateur, d'Android ou de emu-lib.sh) : démarrage à froid une fois, puis figé.
+      - name: Préparer les émulateurs figés
+        if: steps.fantomes.outputs.cache-hit != 'true'
+        env:
+          OUT: ${{ runner.temp }}/emu-resultats
+        run: bash -c 'source tools/analyse/emu-lib.sh && emu_preparer_instantanes "$OUT/journaux"' && du -sh "$RUNNER_TEMP/avd"
+
+      - name: Garder les émulateurs figés (cache)
+        if: steps.fantomes.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ env.SDK }}/system-images/android-${{ env.API_PHONE }}/default
+            ${{ env.SDK }}/system-images/android-${{ env.API_TV }}/android-tv
+            ${{ runner.temp }}/avd
+            ~/.android/adbkey
+            ~/.android/adbkey.pub
+          key: ${{ steps.fantomes.outputs.cache-primary-key }}
+
+      - name: Attendre la compilation
+        run: |
+          for i in $(seq 1 600); do [ -f "$RUNNER_TEMP/gradle.rc" ] && break; sleep 1; done
+          tail -n 25 "$RUNNER_TEMP/gradle.log"
+          [ "$(cat "$RUNNER_TEMP/gradle.rc" 2>/dev/null)" = 0 ]
 
       # Stress test : « Run workflow » avec stress = oui, branche stress/…, ou [stress] dans le message du commit
       - name: Banc d'essai
@@ -80,20 +141,10 @@ jobs:
         env:
           APK_PHONE: app/build/outputs/apk/release/app-release.apk
           APK_BOX: box/build/outputs/apk/release/box-release.apk
-          IN_API_TV: ${{ inputs.api_tv || '' }}
-          IN_API_PHONE: ${{ inputs.api_phone || '' }}
-          REF_NAME: ${{ github.ref_name }}
           OUT: ${{ runner.temp }}/emu-resultats
-          STRESS: ${{ (inputs.stress == 'oui' || startsWith(github.ref_name, 'stress/') || contains(github.event.head_commit.message, '[stress]')) && '1' || '0' }}
-        # Versions Android : choix manuel, sinon nom de branche « …/api-<TV>-<téléphone> » (ex. stress/api-28-28), sinon 30.
-        # Liste fermée : toute autre valeur est ignorée (pas d'injection par le nom de branche).
         run: |
-          API_TV=${IN_API_TV:-30}; API_PHONE=${IN_API_PHONE:-30}
-          if [[ -z "$IN_API_TV" && "$REF_NAME" =~ api-(28|29|30|33|34)-(28|29|30|33|34)($|[^0-9]) ]]; then
-            API_TV=${BASH_REMATCH[1]}; API_PHONE=${BASH_REMATCH[2]}
-          fi
-          export API_TV API_PHONE
-          bash tools/analyse/ci-emulateurs.sh
+          for i in $(seq 1 90); do command -v tesseract >/dev/null && break; sleep 2; done   # OCR du code d'appairage
+          EMU_MODE=instantane bash tools/analyse/ci-emulateurs.sh
 
       - name: Résumé
         if: always()

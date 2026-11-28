@@ -35,7 +35,7 @@ vivant() { [ -n "$(timeout 20 adb -s "$1" shell pidof "$2" 2>/dev/null | tr -d '
 # EMU_DEJA_LA=1 : émulateurs déjà démarrés (session en direct) ; sinon on les démarre ici
 source "$HERE/emu-lib.sh"
 if [ "${EMU_DEJA_LA:-0}" = 1 ]; then ok "Émulateurs déjà démarrés (session en direct)"
-elif emu_demarrer "$OUT/journaux"; then ok "Démarrage des deux émulateurs" "$EMU_SECONDES s"
+elif emu_demarrer "$OUT/journaux"; then ok "Démarrage des deux émulateurs" "$EMU_SECONDES s ($([ "$EMU_REVEIL" = instantane ] && echo "réveil depuis l'instantané" || echo "démarrage à froid"))"
 else ko "Démarrage des émulateurs"; exit 1; fi
 
 # ---------- 2. Installation ----------
@@ -139,6 +139,12 @@ except Exception as e: print("NON " + str(e)[:80])')
     case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
   done <<< "$sortie"
   grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests du code parent" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+  # Plusieurs téléphones (Téléphone 2.6.11 / Box 1.4.63) : mêmes règles partout, récupérées par un nouveau téléphone, un code parent par téléphone
+  sortie=$(TV=$TV OUT="$OUT" timeout 420 python3 -I "$HERE/test_multi_telephones.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-multi-telephones.txt"
+  while IFS='|' read -r etat nom detail; do
+    case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
+  done <<< "$sortie"
+  grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests plusieurs téléphones" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
 
   # Pastille de profil sur l'accueil de toutes les box + changement de profil sans l'appli (Box 1.4.58)
   touche() { for k in "$@"; do timeout 20 adb -s $TV shell input keyevent KEYCODE_$k; sleep 0.8; done; }
@@ -267,7 +273,7 @@ for d in $PH $TV; do
   else ok "Aucun plantage ($n)" "$([ -n "$autres" ] && echo "(plantages hors de nos applis, dans l’émulateur : $autres)")"; fi
 done
 
-rm -rf "$ID"   # la clé du téléphone de test ne quitte jamais le runner
+rm -rf "$ID" "$ID-b" "$ID-c"   # la clé du téléphone de test ne quitte jamais le runner
 echo >> "$RESUME"; [ $ECHECS = 0 ] && echo "**Tout est vert.**" >> "$RESUME" || echo "**$ECHECS vérification(s) en échec.**" >> "$RESUME"
 [ "${KEEP:-0}" = 1 ] || emu_arreter   # KEEP=1 : on garde les émulateurs (session en direct)
 [ $ECHECS = 0 ]

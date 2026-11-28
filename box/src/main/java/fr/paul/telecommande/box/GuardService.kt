@@ -103,7 +103,7 @@ class GuardService : AccessibilityService() {
         // sinon le battement de cœur continuait et la coupure n'était pas signalée au retour.
         main.removeCallbacks(tick)
         runCatching {
-            if (::store.isInitialized) store.setAliveAt(nowMs())
+            if (::store.isInitialized) { store.setAliveAt(nowMs()); store.setGuardRunning(false) }
             if (::server.isInitialized) {
                 addDiag("protection_off", "La protection a été désactivée sur la TV (accessibilité coupée dans les Paramètres). " +
                     "Le contrôle parental ne s'applique plus jusqu'à sa réactivation.")
@@ -130,6 +130,7 @@ class GuardService : AccessibilityService() {
         overlays.onPinClosed = { id -> if (::server.isInitialized) server.push(JSONObject().put("event", "pin_closed").put("id", id)) }
         val t0 = SystemClock.elapsedRealtime()
         store = BoxStore.get(this)
+        store.setGuardRunning(true)
         clock.offsetMs = store.clockOffset()
         clock.observe(System.currentTimeMillis(), SystemClock.elapsedRealtime(), autoTime())
         store.setClockOffset(clock.offsetMs)   // heure du réseau revenue pendant l'arrêt : plus de correction
@@ -593,7 +594,7 @@ class GuardService : AccessibilityService() {
             server.push(JSONObject().put("event", "profile").put("id", p.id).put("name", p.name).put("emoji", p.emoji))
             main.post { evaluate() }
         }
-        if (fr.paul.telecommande.shared.ProfileSwitch.needsPin(last, p, rules.pinHash.isNotBlank())) {
+        if (fr.paul.telecommande.shared.ProfileSwitch.needsPin(last, p, store.hasPin())) {
             val title = if (p.unlimited) "Profil ${p.name}" else "Changer de profil : ${p.name}"
             overlays.showPinPadEx(title, ::pinError, onSuccess = { apply() },
                 onCancel = { main.post { evaluate() } })
@@ -623,7 +624,7 @@ class GuardService : AccessibilityService() {
         val lastId = store.activeProfile() ?: store.lastProfile()
         val last = rules.profiles.firstOrNull { it.id == lastId }
         overlays.showWhoWatches(rules.profiles, lastId,
-            { fr.paul.telecommande.shared.ProfileSwitch.needsPin(last, it, rules.pinHash.isNotBlank()) },
+            { fr.paul.telecommande.shared.ProfileSwitch.needsPin(last, it, store.hasPin()) },
             info = { p -> whoInfo(rules, p, nowMs()) },
             cancelable = store.activeProfile() != null) { pickProfile(it) }
     }
@@ -818,7 +819,7 @@ class GuardService : AccessibilityService() {
                 val lastId = store.lastProfile()
                 val last = allRules.profiles.firstOrNull { it.id == lastId }
                 overlays.showWhoWatches(allRules.profiles, lastId,
-                    { fr.paul.telecommande.shared.ProfileSwitch.needsPin(last, it, allRules.pinHash.isNotBlank()) },
+                    { fr.paul.telecommande.shared.ProfileSwitch.needsPin(last, it, store.hasPin()) },
                     info = { p -> whoInfo(allRules, p, now) },
                     footer = if (allRules.bedtimeEnabled && allRules.bedtimeStart != allRules.bedtimeEnd) "Extinction à ${RulesEngine.hhmm(allRules.bedtimeStart)}" else null) { pickProfile(it) }
             } else if (audioPlaying()) pauseMedia()   // pas de vidéo qui tourne derrière « Qui regarde ? »
@@ -996,7 +997,7 @@ class GuardService : AccessibilityService() {
         if (now - lastLearn < 15_000) return
         lastLearn = now
         val prefs = getSharedPreferences("box_learn", MODE_PRIVATE)
-        val o = runCatching { JSONObject(prefs.getString(pkg, "{}")) }.getOrDefault(JSONObject())
+        val o = runCatching { JSONObject(prefs.getString(pkg, "{}") ?: "{}") }.getOrDefault(JSONObject())
         fun inc(k: String) = o.put(k, o.optInt(k) + 1)
         inc("samples")
         if (title != null) inc("title")
@@ -1148,7 +1149,7 @@ class GuardService : AccessibilityService() {
         val what = title ?: label(pkg)
         addDiag("program", "Programme bloqué sur ${label(pkg)} : $what. $reason")
         BoxLog.log("BLOCAGE", "${label(pkg)} : $what · $reason")
-        val parent: (() -> Unit)? = if (store.rules().pinHash.isNotBlank()) ({
+        val parent: (() -> Unit)? = if (store.hasPin()) ({
             overlays.hideBlock()
             overlays.showPinPadEx("Autoriser « ${what.take(40)} » aujourd'hui", ::pinError,
                 onSuccess = {
@@ -1285,7 +1286,7 @@ class GuardService : AccessibilityService() {
         lastBlockPkg = pkg
         val pending = store.requests().any { it.optString("pkg") == pkg && it.optString("status") == "pending" && it.optString("kind") == v.kind }
         // Le parent peut débloquer sur place avec son code (sauf appli totalement interdite)
-        val parent: (() -> Unit)? = if (rules.pinHash.isNotBlank() && v.kind != Verdict.KIND_BLOCKED) ({ parentUnlock(pkg, v) }) else null
+        val parent: (() -> Unit)? = if (store.hasPin() && v.kind != Verdict.KIND_BLOCKED) ({ parentUnlock(pkg, v) }) else null
         overlays.showBlock(v.title, v.reason, v.canRequest, rules.requestMinutes, pending, parent) {
             requestTime(pkg, v.kind, rules.requestMinutes)
             overlays.showBlock(v.title, v.reason, true, rules.requestMinutes, true, parent) {}
@@ -1321,7 +1322,7 @@ class GuardService : AccessibilityService() {
     }
 
     private fun protectSettings(rules: BoxRules, now: Long, pkg: String) {
-        if (!rules.protectSettings || rules.pinHash.isBlank() || now < settingsUnlockedUntil || overlays.pinVisible) return
+        if (!rules.protectSettings || !store.hasPin() || now < settingsUnlockedUntil || overlays.pinVisible) return
         val title = if (ProtectedApps.isInstaller(pkg)) "Installer ou supprimer une appli" else "Paramètres protégés"
         overlays.showPinPadEx(title, ::pinError,
             onSuccess = { settingsUnlockedUntil = nowMs() + 5 * 60_000 },
@@ -1726,14 +1727,34 @@ class GuardService : AccessibilityService() {
                 .put("state", stateLine()).put("diag", JSONArray(store.diag()))
                 .put("learn", learnReport())
         }
-        "get_rules" -> JSONObject().put("ok", true).put("rules", store.rules().toJson())
+        "get_rules" -> JSONObject().put("ok", true).put("rules", store.rules().toJson()).put("hasPin", store.hasPin())
+            .put("myPin", store.phonePins().containsKey(phoneFp))
         "set_rules" -> {
             val incoming = BoxRules.fromJson(req.optJSONObject("rules"))
-            if (incoming.pinHash.isBlank() && store.rules().pinHash.isNotBlank()) incoming.pinHash = store.rules().pinHash
-            store.saveRules(incoming)
-            lastBlockPkg = null
-            main.post { evaluate(); maybeShowContract(activeProfile(incoming)) }
-            JSONObject().put("ok", true)
+            val stored = store.rules()
+            // Code parent : propre à chaque téléphone, gardé à part. Les règles partagées n'en contiennent pas.
+            if (incoming.pinHash.isNotBlank()) store.setPhonePin(phoneFp, incoming.pinHash)
+            incoming.pinHash = ""
+            // Plusieurs téléphones : la TV garde la version de référence. Un téléphone qui a modifié
+            // une copie dépassée (un autre téléphone est passé entre-temps) reçoit la version de la TV.
+            val base = if (req.has("base")) req.optLong("base") else null
+            if (fr.paul.telecommande.shared.RulesSync.isConflict(stored.version, base)) {
+                BoxLog.log("RÈGLES", "Changement de $phoneName refusé : copie dépassée ($base < ${stored.version})")
+                JSONObject().put("ok", true).put("conflict", true).put("rules", store.rules().toJson()).put("version", stored.version)
+            } else {
+                incoming.version = fr.paul.telecommande.shared.RulesSync.nextVersion(stored.version, incoming.version)
+                store.saveRules(incoming)
+                lastBlockPkg = null
+                main.post { evaluate(); maybeShowContract(activeProfile(incoming)) }
+                BoxLog.log("RÈGLES", "Règles v${incoming.version} reçues de $phoneName, partagées aux autres téléphones")
+                server.push(JSONObject().put("event", "rules").put("version", incoming.version).put("by", phoneName))
+                JSONObject().put("ok", true).put("version", incoming.version)
+            }
+        }
+        "set_pin" -> {
+            val changed = store.setPhonePin(phoneFp, req.optString("pinHash"))
+            if (changed) BoxLog.log("RÈGLES", "Code parent de $phoneName enregistré (les autres parents gardent le leur)")
+            JSONObject().put("ok", true).put("pins", store.phonePins().size)
         }
         "end_grace" -> {
             if (graceUntil > 0) { graceUntil = nowMs() - 1; nextSeenSince = 0; silentSince = 0 }

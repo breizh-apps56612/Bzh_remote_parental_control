@@ -94,7 +94,33 @@ class BoxStore private constructor(context: Context) {
     fun addPhone(fp: String, name: String) = savePhones(phones() + (fp to name.take(60)))
 
     @Synchronized
-    fun removePhone(fp: String) = savePhones(phones() - fp)
+    fun removePhone(fp: String) {
+        savePhones(phones() - fp)
+        savePins(fr.paul.telecommande.shared.PhonePins.prune(phonePins(), phones().keys))
+    }
+
+    // ---------- Code parent : un par téléphone (chaque parent garde le sien) ----------
+
+    @Synchronized
+    fun phonePins(): Map<String, String> = fr.paul.telecommande.shared.PhonePins.parse(prefs.getString("phonePins", "{}"))
+
+    private fun savePins(m: Map<String, String>) = prefs.edit().putString("phonePins", fr.paul.telecommande.shared.PhonePins.serialize(m)).apply()
+
+    /** Code parent du téléphone [fp]. Le code unique d'avant (dans les règles) est retiré dès qu'un téléphone envoie le sien. */
+    @Synchronized
+    fun setPhonePin(fp: String, pinHash: String): Boolean {
+        if (pinHash.isBlank() || !phones().containsKey(fp)) return false
+        val old = phonePins()[fp]
+        savePins(fr.paul.telecommande.shared.PhonePins.set(phonePins(), fp, pinHash))
+        val r = rules()
+        if (r.pinHash.isNotBlank()) { r.pinHash = ""; saveRules(r) }
+        return old != pinHash
+    }
+
+    /** Vrai si au moins un parent a un code : les actions protégées le demandent sur la TV. */
+    @Synchronized
+    fun hasPin(): Boolean = fr.paul.telecommande.shared.PhonePins.hasPin(
+        fr.paul.telecommande.shared.PhonePins.prune(phonePins(), phones().keys), rules().pinHash)
 
     private fun savePhones(m: Map<String, String>) = prefs.edit().putString("phones", JSONObject(m).toString()).apply()
 
@@ -112,9 +138,10 @@ class BoxStore private constructor(context: Context) {
         save = { f, u -> synchronized(this) { prefs.edit().putInt("pinFails", f).putLong("pinLockUntil", u).apply() } }
     )
 
+    /** Le code de n'importe quel parent (téléphone appairé) est accepté sur la TV. */
     fun tryPin(pin: String): fr.paul.telecommande.shared.PinThrottle.Result = pinThrottle.attempt {
-        val h = rules().pinHash
-        h.isNotBlank() && BoxProtocol.safeEquals(h, BoxProtocol.pinHash(pin))
+        val pins = synchronized(this) { fr.paul.telecommande.shared.PhonePins.prune(phonePins(), phones().keys) to rules().pinHash }
+        fr.paul.telecommande.shared.PhonePins.matches(pins.first, pins.second, BoxProtocol.pinHash(pin))
     }
 
     fun checkPin(pin: String): Boolean = tryPin(pin) == fr.paul.telecommande.shared.PinThrottle.Result.Ok
@@ -183,6 +210,13 @@ class BoxStore private constructor(context: Context) {
     /** Dernier signe de vie de la protection (heure de confiance), pour signaler une coupure au retour. */
     @Synchronized fun aliveAt(): Long = prefs.getLong("aliveAt", 0L)
     @Synchronized fun setAliveAt(t: Long) = prefs.edit().putLong("aliveAt", t).apply()
+
+    /** Vrai tant que la protection tourne : remis à faux seulement quand Android la coupe proprement (Paramètres).
+     *  Resté vrai alors que la protection n'est plus activée = coupée sans passer par les Paramètres (arrêt forcé). */
+    @Synchronized fun guardRunning(): Boolean = prefs.getBoolean("guardRunning", false)
+    @Synchronized fun setGuardRunning(on: Boolean) {
+        if (prefs.getBoolean("guardRunning", false) != on) prefs.edit().putBoolean("guardRunning", on).commit()
+    }
 
     @Synchronized fun isNewBoot(bootAt: Long): Boolean {
         val old = prefs.getLong("bootAt", 0L)

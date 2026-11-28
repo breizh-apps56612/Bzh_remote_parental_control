@@ -154,19 +154,4 @@ object Motion {
         v.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(delay).setDuration(320).setInterpolator(OvershootInterpolator(1.8f)).start()
     }
 
-    /** Une barre de progression qui se remplit depuis zéro (poids d'un LinearLayout horizontal à deux enfants). */
-    fun fillWeights(bar: LinearLayout, ratio: Float) {
-        if (!enabled(bar.context) || bar.childCount < 2) return
-        val a = bar.getChildAt(0); val b = bar.getChildAt(1)
-        ValueAnimator.ofFloat(0f, ratio).apply {
-            duration = 900; interpolator = ease; startDelay = 180
-            addUpdateListener {
-                val r = it.animatedValue as Float
-                (a.layoutParams as LinearLayout.LayoutParams).weight = r
-                (b.layoutParams as LinearLayout.LayoutParams).weight = 1f - r
-                bar.requestLayout()
-            }
-            start()
-        }
-    }
 }

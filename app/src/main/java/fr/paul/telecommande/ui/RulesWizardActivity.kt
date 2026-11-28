@@ -1,5 +1,7 @@
 package fr.paul.telecommande.ui
 
+import fr.paul.telecommande.core.BoxLink
+
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -27,7 +29,6 @@ import fr.paul.telecommande.shared.Profile
 import fr.paul.telecommande.shared.RulesAdvisor
 import fr.paul.telecommande.shared.RulesEngine
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /**
  * Assistant pas à pas du contrôle parental : une question par écran, avec des choix clairs.
@@ -489,12 +490,13 @@ class RulesWizardActivity : AppCompatActivity() {
     private fun finishWizard() {
         rules.enabled = true
         if (withBox) {
-            rules.pinHash = store.boxPinHash
-            rules.version = System.currentTimeMillis()
-            store.saveBoxRules(device.id, rules)
+            BoxLink.stage(this, device, rules)
             lifecycleScope.launch {
-                val ok = runCatching { BoxClient.of(this@RulesWizardActivity, device).call("set_rules", JSONObject().put("rules", rules.toJson())) }.isSuccess
-                Ui.toast(this@RulesWizardActivity, if (ok) "Règles activées sur la TV ✓" else "TV injoignable : les règles partiront dès qu'elle répondra")
+                when (BoxLink.push(this@RulesWizardActivity, device, rules)) {
+                    BoxLink.SendResult.Sent -> Ui.toast(this@RulesWizardActivity, "Règles activées sur la TV ✓")
+                    BoxLink.SendResult.Offline -> Ui.toast(this@RulesWizardActivity, "TV injoignable : les règles partiront dès qu'elle répondra")
+                    BoxLink.SendResult.Conflict -> Unit   // message déjà affiché : règles d'un autre téléphone reprises
+                }
                 finish()
             }
         } else {

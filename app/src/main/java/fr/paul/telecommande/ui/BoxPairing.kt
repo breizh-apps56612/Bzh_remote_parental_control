@@ -15,7 +15,6 @@ import fr.paul.telecommande.service.AssistantService
 import fr.paul.telecommande.shared.AppRule
 import fr.paul.telecommande.shared.BoxRules
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /** Appairage sécurisé téléphone ↔ appli Box, avec code affiché sur la TV. */
 object BoxPairing {
@@ -57,20 +56,26 @@ object BoxPairing {
     private suspend fun finish(a: Activity, device: Device, fp: String) {
         device.boxFp = fp
         DeviceStore(a).save(device)
-        // Reprise des règles simples déjà réglées sur le téléphone
         val ps = ParentalStore(a)
-        val old = ps.rules(device.id)
-        val r = ps.boxRules(device.id).takeIf { it.version > 0 } ?: BoxRules(
-            enabled = old.enabled, dailyTotalMin = old.dailyTotalMin, bedtimeEnabled = old.bedtimeEnabled,
-            bedtimeStart = old.bedtimeStart, bedtimeEnd = old.bedtimeEnd,
-            apps = old.perAppMin.mapValues { AppRule(limitMin = it.value) }.toMutableMap()
-        )
-        r.pinHash = ps.boxPinHash
-        r.version = System.currentTimeMillis()
-        ps.saveBoxRules(device.id, r)
-        runCatching { BoxClient.of(a, device).call("set_rules", JSONObject().put("rules", r.toJson())) }
+        ps.forgetSync(device.id)
+        // Code parent de CE téléphone : la TV l'accepte en plus de celui des autres parents
+        BoxLink.sendPinIfNeeded(a, device)
+        // La TV a déjà des règles (réglées depuis un autre téléphone) : ce téléphone les récupère telles quelles
+        val tvVersion = runCatching { BoxClient.of(a, device).call("status").optLong("rulesVersion") }.getOrDefault(0L)
+        val joined = tvVersion > 0 && BoxLink.pullRules(a, device) != null
+        if (!joined) {
+            // Première TV de la maison : reprise des règles simples déjà réglées sur le téléphone
+            val old = ps.rules(device.id)
+            val r = ps.boxRules(device.id).takeIf { it.version > 0 } ?: BoxRules(
+                enabled = old.enabled, dailyTotalMin = old.dailyTotalMin, bedtimeEnabled = old.bedtimeEnabled,
+                bedtimeStart = old.bedtimeStart, bedtimeEnd = old.bedtimeEnd,
+                apps = old.perAppMin.mapValues { AppRule(limitMin = it.value) }.toMutableMap()
+            )
+            BoxLink.stage(a, device, r)
+            BoxLink.push(a, device, r)
+        }
         BoxLink.sync(a)
         AssistantService.start(a)
-        Ui.toast(a, "Appli Box appairée : la TV applique maintenant les règles elle-même")
+        Ui.toast(a, if (joined) "Appli Box appairée : règles de la maison récupérées depuis la TV" else "Appli Box appairée : la TV applique maintenant les règles elle-même")
     }
 }

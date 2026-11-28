@@ -1,7 +1,8 @@
 package fr.paul.telecommande.ui
 
+import fr.paul.telecommande.core.BoxLink
+
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.SpannableStringBuilder
@@ -17,7 +18,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import fr.paul.telecommande.R
-import fr.paul.telecommande.core.BoxClient
 import fr.paul.telecommande.core.Device
 import fr.paul.telecommande.core.DeviceStore
 import fr.paul.telecommande.core.ParentalStore
@@ -25,7 +25,6 @@ import fr.paul.telecommande.shared.Contract
 import fr.paul.telecommande.shared.ContractWizard
 import fr.paul.telecommande.shared.Profile
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /**
  * Assistant du contrat parental d'un enfant :
@@ -177,20 +176,6 @@ class ContractActivity : AppCompatActivity() {
         content.addView(Ui.text(c, "Il n'y a pas de bonne ou de mauvaise façon : chaque famille a ses règles. Vous pourrez mettre le contrat en pause, le modifier ou l'arrêter à tout moment.", 13f, muted = true), Ui.lp(c, 16))
     }
 
-    private fun choiceCard(title: String, sub: String, main: Boolean, action: () -> Unit) = LinearLayout(this).apply {
-        val c = this@ContractActivity
-        orientation = LinearLayout.VERTICAL
-        background = GradientDrawable().apply {
-            cornerRadius = Ui.dp(c, 22).toFloat(); setColor(Ui.color(c, R.color.surface))
-            setStroke(Ui.dp(c, if (main) 2 else 1), Ui.color(c, if (main) R.color.accent else R.color.line))
-        }
-        setPadding(Ui.dp(c, 18), Ui.dp(c, 16), Ui.dp(c, 18), Ui.dp(c, 16))
-        addView(Ui.text(c, title, 16.5f).apply { typeface = Ui.bold })
-        addView(Ui.text(c, sub, 13.5f, muted = true), Ui.lp(c, 4))
-        isClickable = true; isFocusable = true; contentDescription = "$title. $sub"
-        setOnClickListener { action() }
-    }
-
     // ---------- 2. Phrases à trous ----------
 
     private fun question(h: LinearLayout, qi: Int) {
@@ -222,24 +207,6 @@ class ContractActivity : AppCompatActivity() {
         content.addView(card, Ui.lp(c, 18))
         if (qi == ContractWizard.QUESTIONS.lastIndex)
             content.addView(Ui.text(c, "Vos réponses placent les curseurs à l'étape suivante. Vous pourrez tout ajuster.", 13f, muted = true), Ui.lp(c, 12))
-    }
-
-    /** Une proposition en tuile : grande, cerclée d'indigo quand elle est choisie. */
-    private fun chip(label: String, on: Boolean, action: () -> Unit) = TextView(this).apply {
-        val c = this@ContractActivity
-        text = (if (on) "✓  " else "") + label; textSize = 15.5f; typeface = Ui.bold
-        setTextColor(Ui.color(c, if (on) R.color.indigo_ink else R.color.ink))
-        background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.color(c, R.color.accent_soft)),
-            GradientDrawable().apply {
-                cornerRadius = Ui.dp(c, 20).toFloat()
-                setColor(Ui.color(c, if (on) R.color.indigo_soft else R.color.tile))
-                setStroke(Ui.dp(c, if (on) 2 else 1), Ui.color(c, if (on) R.color.accent else R.color.line))
-            }, null)
-        minHeight = Ui.dp(c, 84); gravity = Gravity.BOTTOM or Gravity.START
-        setPadding(Ui.dp(c, 14), Ui.dp(c, 12), Ui.dp(c, 14), Ui.dp(c, 14))
-        contentDescription = label + if (on) ", choisi" else ""
-        isClickable = true; isFocusable = true; setOnClickListener { action() }
-        Motion.pressable(this, 0.95f)
     }
 
     // ---------- 3. Table de mixage ----------
@@ -306,21 +273,6 @@ class ContractActivity : AppCompatActivity() {
         content.addView(card, Ui.lp(c, 16))
     }
 
-    private fun choiceSelect(title: String, sub: String, on: Boolean, action: () -> Unit) = LinearLayout(this).apply {
-        val c = this@ContractActivity
-        orientation = LinearLayout.VERTICAL
-        background = GradientDrawable().apply {
-            cornerRadius = Ui.dp(c, 20).toFloat(); setColor(Ui.color(c, if (on) R.color.indigo_soft else R.color.surface))
-            setStroke(Ui.dp(c, if (on) 2 else 1), Ui.color(c, if (on) R.color.accent else R.color.line))
-        }
-        setPadding(Ui.dp(c, 16), Ui.dp(c, 16), Ui.dp(c, 16), Ui.dp(c, 16))
-        minimumHeight = Ui.dp(c, 130)
-        addView(Ui.text(c, (if (on) "✓  " else "") + title, 16f).apply { typeface = Ui.bold })
-        addView(Ui.text(c, sub, 13f, muted = true), Ui.lp(c, 4))
-        isClickable = true; isFocusable = true; contentDescription = "$title. $sub" + if (on) ", choisi" else ""
-        setOnClickListener { action() }
-    }
-
     // ---------- Enregistrement et envoi à la TV ----------
 
     private fun save() {
@@ -331,12 +283,13 @@ class ContractActivity : AppCompatActivity() {
         val p = rules.profiles.firstOrNull { it.id == profile.id } ?: run { Ui.toast(this, "Ce profil n'existe plus"); finish(); return }
         ContractWizard.apply(p, mix, answers, showChild, now)
         rules.enabled = true
-        rules.pinHash = store.boxPinHash
-        rules.version = now
-        store.saveBoxRules(device.id, rules)
+        BoxLink.stage(this, device, rules)
         lifecycleScope.launch {
-            val ok = runCatching { BoxClient.of(this@ContractActivity, device).call("set_rules", JSONObject().put("rules", rules.toJson())) }.isSuccess
-            Ui.toast(this@ContractActivity, if (ok) "Contrat de ${p.name} envoyé à la TV" else "TV injoignable : le contrat partira dès qu'elle répondra")
+            when (BoxLink.push(this@ContractActivity, device, rules)) {
+                BoxLink.SendResult.Sent -> Ui.toast(this@ContractActivity, "Contrat de ${p.name} envoyé à la TV")
+                BoxLink.SendResult.Offline -> Ui.toast(this@ContractActivity, "TV injoignable : le contrat partira dès qu'elle répondra")
+                BoxLink.SendResult.Conflict -> Unit
+            }
             finish()
         }
     }

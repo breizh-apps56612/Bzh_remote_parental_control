@@ -276,8 +276,6 @@ object Ui {
         if (ParentalStore(a).hasPin) ok() else createPin(a) { created -> if (created) ok() }
     }
 
-    fun canUseBiometric(c: Context) = ParentAuth.available(c)
-
     /**
      * Demande le code parent (s'il existe) avant d'exécuter [ok].
      * Par défaut : l'empreinte (ou le visage), jamais le code de verrouillage du téléphone.
@@ -366,7 +364,7 @@ object Ui {
                 val c1 = p1.text.toString(); val c2 = p2.text.toString()
                 if (c1.length !in 4..8) { toast(a, "Le code doit faire 4 à 8 chiffres"); done(false) }
                 else if (c1 != c2) { toast(a, "Les deux codes ne correspondent pas"); done(false) }
-                else { ParentalStore(a).setPin(c1); ParentAuth.reset(); toast(a, "Code parent enregistré"); done(true) }
+                else { ParentalStore(a).setPin(c1); fr.paul.telecommande.core.BoxLink.pinChanged(a); ParentAuth.reset(); toast(a, "Code parent enregistré"); done(true) }
             }
             .setNegativeButton("Annuler") { _, _ -> done(false) }
             .setOnCancelListener { done(false) }

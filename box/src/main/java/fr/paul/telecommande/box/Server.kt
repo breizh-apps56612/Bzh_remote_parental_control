@@ -172,7 +172,7 @@ class Server(private val guard: GuardService) {
                 val trusted = store.phones().containsKey(clientFp)
                 val res = try {
                     when {
-                        cmd == "pair_start" -> pairStart(req)
+                        cmd == "pair_start" -> pairStart()
                         cmd == "pair_spake" -> pairSpake(req, clientFp, boxFp).also { spake = it.second }.first
                         cmd == "pair_spake_confirm" -> pairSpakeConfirm(req, spake, clientFp).also { spake = null }
                         // Ancien appairage (preuve HMAC) : le code pouvait être retrouvé hors ligne par une fausse box.
@@ -221,7 +221,7 @@ class Server(private val guard: GuardService) {
     }
 
     @Synchronized
-    private fun pairStart(req: JSONObject): JSONObject {
+    private fun pairStart(): JSONObject {
         val now = SystemClock.elapsedRealtime()
         if (now - lastPairStart < 5_000) return err("Patientez quelques secondes avant une nouvelle demande")
         lastPairStart = now
@@ -230,7 +230,7 @@ class Server(private val guard: GuardService) {
         // simplement en lisant le code affiché sur la TV. Le parent valide d'abord (code sur la TV ou empreinte sur son téléphone).
         // Même sans code parent : un téléphone déjà appairé doit valider (sinon l'enfant appaire le sien en lisant la TV).
         if (store.phones().isNotEmpty()) {
-            val how = if (store.rules().pinHash.isNotBlank()) "avec le code parent sur la TV (ou sur votre téléphone)" else "sur le téléphone du parent déjà appairé"
+            val how = if (store.hasPin()) "avec le code parent sur la TV (ou sur votre téléphone)" else "sur le téléphone du parent déjà appairé"
             pairCode = null
             if (awaitingApproval && now < approvalExpiry) return JSONObject().put("ok", true).put("box", box).put("approval", true)
                 .put("message", "Validez d'abord $how").put("spake", true)

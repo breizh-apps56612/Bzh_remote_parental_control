@@ -103,12 +103,18 @@ try:
     avant_refus = e.get("refusedCount", 0)
     if not aller("OK"): ligne("KO", "Touche OK du pavé atteinte aux flèches", etat_pave())
     adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
+    # Le bandeau rouge « Code refusé » ne reste que 2,5 s ; le message rouge « Code incorrect, réessayez. » reste affiché.
+    # Exigé : le refus compté par la TV et le message qui reste. Le bandeau est noté s'il a été vu.
     e = attendre(lambda e: e.get("refusedCount", 0) > avant_refus)
-    t = textes_ecran()
-    if "Code refusé" not in t: t = textes_ecran(capture("05-tv-code-faux"))
-    else: capture("05-tv-code-faux")
-    ok = e.get("refusedCount", 0) > avant_refus and "Code refus" in t and "incorrect" in t
-    ligne("OK" if ok else "KO", "Code faux sur la TV : « Code refusé » affiché", "bandeau + « Code incorrect »" if ok else "%s %s" % (e, t[:100]))
+    bandeau = False; ok = False
+    for i in range(5):
+        t = textes_ecran(capture("05-tv-code-faux"))
+        bandeau = bandeau or "Code refusé" in t or "Code refuse" in t
+        ok = e.get("refusedCount", 0) > avant_refus and "incorrect" in t
+        if ok: break
+        time.sleep(0.8)
+    ligne("OK" if ok else "KO", "Code faux sur la TV : refus affiché",
+          ("« Code incorrect » + bandeau « Code refusé »" if bandeau else "« Code incorrect » (bandeau de 2,5 s déjà parti)") if ok else "%s %s" % (e, t[:100]))
 
     # 2) Code faux tapé sur le téléphone du parent pour cette demande
     r = boxcli.call("pin_failed", id=pid); time.sleep(1)

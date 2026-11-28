@@ -99,7 +99,6 @@ class Updater(private val ctx: Context, private val channel: String) {
      * lisibles ET différentes.
      */
     private fun verifySignature(f: File) {
-        val pm = app.packageManager
         val archive = archiveInfo(f) ?: run { f.delete(); throw SecurityException("Fichier illisible") }
         if (archive.packageName != app.packageName) { f.delete(); throw SecurityException("Ce n'est pas la bonne appli") }
         val theirs = archiveCerts(f)

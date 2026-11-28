@@ -30,8 +30,6 @@ object BoxLink {
     private val pollers = HashMap<String, Job>()
     /** Demandes de code déjà présentées au parent (pour ne pas les afficher deux fois). */
     private val shownPins = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
-    private val _online = MutableStateFlow<Map<String, Boolean>>(emptyMap())
-    val online: StateFlow<Map<String, Boolean>> = _online
     private val _app = MutableStateFlow<Map<String, String>>(emptyMap())
     val app: StateFlow<Map<String, String>> = _app
 
@@ -63,17 +61,21 @@ object BoxLink {
                     val dev = DeviceStore(ctx).get(d.id) ?: break
                     if (!dev.hasBoxApp) break
                     try {
-                        pushRulesIfNewer(ctx, dev)
+                        syncRules(ctx, dev)
                         withContext(Dispatchers.IO) {
                             DiagLog.log("BOX", "Lien avec ${dev.name} ouvert (alertes de la TV)")
                             BoxClient.of(ctx, dev).subscribe { ev ->
-                                _online.update { it + (dev.id to true) }
                                 if (outage.success()) notifyInfo(ctx, dev, "Protection de nouveau active sur ${dev.name}",
                                     "L'appli Box répond de nouveau. La durée de la coupure s'affiche dans les alertes de la TV.", PROTECTION_NOTIF)
                                 if (ev.optString("event") !in setOf("app", "field")) DiagLog.log("BOX", "Événement ${dev.name} : ${ev.optString("event")} ${ev.optString("text", ev.optString("title"))}".trim())
                                 backoff = 5_000L
                                 when (ev.optString("event")) {
                                     "request" -> notifyRequest(ctx, dev, ev)
+                                    "rules" -> {
+                                        // Règles changées depuis un autre téléphone : copie locale mise à jour
+                                        val v = ev.optLong("version"); val ps = ParentalStore(ctx)
+                                        if (v > 0 && v != ps.boxRules(dev.id).version && v != ps.syncedVersion(dev.id)) DriverHub.scope.launch { pullRules(ctx, dev) }
+                                    }
                                     "request_update" -> cancel(ctx, ev.optString("id"))
                                     "app" -> _app.update { it + (dev.id to ev.optString("pkg")) }
                                     "profile" -> _profile.update { it + (dev.id to (ev.optString("emoji") + " " + ev.optString("name")).trim()) }
@@ -106,20 +108,111 @@ object BoxLink {
                                 "Redémarrez la TV (débranchez-la 10 secondes) pour relancer la protection.", PROTECTION_NOTIF)
                         }
                     }
-                    _online.update { it + (dev.id to false) }
                     delay(backoff); backoff = minOf(backoff * 2, 120_000L)
                 }
             }
         }
     }
 
-    /** Règles modifiées pendant que la box était éteinte : envoyées dès qu'elle répond. */
-    suspend fun pushRulesIfNewer(ctx: Context, d: Device) {
-        val local = ParentalStore(ctx).boxRules(d.id)
-        if (local.version == 0L) return
-        val client = BoxClient.of(ctx, d)
-        val remote = runCatching { client.call("status").optLong("rulesVersion") }.getOrNull() ?: return
-        if (local.version > remote) client.call("set_rules", JSONObject().put("rules", local.toJson()))
+    /** Règles reçues d'un autre téléphone (via la TV) : id de la box. Les écrans ouverts se rechargent. */
+    val rulesUpdated = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    enum class SendResult { Sent, Conflict, Offline }
+
+    /**
+     * Plusieurs téléphones, une seule TV : la TV garde les règles de référence et les partage à chaque téléphone appairé ;
+     * chaque téléphone en garde une copie locale (utilisable TV éteinte). Toute modification passe par ici :
+     * [stage] l'enregistre sur ce téléphone, [push] l'envoie à la TV (ou plus tard, dès qu'elle répond).
+     */
+    fun stage(ctx: Context, d: Device, r: fr.paul.telecommande.shared.BoxRules) {
+        val ps = ParentalStore(ctx)
+        // Ancienne appli TV : le code parent voyage dans les règles. La nouvelle le range à part, téléphone par téléphone.
+        r.pinHash = ps.boxPinHash
+        r.version = maxOf(System.currentTimeMillis(), ps.boxRules(d.id).version + 1, ps.syncedVersion(d.id) + 1)
+        ps.saveBoxRules(d.id, r)
+    }
+
+    suspend fun push(ctx: Context, d: Device, r: fr.paul.telecommande.shared.BoxRules): SendResult =
+        try { if (sendRules(ctx, d, r)) SendResult.Sent else SendResult.Conflict } catch (e: Exception) { SendResult.Offline }
+
+    /**
+     * Envoie les règles de ce téléphone à la TV, avec la version dont il est parti (« base »).
+     * Si un autre téléphone a changé les règles entre-temps, la TV renvoie sa version : on la reprend
+     * (aucune copie divergente) et on prévient le parent. Lève une exception si la TV est injoignable.
+     * Renvoie false en cas de conflit (changement non appliqué).
+     */
+    suspend fun sendRules(ctx: Context, d: Device, r: fr.paul.telecommande.shared.BoxRules): Boolean {
+        val ps = ParentalStore(ctx)
+        sendPinIfNeeded(ctx, d)
+        val params = JSONObject().put("rules", r.toJson()).put("base", ps.syncedVersion(d.id))
+        val res = BoxClient.of(ctx, d).call("set_rules", params)
+        if (res.optBoolean("conflict")) {
+            adopt(ctx, d, fr.paul.telecommande.shared.BoxRules.fromJson(res.optJSONObject("rules")))
+            DiagLog.log("BOX", "Règles changées par un autre téléphone : version de la TV reprise")
+            toast(ctx, "Un autre téléphone a modifié les règles entre-temps. Elles sont à jour ici : refaites votre changement.")
+            return false
+        }
+        // La TV peut avoir avancé le numéro de version (horloges décalées) : on s'aligne
+        val v = res.optLong("version").takeIf { it > 0 } ?: r.version
+        if (v != r.version) { r.version = v; ps.saveBoxRules(d.id, r) }
+        ps.setSyncedVersion(d.id, v)
+        return true
+    }
+
+    /** Copie locale remplacée par celle de la TV (le code parent de ce téléphone n'y est jamais touché). */
+    private fun adopt(ctx: Context, d: Device, tv: fr.paul.telecommande.shared.BoxRules) {
+        val ps = ParentalStore(ctx)
+        tv.pinHash = ps.boxPinHash
+        ps.saveBoxRules(d.id, tv); ps.setSyncedVersion(d.id, tv.version)
+        rulesUpdated.tryEmit(d.id)
+    }
+
+    /** Code parent de ce téléphone envoyé à la TV (empreinte seulement). Les autres parents gardent le leur. */
+    suspend fun sendPinIfNeeded(ctx: Context, d: Device) {
+        val ps = ParentalStore(ctx)
+        if (ps.pinSentTo(d.id)) return
+        val h = ps.boxPinHash
+        // Ancienne appli TV (« Commande inconnue ») : le code part encore dans les règles, on réessaiera plus tard
+        runCatching { BoxClient.of(ctx, d).call("set_pin", JSONObject().put("pinHash", h)) }
+            .onSuccess { ps.markPinSent(d.id, h); DiagLog.log("BOX", "Code parent de ce téléphone enregistré sur ${d.name}") }
+    }
+
+    /** Code parent changé sur ce téléphone : envoyé tout de suite aux TV reliées (sinon à leur prochaine connexion). */
+    fun pinChanged(context: Context) {
+        val ctx = context.applicationContext
+        DeviceStore(ctx).all().filter { it.hasBoxApp }.forEach { d -> DriverHub.scope.launch { sendPinIfNeeded(ctx, d) } }
+    }
+
+    /**
+     * Synchronisation dans les deux sens avec la TV, qui garde la version de référence :
+     * changements faits ici hors connexion → envoyés ; changements d'un autre téléphone → récupérés ;
+     * téléphone neuf → règles de la TV récupérées.
+     */
+    suspend fun syncRules(ctx: Context, d: Device) {
+        val ps = ParentalStore(ctx)
+        sendPinIfNeeded(ctx, d)
+        val local = ps.boxRules(d.id)
+        val remote = runCatching { BoxClient.of(ctx, d).call("status").optLong("rulesVersion") }.getOrNull() ?: return
+        when (fr.paul.telecommande.shared.RulesSync.decide(local.version, ps.syncedVersion(d.id), remote)) {
+            fr.paul.telecommande.shared.RulesSync.Action.Send -> runCatching { sendRules(ctx, d, local) }
+            fr.paul.telecommande.shared.RulesSync.Action.Pull -> pullRules(ctx, d)
+            fr.paul.telecommande.shared.RulesSync.Action.InSync -> ps.setSyncedVersion(d.id, remote)
+            fr.paul.telecommande.shared.RulesSync.Action.Nothing -> Unit
+        }
+    }
+
+    /** Récupère les règles de la TV (nouveau téléphone, ou changement fait sur un autre téléphone). */
+    suspend fun pullRules(ctx: Context, d: Device): fr.paul.telecommande.shared.BoxRules? {
+        val tv = runCatching { fr.paul.telecommande.shared.BoxRules.fromJson(BoxClient.of(ctx, d).call("get_rules").optJSONObject("rules")) }
+            .getOrNull() ?: return null
+        if (tv.version <= 0) return tv
+        adopt(ctx, d, tv)
+        DiagLog.log("BOX", "Règles de ${d.name} récupérées (v${tv.version})")
+        return tv
+    }
+
+    private fun toast(ctx: Context, msg: String) = android.os.Handler(android.os.Looper.getMainLooper()).post {
+        android.widget.Toast.makeText(ctx.applicationContext, msg, android.widget.Toast.LENGTH_LONG).show()
     }
 
     // ---------- Code parent demandé sur la TV : validation sur le téléphone ----------
@@ -132,7 +225,7 @@ object BoxLink {
      * si un pavé de code est affiché (toutes les 3 s appli ouverte, toutes les 20 s sinon).
      */
     private suspend fun pollPin(ctx: Context, id: String) {
-        var unsupported = false
+        var unsupported: Boolean
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             val dev = DeviceStore(ctx).get(id) ?: break
             if (!dev.hasBoxApp) break

@@ -7,20 +7,15 @@ import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import java.net.NetworkInterface
 
 /**
@@ -75,20 +70,29 @@ class SetupActivity : Activity() {
         root.removeAllViews()
         changeProfileButton = null
         val store = BoxStore.get(this)
-        // Activée dans les Paramètres mais pas en marche : après un arrêt forcé, Android range le service parmi les
+        // Activée dans les Paramètres mais pas en marche : après un plantage répété, Android range le service parmi les
         // « services plantés » et ne le relance plus, même réactivé (vu au banc). Seul un redémarrage de la TV le relance.
-        val stuck = GuardService.enabled(this) && GuardService.instance == null
+        val enabled = GuardService.enabled(this)
+        val stuck = enabled && GuardService.instance == null
         if (stuck && !stuckRecheck) { stuckRecheck = true; root.postDelayed({ if (!isFinishing) render() }, 3_000) }   // le temps qu'Android le relie
-        val guard = GuardService.enabled(this) && !stuck
+        // Coupée sans passer par les Paramètres : un arrêt forcé de l'appli retire la protection de la liste Accessibilité
+        // sans prévenir l'appli (Android 11, vu au banc). On le dit, avec la marche à suivre.
+        val forced = !enabled && store.guardRunning()
+        val guard = enabled && !stuck
         root.addView(BoxUi.label(this, "Contrat parental TV"))
-        root.addView(text(if (guard) "La TV est protégée" else if (stuck) "La protection est arrêtée" else "Activez la protection", 40f, bold = true), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        root.addView(text(when { guard -> "La TV est protégée"; stuck || forced -> "La protection est arrêtée"; else -> "Activez la protection" }, 40f, bold = true),
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
         root.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(android.view.View(this@SetupActivity).apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (guard) BoxUi.OK else BoxUi.WARN) }
             }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(10) })
-            addView(text(if (guard) "Protection active sur cette TV." else if (stuck)
-                "Android l'a arrêtée et ne la relance pas seul : redémarrez la TV (débranchez-la 10 secondes)." else "Une seule étape obligatoire, en dessous.", 17f, if (guard) BoxUi.OK else BoxUi.WARN))
+            addView(text(when {
+                guard -> "Protection active sur cette TV."
+                stuck -> "Android l'a arrêtée et ne la relance pas seul : redémarrez la TV (débranchez-la 10 secondes)."
+                forced -> "Elle a été coupée de force. Réactivez-la en dessous ; si elle ne repart pas, redémarrez la TV (débranchez-la 10 secondes)."
+                else -> "Une seule étape obligatoire, en dessous."
+            }, 17f, if (guard) BoxUi.OK else BoxUi.WARN))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8); bottomMargin = dp(12) })
 
         step("1", "Activer la protection",
@@ -140,9 +144,12 @@ class SetupActivity : Activity() {
 
         if (phones.isNotEmpty()) {
             root.addView(BoxUi.label(this, "Téléphones appairés", BoxUi.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(32) })
+            root.addView(text("Les règles sont les mêmes sur chaque téléphone. Chaque parent garde son propre code parent : la TV accepte celui de chacun.", 14f))
+            val pins = store.phonePins()
             phones.forEach { (fp, name) ->
                 val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
-                row.addView(text("$name  ·  ${fp.take(8)}…", 16f), LinearLayout.LayoutParams(0, -2, 1f))
+                val pin = if (pins.containsKey(fp)) "son code parent" else "sans code parent"
+                row.addView(text("$name  ·  $pin  ·  ${fp.take(8)}…", 16f), LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(button("Retirer") { withPin { store.removePhone(fp); render() } })
                 root.addView(row)
             }
@@ -208,7 +215,7 @@ class SetupActivity : Activity() {
     /** Le code parent (défini sur le téléphone) protège les actions sensibles. */
     private fun withPin(action: () -> Unit) {
         val store = BoxStore.get(this)
-        if (store.rules().pinHash.isBlank()) { action(); return }
+        if (!store.hasPin()) { action(); return }
         val input = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD; hint = "Code parent" }
         AlertDialog.Builder(this).setTitle("Code parent").setView(input)
             .setPositiveButton("Valider") { _, _ ->
@@ -271,13 +278,6 @@ class SetupActivity : Activity() {
             }
             .setNegativeButton("Plus tard", null).show()
     }
-
-    private fun open(action: String) {
-        runCatching { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
-    }
-
-    private fun resolvable(action: String) = Intent(action).resolveActivity(packageManager) != null
 
     private val NOTIF_WORDS = listOf("NotificationAccess", "NotificationListener", "NotificationAccessSettings")
     private val USAGE_WORDS = listOf("UsageAccess", "UsageStats", "AppUsageAccess")

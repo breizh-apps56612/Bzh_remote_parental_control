@@ -1,9 +1,7 @@
 package fr.paul.telecommande.ui
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.os.Bundle
-import android.util.Base64
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -65,6 +63,8 @@ class BoxDashboardActivity : AppCompatActivity() {
         Premium.darkStatusBar(this)
         render()
         lifecycleScope.launch { while (isActive) { load(); delay(30_000) } }
+        // Règles changées depuis un autre téléphone de la maison : l'écran se met à jour tout seul
+        lifecycleScope.launch { BoxLink.rulesUpdated.collect { if (it == device.id) render() } }
     }
 
     /** Retour du contrat ou des règles : on réaffiche avec les règles enregistrées. */
@@ -119,7 +119,6 @@ class BoxDashboardActivity : AppCompatActivity() {
         lines.forEach { fr.paul.telecommande.core.DiagLog.log("PROGRAMMES", "${device.name} : " + it.replace("\n", " · ")) }
     }
 
-    private var tab = 0          // 0 = aujourd'hui, 1 = semaine, 2 = horaires
     private var showAllApps = false
     private var lastOk = 0L
 
@@ -659,7 +658,7 @@ class BoxDashboardActivity : AppCompatActivity() {
             }
             "today", "week", "hours" -> {
                 val card = Ui.card(c)
-                when (id) { "today" -> todayTab(card, rules); "week" -> weekTab(card, rules); else -> hoursTab(card) }
+                when (id) { "today" -> todayTab(card, rules); "week" -> weekTab(card); else -> hoursTab(card) }
                 root.addView(card, Ui.lp(c, 12))
             }
             "advice" -> {
@@ -735,17 +734,6 @@ class BoxDashboardActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, Ui.dp(c, 50), 1f).apply { marginStart = Ui.dp(c, 5) })
         card.addView(links, Ui.lp(c, 12))
         return card
-    }
-
-    /** Une ligne sous le grand chiffre : temps restant, dépassement ou « sans limite ». */
-    private fun todayCaption(rules: fr.paul.telecommande.shared.BoxRules, p: fr.paul.telecommande.shared.Profile?, todayMs: Long, limit: Int, usage: JSONObject?): String {
-        if (!rules.enabled) return "Contrôle parental désactivé : aucune limite"
-        if (p?.unlimited == true) return "Profil parent : aucune limite"
-        if (p?.contract?.paused == true) return "Contrat en pause : aucune limite pour ${p.name}"
-        if (limit <= 0) return "Pas de limite par jour"
-        // La TV donne le temps restant exact (bonus compris) quand elle le connaît
-        val left = usage?.takeIf { it.has("left") }?.optLong("left")?.takeIf { it >= 0 } ?: (limit * 60_000L - todayMs)
-        return if (left <= 0) "Temps du jour écoulé" else "Reste " + Usage.format(left) + " aujourd'hui"
     }
 
     /** Pastilles de profil dans le bandeau : on choisit l'enfant dont on veut voir l'activité. */
@@ -847,14 +835,14 @@ class BoxDashboardActivity : AppCompatActivity() {
         val store = ParentalStore(this)
         val r = store.boxRules(device.id)
         f.applyTo(r)
-        r.pinHash = store.boxPinHash
-        r.version = System.currentTimeMillis()
-        store.saveBoxRules(device.id, r)
+        BoxLink.stage(this, device, r)
         render()
         lifecycleScope.launch {
-            runCatching { BoxClient.of(this@BoxDashboardActivity, device).call("set_rules", JSONObject().put("rules", r.toJson())) }
-                .onSuccess { Ui.toast(this@BoxDashboardActivity, "Règle corrigée sur la TV ✓") }
-                .onFailure { Ui.toast(this@BoxDashboardActivity, "TV injoignable : la correction partira à sa prochaine connexion") }
+            when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
+                BoxLink.SendResult.Sent -> Ui.toast(this@BoxDashboardActivity, "Règle corrigée sur la TV ✓")
+                BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "TV injoignable : la correction partira à sa prochaine connexion")
+                BoxLink.SendResult.Conflict -> render()
+            }
         }
     }
 
@@ -872,26 +860,17 @@ class BoxDashboardActivity : AppCompatActivity() {
                 r.profiles[i] = p.copy(dailyTotalMin = (base + delta).coerceIn(15, 24 * 60),
                     weekendMin = if (p.weekendMin > 0) (p.weekendMin + delta).coerceIn(15, 24 * 60) else 0)
             } else r.dailyTotalMin = (r.dailyTotalMin + delta).coerceIn(0, 24 * 60)
-            r.pinHash = store.boxPinHash
-            r.version = System.currentTimeMillis()
-            store.saveBoxRules(device.id, r)
+            BoxLink.stage(this, device, r)
             render()
             lifecycleScope.launch {
-                runCatching { BoxClient.of(this@BoxDashboardActivity, device).call("set_rules", JSONObject().put("rules", r.toJson())) }
-                    .onFailure { Ui.toast(this@BoxDashboardActivity, "TV injoignable : la nouvelle limite sera envoyée à sa prochaine connexion") }
+                when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
+                    BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "TV injoignable : la nouvelle limite sera envoyée à sa prochaine connexion")
+                    BoxLink.SendResult.Conflict -> render()
+                    BoxLink.SendResult.Sent -> Unit
+                }
             }
         }
         if (unlocked) apply() else Ui.requirePin(this, "Code parent pour modifier le temps par jour.") { apply() }
-    }
-
-    private fun rulesSummary(rules: fr.paul.telecommande.shared.BoxRules): String {
-        if (!rules.enabled) return "Désactivées"
-        val parts = mutableListOf<String>()
-        parts += if (rules.dailyTotalMin > 0) Usage.format(rules.dailyTotalMin * 60_000L) + " par jour" else "sans limite par jour"
-        if (rules.bedtimeEnabled) parts += "couvre-feu " + fr.paul.telecommande.shared.RulesEngine.hhmm(rules.bedtimeStart)
-        val n = rules.apps.values.count { !it.isDefault }
-        if (n > 0) parts += "$n appli" + (if (n > 1) "s" else "")
-        return parts.joinToString(" · ")
     }
 
     private fun loadingText() = if (error != null) "Pas de données : la TV ne répond pas pour l'instant." else "Chargement…"
@@ -943,12 +922,11 @@ class BoxDashboardActivity : AppCompatActivity() {
         }, Ui.lp(c, 4))
     }
 
-    private fun weekTab(card: LinearLayout, rules: fr.paul.telecommande.shared.BoxRules) {
+    private fun weekTab(card: LinearLayout) {
         val c = this
         val w = week ?: run { card.addView(Ui.text(c, loadingText(), 14f, muted = true), Ui.lp(c, 16)); return }
         val now = System.currentTimeMillis()
         val days = (6 downTo 0).map { Usage.addDays(Usage.startOfDay(now), -it) }
-        val fmt = SimpleDateFormat("EEE", Locale.FRANCE)
         val daily = w.optJSONArray("daily")
         val values = days.indices.map { i -> daily?.optLong(i) ?: 0L }
         val total = values.sum()
@@ -1052,13 +1030,14 @@ class BoxDashboardActivity : AppCompatActivity() {
             val r = store.boxRules(device.id)
             r.profiles.firstOrNull { it.id == profileId }?.let { p ->
                 block(r, p)
-                r.pinHash = store.boxPinHash
-                r.version = System.currentTimeMillis()
-                store.saveBoxRules(device.id, r)
+                BoxLink.stage(this, device, r)
                 render()
                 lifecycleScope.launch {
-                    runCatching { BoxClient.of(this@BoxDashboardActivity, device).call("set_rules", JSONObject().put("rules", r.toJson())) }
-                        .onFailure { Ui.toast(this@BoxDashboardActivity, "TV injoignable : le contrat sera envoyé à sa prochaine connexion") }
+                    when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
+                        BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "TV injoignable : le contrat sera envoyé à sa prochaine connexion")
+                        BoxLink.SendResult.Conflict -> render()
+                        BoxLink.SendResult.Sent -> Unit
+                    }
                 }
             }
             Unit

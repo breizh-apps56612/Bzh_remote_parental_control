@@ -8,7 +8,6 @@ import android.hardware.ConsumerIrManager
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
-import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
@@ -388,47 +387,6 @@ class MainActivity : AppCompatActivity() {
             else -> d.type.label.substringBefore(" (")
         }
         return Ui.row(this, if (d.type == DeviceType.IR) "🔴" else "📺", d.name, detail, if (isMain) "TV principale" else null) { showDeviceMenu(d) }
-    }
-
-    private fun deviceRow(d: Device, isMain: Boolean): View {
-        val card = LinearLayout(this).apply {
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.bg_card); elevation = dp(2).toFloat()
-            setPadding(dp(14), dp(12), dp(12), dp(12))
-            isClickable = true; isFocusable = true
-            setOnClickListener { openRemote(d) }
-            setOnLongClickListener { showDeviceMenu(d); true }
-            contentDescription = "${d.name}, ouvrir la télécommande. Appui long : options"
-        }
-        card.addView(TextView(this).apply {
-            text = when (d.type) { DeviceType.IR -> "IR"; DeviceType.ANDROID_TV -> "TV"; else -> d.type.label.take(2).uppercase() }
-            gravity = android.view.Gravity.CENTER; textSize = 14f; typeface = Ui.bold; setTextColor(Color.WHITE)
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(col(R.color.brand_a), col(R.color.brand_b))).apply { cornerRadius = dp(15).toFloat() }
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(46), dp(46)))
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(TextView(this).apply { text = d.name; textSize = 16f; typeface = Ui.bold; setTextColor(col(R.color.ink)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        val st = status[d.id]
-        val detail = when {
-            d.hasBoxApp && status.containsKey(d.id) -> when {
-                st == null -> "Injoignable"
-                st.optBoolean("interactive") -> "Allumée · " + st.optString("label").ifBlank { "accueil" }
-                else -> "En veille"
-            } + if (isMain) " · TV principale" else ""
-            d.type == DeviceType.IR -> "Infrarouge · " + (IrBrands.byId(d.irBrand)?.label ?: "Toutes marques")
-            else -> d.type.label.substringBefore(" (") + if (isMain) " · TV principale" else ""
-        }
-        texts.addView(TextView(this).apply { text = detail; textSize = 13f; setTextColor(col(R.color.muted)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        card.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12); marginEnd = dp(8) })
-        card.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_chevron_right)
-            imageTintList = android.content.res.ColorStateList.valueOf(col(R.color.ink))
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(col(R.color.surface2)) }
-            val p = dp(9); setPadding(p, p, p, p)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(38), dp(38)))
-        return card
     }
 
     private fun openRemote(d: Device) {

@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import fr.paul.telecommande.BuildConfig
 import fr.paul.telecommande.core.Device
@@ -67,7 +66,7 @@ class SettingsActivity : AppCompatActivity() {
         body.addView(Ui.groupTitle(c, "Enfants"), Ui.lp(c, 26))
         val kids = Ui.group(c)
         Ui.addRow(kids, Ui.row(c, "🔑", if (parental.hasPin) "Changer le code parent" else "Créer le code parent",
-            "Il protège les règles : un enfant ne peut pas les changer") {
+            "Propre à ce téléphone : chaque parent a le sien. Les règles, elles, sont les mêmes sur tous les téléphones") {
             if (parental.hasPin) Ui.requirePin(c, "Code actuel, pour en choisir un nouveau.") { Ui.createPin(c) { render() } }
             else Ui.createPin(c) { render() }
         })

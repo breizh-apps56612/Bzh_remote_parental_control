@@ -1,5 +1,7 @@
 package fr.paul.telecommande.ui
 
+import fr.paul.telecommande.core.BoxLink
+
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
@@ -20,7 +22,6 @@ import fr.paul.telecommande.shared.AppRule
 import fr.paul.telecommande.shared.BoxRules
 import fr.paul.telecommande.shared.RulesEngine
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /** Règles appliquées par l'appli Box : limites et horaires par appli, temps total, couvre-feu. */
 class BoxRulesActivity : AppCompatActivity() {
@@ -47,6 +48,7 @@ class BoxRulesActivity : AppCompatActivity() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val p = Ui.dp(this@BoxRulesActivity, 16); setPadding(p, p, p, p * 2) }
         setContentView(ScrollView(this).apply { setBackgroundResource(R.drawable.bg_screen); addView(root) })
         render()
+        lifecycleScope.launch { BoxLink.rulesUpdated.collect { if (it == device.id) { rules = store.boxRules(device.id); syncState = "Mis à jour depuis un autre téléphone"; render() } } }
         Ui.createPinIfNeeded(this) {
             Ui.requirePin(this, "Saisissez le code parent pour modifier les règles.") {
                 unlocked = true; render(); load()
@@ -59,8 +61,9 @@ class BoxRulesActivity : AppCompatActivity() {
     private fun load() = lifecycleScope.launch {
         val c = BoxClient.of(this@BoxRulesActivity, device)
         runCatching {
-            val remote = BoxRules.fromJson(c.call("get_rules").optJSONObject("rules"))
-            if (remote.version > rules.version) { rules = remote; store.saveBoxRules(device.id, rules) }
+            // La TV garde les règles de référence (partagées entre les téléphones) : copie locale mise à jour
+            BoxLink.syncRules(this@BoxRulesActivity, device)
+            rules = store.boxRules(device.id)
             val arr = c.call("apps").optJSONArray("apps")
             apps = (0 until (arr?.length() ?: 0)).map { arr!!.getJSONObject(it).let { o -> o.optString("pkg") to o.optString("label") } }
             syncState = "Synchronisé avec la box"
@@ -70,14 +73,14 @@ class BoxRulesActivity : AppCompatActivity() {
     }
 
     private fun save() {
-        rules.pinHash = store.boxPinHash
-        rules.version = System.currentTimeMillis()
-        store.saveBoxRules(device.id, rules)
+        BoxLink.stage(this, device, rules)
         render()
         lifecycleScope.launch {
-            runCatching { BoxClient.of(this@BoxRulesActivity, device).call("set_rules", JSONObject().put("rules", rules.toJson())) }
-                .onSuccess { syncState = "Envoyé à la box ✓" }
-                .onFailure { syncState = "Box injoignable : envoi automatique à sa prochaine connexion." }
+            when (BoxLink.push(this@BoxRulesActivity, device, rules)) {
+                BoxLink.SendResult.Sent -> syncState = "Envoyé à la box ✓ (partagé aux autres téléphones)"
+                BoxLink.SendResult.Offline -> syncState = "Box injoignable : envoi automatique à sa prochaine connexion."
+                BoxLink.SendResult.Conflict -> { rules = store.boxRules(device.id); syncState = "Règles d'un autre téléphone reprises" }
+            }
             render()
         }
     }
@@ -198,8 +201,6 @@ class BoxRulesActivity : AppCompatActivity() {
             Ui.addRow(prof, Ui.row(c, "⏻", "À l'allumage de la TV",
                 def?.let { "Profil par défaut : ${it.emoji} ${it.name}" + if (it.unlimited) " · aucune limite !" else "" } ?: "Demander « Qui regarde ? » à chaque fois",
                 if (def == null) "Demander" else "Par défaut") {
-                val choices = listOf("" to "Demander « Qui regarde ? » à chaque allumage") +
-                    rules.profiles.map { it.id to "Toujours ${it.emoji} ${it.name}" + if (it.unlimited) " (sans limite)" else "" }
                 val sheet = TileSheet(c)
                 sheet.show(TileSheet.Page("⏻", "À l'allumage de la TV", "Demander qui regarde, ou appliquer un profil d'office") { sh, col ->
                     sh.sections(col, TileSheet.Section(null, listOf(TileSheet.Tile("👀", "Demander", "« Qui regarde ? » à chaque allumage" + if (def == null) " · actuel" else "", TileSheet.MINT) {

@@ -93,13 +93,6 @@ class RemoteTest {
         idle()
     }
 
-    private fun press(v: View) {
-        val t = SystemClock.uptimeMillis()
-        v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 5f, 5f, 0))
-        v.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, 5f, 5f, 0))
-        idle()
-    }
-
     @Test fun buttonsSendTheRightKeys() {
         val a = launch()
         a.findViewById<View>(R.id.btnHome).performClick(); idle()
