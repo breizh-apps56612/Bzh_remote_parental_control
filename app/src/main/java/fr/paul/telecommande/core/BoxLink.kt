@@ -102,8 +102,8 @@ object BoxLink {
                         if (outage.failure(refused, System.currentTimeMillis())) {
                             DiagLog.log("BOX", "${dev.name} allumée mais l'appli Box ne répond plus depuis 2 min : alerte au parent")
                             notifyInfo(ctx, dev, "Protection coupée sur ${dev.name}",
-                                "La TV est allumée mais l'appli Box ne répond plus : elle a peut-être été arrêtée ou désactivée. " +
-                                "Ouvrez « Télécommande Box » sur la TV pour la relancer.", PROTECTION_NOTIF)
+                                "La TV est allumée mais l'appli de la TV ne répond plus : elle a peut-être été arrêtée ou désactivée. " +
+                                "Redémarrez la TV (débranchez-la 10 secondes) pour relancer la protection.", PROTECTION_NOTIF)
                         }
                     }
                     _online.update { it + (dev.id to false) }

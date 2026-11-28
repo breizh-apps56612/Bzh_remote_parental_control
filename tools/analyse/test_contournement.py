@@ -173,6 +173,12 @@ try:
             # le code (vérifié plus haut) et alerte du téléphone du parent (OutageWatch, testé dans le build).
             ligne("INFO", "Arrêt forcé de l'appli Box : la protection ne revient pas seule",
                   "règle d'Android ; parent prévenu par le téléphone après 2 min (OutageWatchTest)")
+            # Le parent ouvre l'appli sur la TV : elle doit dire que la protection est arrêtée et comment la relancer
+            adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(7)
+            adb("shell", "uiautomator", "dump", "/sdcard/ui.xml"); xml = adb("exec-out", "cat", "/sdcard/ui.xml")
+            subprocess.run(["adb", "-s", TV, "exec-out", "screencap", "-p"], stdout=open(os.path.join(OUT, "captures", "11-tv-protection-arretee.png"), "wb"), timeout=30)
+            ok = "protection est arrêtée" in xml and "redémarrez la TV" in xml
+            ligne("OK" if ok else "KO", "Après un arrêt forcé : l'appli TV dit que la protection est arrêtée", "« redémarrez la TV »" if ok else "message absent (capture 11)")
             ok = remettre_protection()
             ligne("OK" if ok else "KO", "Après un arrêt forcé : protection de retour", "par " + restauree_par if ok else "Box injoignable")
             if ok:

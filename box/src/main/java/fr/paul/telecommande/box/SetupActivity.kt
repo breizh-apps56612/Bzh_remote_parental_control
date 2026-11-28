@@ -75,15 +75,20 @@ class SetupActivity : Activity() {
         root.removeAllViews()
         changeProfileButton = null
         val store = BoxStore.get(this)
-        val guard = GuardService.enabled(this)
+        // Activée dans les Paramètres mais pas en marche : après un arrêt forcé, Android range le service parmi les
+        // « services plantés » et ne le relance plus, même réactivé (vu au banc). Seul un redémarrage de la TV le relance.
+        val stuck = GuardService.enabled(this) && GuardService.instance == null
+        if (stuck && !stuckRecheck) { stuckRecheck = true; root.postDelayed({ if (!isFinishing) render() }, 3_000) }   // le temps qu'Android le relie
+        val guard = GuardService.enabled(this) && !stuck
         root.addView(BoxUi.label(this, "Contrat parental TV"))
-        root.addView(text(if (guard) "La TV est protégée" else "Activez la protection", 40f, bold = true), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        root.addView(text(if (guard) "La TV est protégée" else if (stuck) "La protection est arrêtée" else "Activez la protection", 40f, bold = true), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
         root.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(android.view.View(this@SetupActivity).apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (guard) BoxUi.OK else BoxUi.WARN) }
             }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(10) })
-            addView(text(if (guard) "Protection active sur cette TV." else "Une seule étape obligatoire, en dessous.", 17f, if (guard) BoxUi.OK else BoxUi.WARN))
+            addView(text(if (guard) "Protection active sur cette TV." else if (stuck)
+                "Android l'a arrêtée et ne la relance pas seul : redémarrez la TV (débranchez-la 10 secondes)." else "Une seule étape obligatoire, en dessous.", 17f, if (guard) BoxUi.OK else BoxUi.WARN))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8); bottomMargin = dp(12) })
 
         step("1", "Activer la protection",
@@ -215,6 +220,7 @@ class SetupActivity : Activity() {
     }
 
     private var triedAccessibility = false
+    private var stuckRecheck = false
 
     /**
      * Ouvre l'écran Accessibilité de la TV. L'accès standard (ACTION_ACCESSIBILITY_SETTINGS) est redirigé par certaines
