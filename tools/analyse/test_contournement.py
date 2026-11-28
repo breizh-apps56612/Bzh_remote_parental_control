@@ -133,6 +133,7 @@ try:
         # Remise à l'heure : retour à l'heure du réseau
         adb("shell", "settings", "put", "global", "auto_time", "1")
         for e in essais: adb(*[x.replace(str(cible * 1000), str(int(time.time() * 1000))).replace("@%d" % cible, "@%d" % int(time.time())) for x in e])
+        time.sleep(6)   # la Box relit l'heure toutes les 4 s : retour à l'heure du réseau, plus de correction
     else:
         adb("shell", "settings", "put", "global", "auto_time", "1")
         ligne("INFO", "Heure de la TV changée", "l'émulateur refuse de changer l'heure : vérifié par ClockGuardTest (build, horloge simulée)")

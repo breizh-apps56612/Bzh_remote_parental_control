@@ -132,6 +132,7 @@ class GuardService : AccessibilityService() {
         store = BoxStore.get(this)
         clock.offsetMs = store.clockOffset()
         clock.observe(System.currentTimeMillis(), SystemClock.elapsedRealtime(), autoTime())
+        store.setClockOffset(clock.offsetMs)   // heure du réseau revenue pendant l'arrêt : plus de correction
         val tStore = SystemClock.elapsedRealtime() - t0
         // Démarrage de la box : on redemande « Qui regarde ? »
         if (store.isNewBoot(nowMs() - SystemClock.elapsedRealtime())) store.setActiveProfile(null)
@@ -269,7 +270,10 @@ class GuardService : AccessibilityService() {
         lastInteraction = nowMs()
         detectCrash(event)
         val pkg = event.packageName?.toString() ?: return
-        foreground(pkg, event.className?.toString())
+        val cls = event.className?.toString()
+        if (pkg == packageName) { if (cls?.endsWith("Activity") == true) { ownActivityOnTop = true; hideBadge() } }
+        else if (pkg !in TRANSIENT && !isIme(pkg)) ownActivityOnTop = false
+        foreground(pkg, cls)
     }
 
     /** Nouvelle appli au premier plan : on la note, on prévient le téléphone et on applique les règles. */
@@ -476,8 +480,20 @@ class GuardService : AccessibilityService() {
      * Touche OK de la télécommande : jamais bloquée (on renvoie toujours false), seulement repérée. Si l'élément sélectionné
      * dans une appli de films est « Lecture », la classification est vérifiée avant la première image.
      */
+    /** Un écran de l'appli Box (assistant, mise à jour) est au premier plan. */
+    @Volatile private var ownActivityOnTop = false
+
+    /**
+     * Nos propres fenêtres sont à l'écran : aucune lecture de l'écran pendant une touche. onKeyEvent tourne sur notre fil
+     * principal, qui doit aussi répondre pour nos fenêtres : lire leur contenu ici bloquait tout jusqu'au délai d'Android
+     * (touche retenue 5 s puis ANR de l'assistant, vu au banc avec 1 500 appuis au hasard).
+     */
+    private fun ownWindowOnTop() = ownActivityOnTop || (::overlays.isInitialized &&
+        (overlays.pinVisible || overlays.whoVisible || overlays.blockVisible || overlays.stillVisible))
+
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
         if (event.action == android.view.KeyEvent.ACTION_UP) logKey(event)
+        if (ownWindowOnTop()) return false
         if (badgeEnd != null || swallowUpKey >= 0) badgeKey(event)?.let { return it }
         if (event.action != android.view.KeyEvent.ACTION_UP) return false
         val k = event.keyCode

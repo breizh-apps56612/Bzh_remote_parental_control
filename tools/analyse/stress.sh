@@ -31,12 +31,13 @@ attendre_box() { # attendre_box <secondes max> → durée dans $ATTENTE ; 0 si l
 # Service de protection réellement lié (« Bound services »), pas seulement cité dans « Crashed services »
 # (Android 11 : « Bound services » n'affiche que le libellé ; on exige donc : activé, au moins un service lié, absent des plantés)
 service_lie() {
-  local d; d=$(timeout 30 adb -s $TV shell dumpsys accessibility 2>/dev/null | tr -d '\r')
+  local d en; d=$(timeout 30 adb -s $TV shell dumpsys accessibility 2>/dev/null | tr -d '\r')
+  en=$(timeout 20 adb -s $TV shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r')
   echo "$d" > "$OUT/journaux/dumpsys-accessibilite.txt"
-  # Android 9 n'écrit pas la liste « Bound services » comme Android 11 : à défaut, la Box doit répondre (son serveur
-  # ne démarre qu'une fois le service de protection lié)
-  grep -iE "enabled services" <<< "$d" | grep -q "GuardService" && ! grep -iE "crashed services" <<< "$d" | grep -q "GuardService" \
-    && { grep -qiE "bound services:\{ *Service" <<< "$d" || box_repond; }
+  # Activé : lu dans les réglages (Android 9 n'écrit pas « Enabled services »). Lié : « Bound services:{Service[ » (Android 11+)
+  # ou « services:{Service[ » (Android 9) ; à défaut, la Box doit répondre (son serveur ne démarre qu'une fois le service lié).
+  [[ $en == *GuardService* ]] && ! grep -iE "crashed services" <<< "$d" | grep -q "GuardService" \
+    && { grep -qiE "services:\{ *Service\[" <<< "$d" || box_repond; }
 }
 remettre_ports() {
   timeout 20 adb -s $TV forward tcp:7363 tcp:7363 >/dev/null 2>&1

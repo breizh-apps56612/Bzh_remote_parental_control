@@ -195,6 +195,18 @@ except Exception as e: print("journal illisible", e)' > "$OUT/journaux/pastille.
     [[ $reste == "$avant" ]] && ok "Changement de profil sans le code : refusé" "toujours $avant" || ko "Changement de profil sans le code : refusé" "avant $avant, après $reste"
   elif [[ $b != *who* && $apres != aucun && $apres != "$avant" ]]; then ok "Autre profil choisi depuis la TV" "$avant → $apres"
   else ko "Autre profil choisi depuis la TV" "${b:0:160}"; fi
+  # Vraies touches de télécommande sur l'écran de l'appli Box : avant Box 1.4.63, chaque touche restait bloquée 5 s
+  # (le service lisait l'écran… de sa propre appli depuis son propre fil), jusqu'à l'ANR. 12 touches ≈ 12 s si tout va bien.
+  touche HOME; sleep 2
+  timeout 60 adb -s $TV shell monkey -p $PKG_TV -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1; sleep 4
+  timeout 20 adb -s $TV logcat -c 2>/dev/null
+  t0=$SECONDS; telecommande DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; duree=$((SECONDS - t0))
+  anr=$(timeout 20 adb -s $TV logcat -d 2>/dev/null | grep -cE "ANR in fr\.paul|Input dispatching timed out.*fr\.paul")
+  cap $TV 09c-tv-appli-box-touches
+  if [ "$duree" -le 30 ] && [ "${anr:-0}" = 0 ] && vivant $TV $PKG_TV; then ok "Touches de télécommande sur l'écran de l'appli Box : sans blocage" "12 touches en $duree s"
+  else ko "Touches de télécommande sur l'écran de l'appli Box : sans blocage" "12 touches en $duree s, ANR : ${anr:-?}"; fi
+  touche HOME; sleep 2
+
   cli set_rules '{"rules":{"enabled":false,"version":9002}}' >/dev/null; sleep 2; touche HOME
 
   # Contournements par l'enfant : Paramètres par une entrée directe, heure changée, accessibilité coupée, arrêt forcé (Box 1.4.63)
