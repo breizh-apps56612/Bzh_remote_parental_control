@@ -12,7 +12,7 @@ name: Tests ciblés
 # copies (forks), actions figées par empreinte, résultats sans clé ni donnée personnelle, gardés 7 jours.
 on:
   push:
-    branches: [ "**", "!dependabot/**" ]
+    branches: [ "**", "!dependabot/**", "!veille/**" ]   # veille/… : essai de la veille de nuit, pas de tests ciblés
   pull_request:
   workflow_dispatch:   # à la main : tout est testé
 
