@@ -57,10 +57,19 @@ def remettre_protection():
     adb("shell", "settings", "put", "secure", "accessibility_enabled", "0"); time.sleep(3)
     protection_on()
     if attendre_box(45) is not None: return True
-    adb("shell", "am", "force-stop", PKG); time.sleep(1)   # dernier essai : appli relancée proprement, puis protection
-    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(4)
-    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", '""'); time.sleep(3); protection_on()
-    return attendre_box(45) is not None
+    with open(os.path.join(OUT, "journaux", "accessibilite-apres-arret-force.txt"), "w") as j:
+        j.write("enabled=" + adb("shell", "settings", "get", "secure", "enabled_accessibility_services") + "\n")
+        j.write(adb("shell", "dumpsys", "accessibility") + "\n\n")
+        j.write(adb("shell", "logcat", "-d", "-t", "400", "-s", "AccessibilityManagerService:*", "AccessibilityUserState:*", "ActivityManager:*", t=60))
+    global restauree_par
+    apk = os.environ.get("APK_BOX", "")   # dernier recours : réinstaller l'appli (comme une mise à jour), puis la protection
+    if apk and os.path.exists(apk):
+        subprocess.run(["adb", "-s", TV, "install", "-r", "-g", apk], capture_output=True, timeout=180)
+        protection_on(); restauree_par = "réinstallation"
+        return attendre_box(60) is not None
+    return False
+
+restauree_par = "réglages d'accessibilité"
 
 def diag_kinds(depuis):
     ev = appel("diag").get("events") or []
@@ -165,7 +174,7 @@ try:
             ligne("INFO", "Arrêt forcé de l'appli Box : la protection ne revient pas seule",
                   "règle d'Android ; parent prévenu par le téléphone après 2 min (OutageWatchTest)")
             ok = remettre_protection()
-            ligne("OK" if ok else "KO", "Après un arrêt forcé : appli Box rouverte, protection de retour", "" if ok else "Box injoignable")
+            ligne("OK" if ok else "KO", "Après un arrêt forcé : protection de retour", "par " + restauree_par if ok else "Box injoignable")
             if ok:
                 time.sleep(3)
                 ok = any(e.get("kind") == "protection" for e in diag_kinds(0) if "coupée depuis" in e.get("text", "") and e.get("at", 0) > (time.time() - 60) * 1000)

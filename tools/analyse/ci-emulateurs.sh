@@ -198,7 +198,7 @@ except Exception as e: print("journal illisible", e)' > "$OUT/journaux/pastille.
   cli set_rules '{"rules":{"enabled":false,"version":9002}}' >/dev/null; sleep 2; touche HOME
 
   # Contournements par l'enfant : Paramètres par une entrée directe, heure changée, accessibilité coupée, arrêt forcé (Box 1.4.63)
-  sortie=$(TV=$TV OUT="$OUT" timeout 420 python3 -I "$HERE/test_contournement.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-contournement.txt"
+  sortie=$(TV=$TV OUT="$OUT" APK_BOX="$APK_BOX" timeout 540 python3 -I "$HERE/test_contournement.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-contournement.txt"
   while IFS='|' read -r etat nom detail; do
     case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
   done <<< "$sortie"
