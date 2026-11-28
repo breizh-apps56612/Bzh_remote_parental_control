@@ -12,7 +12,6 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import fr.paul.telecommande.R
 import fr.paul.telecommande.core.Device
 import fr.paul.telecommande.core.DeviceStore
@@ -183,15 +182,6 @@ object AuroraNav {
 
     /** Réglages : l'écran Réglages de l'appli (gardé pour les anciens appels). */
     fun settings(a: Activity) = open(a, Tab.SETTINGS)
-
-    /** Petit bouton rond (icône seule) pour les en-têtes d'écran. */
-    fun roundButton(c: Context, icon: Int, desc: String, action: () -> Unit) = ImageButton(c).apply {
-        setBackgroundResource(R.drawable.bg_round); elevation = Ui.dp(c, 2).toFloat()
-        setImageResource(icon); imageTintList = ColorStateList.valueOf(Ui.color(c, R.color.ink))
-        contentDescription = desc
-        layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 46), Ui.dp(c, 46))
-        setOnClickListener { action() }
-    }
 
     /** Espace en bas d'une liste pour qu'elle ne passe pas sous la barre flottante. */
     fun spacer(c: Context) = View(c).apply { layoutParams = ViewGroup.LayoutParams(1, bottomSpace(c)) }

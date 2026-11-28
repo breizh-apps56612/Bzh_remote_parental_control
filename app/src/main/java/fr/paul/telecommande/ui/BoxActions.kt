@@ -1,21 +1,15 @@
 package fr.paul.telecommande.ui
 
 import android.graphics.BitmapFactory
-import android.graphics.Typeface
 import android.text.InputType
 import android.util.Base64
 import android.view.Gravity
 import android.widget.EditText
-import android.widget.GridLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.ScrollView
-import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import fr.paul.telecommande.R
 import fr.paul.telecommande.core.BoxClient
 import fr.paul.telecommande.core.Device
 import kotlinx.coroutines.launch

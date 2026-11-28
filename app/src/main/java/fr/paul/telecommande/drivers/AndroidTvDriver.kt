@@ -2,10 +2,8 @@ package fr.paul.telecommande.drivers
 
 import fr.paul.telecommande.core.DiagLog
 
-import fr.paul.telecommande.shared.SelfSignedCert
 
 import android.content.Context
-import android.util.Base64
 import fr.paul.telecommande.core.Device
 import fr.paul.telecommande.core.RemoteException
 import fr.paul.telecommande.core.RemoteKey
@@ -24,15 +22,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.math.BigInteger
 import java.net.InetSocketAddress
-import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.SecureRandom
-import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.interfaces.RSAPublicKey
-import java.security.spec.PKCS8EncodedKeySpec
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket

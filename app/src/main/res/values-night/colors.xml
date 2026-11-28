@@ -11,7 +11,6 @@
     <color name="pad">#15172B</color>
     <color name="pad_dot">#2C2F4D</color>
     <color name="rocker">#15172B</color>
-    <color name="rocker_ink">#F1F2FF</color>
     <color name="line">#2A2D48</color>
     <color name="track">#23253F</color>
     <color name="bar">#2E3150</color>
@@ -33,10 +32,6 @@
     <color name="power_bg">#3A1A26</color>
     <color name="power">#FF8A9A</color>
     <color name="key_pressed">#2A2B52</color>
-    <color name="k_red">#F43F5E</color>
-    <color name="k_green">#22C55E</color>
-    <color name="k_yellow">#EAB308</color>
-    <color name="k_blue">#3B82F6</color>
     <color name="hero_bg">#05061A</color>
     <color name="hero_glow_a">#B35B54FF</color>
     <color name="hero_glow_b">#6134F5C5</color>

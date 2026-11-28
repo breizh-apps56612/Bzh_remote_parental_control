@@ -7,20 +7,15 @@ import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import java.net.NetworkInterface
 
 /**
@@ -268,13 +263,6 @@ class SetupActivity : Activity() {
             }
             .setNegativeButton("Plus tard", null).show()
     }
-
-    private fun open(action: String) {
-        runCatching { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
-    }
-
-    private fun resolvable(action: String) = Intent(action).resolveActivity(packageManager) != null
 
     private val NOTIF_WORDS = listOf("NotificationAccess", "NotificationListener", "NotificationAccessSettings")
     private val USAGE_WORDS = listOf("UsageAccess", "UsageStats", "AppUsageAccess")

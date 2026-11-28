@@ -15,7 +15,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -290,7 +289,5 @@ class TileSheet(private val a: Activity) {
         const val INDIGO = 0x337C74FF
         const val VIOLET = 0x33A855F7
 
-        /** Petit rebond d'apparition (utilisé par l'en-tête). */
-        fun bounce(v: View) { v.scaleX = 0.7f; v.scaleY = 0.7f; v.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(2f)).start() }
     }
 }

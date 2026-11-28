@@ -907,7 +907,7 @@ class GuardService : AccessibilityService() {
         if (now - lastLearn < 15_000) return
         lastLearn = now
         val prefs = getSharedPreferences("box_learn", MODE_PRIVATE)
-        val o = runCatching { JSONObject(prefs.getString(pkg, "{}")) }.getOrDefault(JSONObject())
+        val o = runCatching { JSONObject(prefs.getString(pkg, "{}") ?: "{}") }.getOrDefault(JSONObject())
         fun inc(k: String) = o.put(k, o.optInt(k) + 1)
         inc("samples")
         if (title != null) inc("title")

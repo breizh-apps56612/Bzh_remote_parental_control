@@ -276,8 +276,6 @@ object Ui {
         if (ParentalStore(a).hasPin) ok() else createPin(a) { created -> if (created) ok() }
     }
 
-    fun canUseBiometric(c: Context) = ParentAuth.available(c)
-
     /**
      * Demande le code parent (s'il existe) avant d'exécuter [ok].
      * Par défaut : l'empreinte (ou le visage), jamais le code de verrouillage du téléphone.

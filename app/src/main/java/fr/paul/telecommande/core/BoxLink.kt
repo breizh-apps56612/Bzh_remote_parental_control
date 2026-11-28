@@ -30,8 +30,6 @@ object BoxLink {
     private val pollers = HashMap<String, Job>()
     /** Demandes de code déjà présentées au parent (pour ne pas les afficher deux fois). */
     private val shownPins = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
-    private val _online = MutableStateFlow<Map<String, Boolean>>(emptyMap())
-    val online: StateFlow<Map<String, Boolean>> = _online
     private val _app = MutableStateFlow<Map<String, String>>(emptyMap())
     val app: StateFlow<Map<String, String>> = _app
 
@@ -66,7 +64,6 @@ object BoxLink {
                         withContext(Dispatchers.IO) {
                             DiagLog.log("BOX", "Lien avec ${dev.name} ouvert (alertes de la TV)")
                             BoxClient.of(ctx, dev).subscribe { ev ->
-                                _online.update { it + (dev.id to true) }
                                 if (ev.optString("event") !in setOf("app", "field")) DiagLog.log("BOX", "Événement ${dev.name} : ${ev.optString("event")} ${ev.optString("text", ev.optString("title"))}".trim())
                                 backoff = 5_000L
                                 when (ev.optString("event")) {
@@ -99,7 +96,6 @@ object BoxLink {
                         DiagLog.log("BOX", "Lien avec ${dev.name} coupé : ${e.javaClass.simpleName} ${e.message ?: ""}")
                         if (e is java.net.SocketTimeoutException) backoff = 2_000L   // lien mort détecté : on revient vite
                     }
-                    _online.update { it + (dev.id to false) }
                     delay(backoff); backoff = minOf(backoff * 2, 120_000L)
                 }
             }
@@ -216,7 +212,7 @@ object BoxLink {
      * si un pavé de code est affiché (toutes les 3 s appli ouverte, toutes les 20 s sinon).
      */
     private suspend fun pollPin(ctx: Context, id: String) {
-        var unsupported = false
+        var unsupported: Boolean
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             val dev = DeviceStore(ctx).get(id) ?: break
             if (!dev.hasBoxApp) break

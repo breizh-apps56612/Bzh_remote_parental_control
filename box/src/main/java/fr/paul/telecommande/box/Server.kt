@@ -165,7 +165,7 @@ class Server(private val guard: GuardService) {
                 val trusted = store.phones().containsKey(clientFp)
                 val res = try {
                     when {
-                        cmd == "pair_start" -> pairStart(req)
+                        cmd == "pair_start" -> pairStart()
                         cmd == "pair_spake" -> pairSpake(req, clientFp, boxFp).also { spake = it.second }.first
                         cmd == "pair_spake_confirm" -> pairSpakeConfirm(req, spake, clientFp).also { spake = null }
                         // Ancien appairage (preuve HMAC) : le code pouvait être retrouvé hors ligne par une fausse box.
@@ -214,7 +214,7 @@ class Server(private val guard: GuardService) {
     }
 
     @Synchronized
-    private fun pairStart(req: JSONObject): JSONObject {
+    private fun pairStart(): JSONObject {
         val now = SystemClock.elapsedRealtime()
         if (now - lastPairStart < 5_000) return err("Patientez quelques secondes avant une nouvelle demande")
         lastPairStart = now

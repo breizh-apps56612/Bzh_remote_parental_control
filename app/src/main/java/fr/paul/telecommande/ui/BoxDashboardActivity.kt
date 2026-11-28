@@ -1,9 +1,7 @@
 package fr.paul.telecommande.ui
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.os.Bundle
-import android.util.Base64
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -121,7 +119,6 @@ class BoxDashboardActivity : AppCompatActivity() {
         lines.forEach { fr.paul.telecommande.core.DiagLog.log("PROGRAMMES", "${device.name} : " + it.replace("\n", " · ")) }
     }
 
-    private var tab = 0          // 0 = aujourd'hui, 1 = semaine, 2 = horaires
     private var showAllApps = false
     private var lastOk = 0L
 
@@ -222,8 +219,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         val chart = ActivityChartView(c).apply {
             this.sessions = sess; this.groupNames = groupNames; this.dayStart = dayStart; this.limitMin = limitMin
             weekStarts = starts
-            val fmt = SimpleDateFormat("EEE", Locale.FRANCE)
-            weekLabels = starts.mapIndexed { i, t -> if (i == 6) "Auj." else fmt.format(java.util.Date(t)).trimEnd('.').replaceFirstChar { ch -> ch.uppercase() } }
+                weekLabels = starts.mapIndexed { i, t -> if (i == 6) "Auj." else fmt.format(java.util.Date(t)).trimEnd('.').replaceFirstChar { ch -> ch.uppercase() } }
             onPick = { readout.text = it; readout.setTextColor(Ui.color(c, R.color.ink)) }
         }
         fun stat(v: String, l: String) = LinearLayout(c).apply {
@@ -661,7 +657,7 @@ class BoxDashboardActivity : AppCompatActivity() {
             }
             "today", "week", "hours" -> {
                 val card = Ui.card(c)
-                when (id) { "today" -> todayTab(card, rules); "week" -> weekTab(card, rules); else -> hoursTab(card) }
+                when (id) { "today" -> todayTab(card, rules); "week" -> weekTab(card); else -> hoursTab(card) }
                 root.addView(card, Ui.lp(c, 12))
             }
             "advice" -> {
@@ -737,17 +733,6 @@ class BoxDashboardActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, Ui.dp(c, 50), 1f).apply { marginStart = Ui.dp(c, 5) })
         card.addView(links, Ui.lp(c, 12))
         return card
-    }
-
-    /** Une ligne sous le grand chiffre : temps restant, dépassement ou « sans limite ». */
-    private fun todayCaption(rules: fr.paul.telecommande.shared.BoxRules, p: fr.paul.telecommande.shared.Profile?, todayMs: Long, limit: Int, usage: JSONObject?): String {
-        if (!rules.enabled) return "Contrôle parental désactivé : aucune limite"
-        if (p?.unlimited == true) return "Profil parent : aucune limite"
-        if (p?.contract?.paused == true) return "Contrat en pause : aucune limite pour ${p.name}"
-        if (limit <= 0) return "Pas de limite par jour"
-        // La TV donne le temps restant exact (bonus compris) quand elle le connaît
-        val left = usage?.takeIf { it.has("left") }?.optLong("left")?.takeIf { it >= 0 } ?: (limit * 60_000L - todayMs)
-        return if (left <= 0) "Temps du jour écoulé" else "Reste " + Usage.format(left) + " aujourd'hui"
     }
 
     /** Pastilles de profil dans le bandeau : on choisit l'enfant dont on veut voir l'activité. */
@@ -887,16 +872,6 @@ class BoxDashboardActivity : AppCompatActivity() {
         if (unlocked) apply() else Ui.requirePin(this, "Code parent pour modifier le temps par jour.") { apply() }
     }
 
-    private fun rulesSummary(rules: fr.paul.telecommande.shared.BoxRules): String {
-        if (!rules.enabled) return "Désactivées"
-        val parts = mutableListOf<String>()
-        parts += if (rules.dailyTotalMin > 0) Usage.format(rules.dailyTotalMin * 60_000L) + " par jour" else "sans limite par jour"
-        if (rules.bedtimeEnabled) parts += "couvre-feu " + fr.paul.telecommande.shared.RulesEngine.hhmm(rules.bedtimeStart)
-        val n = rules.apps.values.count { !it.isDefault }
-        if (n > 0) parts += "$n appli" + (if (n > 1) "s" else "")
-        return parts.joinToString(" · ")
-    }
-
     private fun loadingText() = if (error != null) "Pas de données : la TV ne répond pas pour l'instant." else "Chargement…"
 
     private fun appIcon(pkg: String) = runCatching { fr.paul.telecommande.core.AppIcons.icon(this, device.id, pkg) }.getOrNull()
@@ -946,7 +921,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         }, Ui.lp(c, 4))
     }
 
-    private fun weekTab(card: LinearLayout, rules: fr.paul.telecommande.shared.BoxRules) {
+    private fun weekTab(card: LinearLayout) {
         val c = this
         val w = week ?: run { card.addView(Ui.text(c, loadingText(), 14f, muted = true), Ui.lp(c, 16)); return }
         val now = System.currentTimeMillis()

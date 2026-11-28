@@ -1,13 +1,10 @@
 package fr.paul.telecommande.ui
 
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import fr.paul.telecommande.R
 
 /**
  * Onglet « Aide » : les questions qu'on se pose vraiment, rangées par thème, avec des réponses courtes en français courant.

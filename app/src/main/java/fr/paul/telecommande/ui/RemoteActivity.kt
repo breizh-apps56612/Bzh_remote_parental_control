@@ -11,10 +11,8 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -375,9 +373,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
             else -> { touchpad.rawMoveListener = null; touchpad.scrollListener = null }
         }
     }
-
-    private fun pointerActive() = touchpad.mouseMode &&
-        (fr.paul.telecommande.core.BtMouse.state.value == fr.paul.telecommande.core.BtMouse.State.CONNECTED || box != null)
 
     private fun btGranted() = Build.VERSION.SDK_INT < 31 ||
         androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -1023,24 +1018,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
 
     // ---------- Navigation, menu, touches répétées ----------
 
-    @SuppressLint("ClickableViewAccessibility")
-    private fun repeatKey(id: Int, key: RemoteKey) {
-        val v = findViewById<View>(id)
-        val repeater = object : Runnable {
-            override fun run() { v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); press(key); v.postDelayed(this, 170) }
-        }
-        v.setOnTouchListener { view, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { view.isPressed = true; view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); press(key); view.postDelayed(repeater, 450) }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    view.isPressed = false; view.removeCallbacks(repeater)
-                    if (e.actionMasked == MotionEvent.ACTION_UP) view.performClick()
-                }
-            }
-            true
-        }
-    }
-
     /** La télécommande n'a plus de barre du bas : on y revient par le bouton rond central de l'appli. */
     private fun setupNav() {}
 
@@ -1054,14 +1031,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
                 }
             }, 3))
         })
-    }
-
-    /** Menu ⋮ : une seule entrée, « Réglages et aide ». Le contrôle parental est dans l'onglet du bas, les touches et la souris dans « ⋯ ». */
-    private fun showMenu(anchor: View) {
-        val menu = android.widget.PopupMenu(this, anchor)
-        menu.menu.add("Réglages et aide")
-        menu.setOnMenuItemClickListener { showSettings(); true }
-        menu.show()
     }
 
     /** Menu caché Administrateur, avec les outils propres à la connexion en cours. */
@@ -1117,9 +1086,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
         col.addView(Ui.text(this, "Sur le pavé : glisser = naviguer · toucher = OK · rester appuyé à gauche ou à droite = en continu.", 12.5f, muted = true),
             Ui.lp(this, 14))
     }
-
-    /** Ancien menu de réglages (gardé pour les appels existants) : ouvre la page « Réglages et aide ». */
-    private fun showSettings() { TileSheet(this).show(optionsPage()) }
 
     /** Les tuiles de dépannage, communes à « Réglages et aide » et à l'ancienne fenêtre d'aide. */
     private fun helpTiles(close: () -> Unit): List<TileSheet.Tile> {

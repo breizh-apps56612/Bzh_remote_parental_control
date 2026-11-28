@@ -62,7 +62,7 @@ object EmulatorLive {
                 view(a, runUrl ?: "https://github.com/$REPO/actions/workflows/$WORKFLOW")
             }
             poll = a.lifecycleScope.launch {
-                var runId = 0L; var jobId = 0L; var opened = false
+                var runId = 0L; var jobId: Long; var opened = false
                 while (isActive) {
                     val r = runCatching {
                         if (runId == 0L) {
