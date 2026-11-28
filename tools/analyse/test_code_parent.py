@@ -152,7 +152,14 @@ try:
         p = pad_ouvert()
         if p.get("pin"): break
         time.sleep(0.5)
-    ligne("OK" if p.get("pin") else "KO", "Paramètres quittés puis rouverts : code redemandé", "" if p.get("pin") else "Paramètres ouverts sans code")
+    if not p.get("pin"):   # diagnostic : ce que la Box a vu (appli au premier plan, code) pendant ce passage
+        try:
+            log = boxcli.call("box_log", max=30000).get("log") or ""
+            garde = [l for l in log.splitlines() if any(m in l for m in ("[APPLI]", "[CODE]", "Premier plan"))][-40:]
+            with open(os.path.join(OUT, "journaux", "parametres-rouverts.txt"), "w") as j: j.write("\n".join(garde))
+        except Exception as e: garde = ["journal illisible : %s" % e]
+    ligne("OK" if p.get("pin") else "KO", "Paramètres quittés puis rouverts : code redemandé",
+          "" if p.get("pin") else "Paramètres ouverts sans code (journal : journaux/parametres-rouverts.txt)")
     if p.get("pin"): adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
 
     # 5) Journal : le refus est noté, jamais les chiffres

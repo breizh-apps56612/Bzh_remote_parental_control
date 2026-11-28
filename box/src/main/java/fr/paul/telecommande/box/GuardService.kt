@@ -43,6 +43,8 @@ class GuardService : AccessibilityService() {
     private var sessionId = -1L
     private var sessionPkg: String? = null
     private var settingsUnlockedUntil = 0L
+    /** Heure murale du déverrouillage des Paramètres (repère des statistiques d'utilisation d'Android). */
+    private var settingsUnlockedWall = 0L
     private var lastBlockPkg: String? = null
     private val warned = HashSet<String>()
     private var warnedDay = 0L
@@ -61,10 +63,36 @@ class GuardService : AccessibilityService() {
      * les fenêtres changent ou que le focus passe dans une autre appli (Box 1.4.68 : 4 s laissaient le temps de rouvrir).
      */
     private val verifyLater = Runnable { verifyForeground() }
+
+    /**
+     * Paramètres déverrouillés et toujours « à l'écran » pour la Box, alors qu'une autre appli (l'accueil…) est passée
+     * au premier plan entre-temps : Android l'a noté dans les statistiques d'utilisation, même quand il n'a envoyé aucun
+     * événement d'accessibilité (Android TV 8, banc « Tous les Android »). Les Paramètres sont alors reverrouillés.
+     */
+    private fun relockIfLeftSettings() {
+        if (settingsUnlockedUntil <= 0L || settingsUnlockedWall <= 0L || current?.let { ProtectedApps.isSettings(it) } != true) return
+        val autre = runCatching {
+            val usm = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val events = usm.queryEvents(settingsUnlockedWall, System.currentTimeMillis() + 1_000)
+            val e = android.app.usage.UsageEvents.Event()
+            var trouve: String? = null
+            while (trouve == null && events.hasNextEvent()) {
+                events.getNextEvent(e)
+                @Suppress("DEPRECATION") val premierPlan = e.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND
+                val p = e.packageName
+                if (premierPlan && p != null && p != packageName && p !in TRANSIENT && !ProtectedApps.isSettings(p) && !ProtectedApps.isInstaller(p)) trouve = p
+            }
+            trouve
+        }.getOrNull() ?: return
+        settingsUnlockedUntil = 0L; settingsUnlockedWall = 0L
+        BoxLog.log("CODE", "Paramètres quittés (${label(autre)} passé au premier plan, vu dans les statistiques d'Android) : de nouveau protégés")
+        evaluate()
+    }
     /** Premier plan relu juste après un changement de fenêtres (250 ms, les fenêtres ont fini de bouger). */
     private fun verifySoon() { main.removeCallbacks(verifyLater); main.postDelayed(verifyLater, 250) }
 
     private fun verifyForeground() {
+        relockIfLeftSettings()
         val top = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return
         if (top == current || top == packageName || top in TRANSIENT || isIme(top)) return
         BoxLog.log("APPLI", "Premier plan relu : ${label(top)} (Android n'a rien signalé)")
@@ -303,13 +331,13 @@ class GuardService : AccessibilityService() {
     /** Nouvelle appli au premier plan : on la note, on prévient le téléphone et on applique les règles. */
     private fun foreground(pkg: String, className: String?) {
         if (pkg == packageName || pkg in TRANSIENT || isIme(pkg)) return
-        if (pkg == current) return
+        if (pkg == current) { relockIfLeftSettings(); return }
         current?.let { exitReport(it, pkg) }
         current = pkg
         // Paramètres déverrouillés par le code parent : ils se reverrouillent dès qu'on en sort
         // (avant : 5 minutes de libre accès, même après être revenu à l'accueil — l'enfant pouvait en profiter)
         if (settingsUnlockedUntil > 0L && !ProtectedApps.isSettings(pkg) && !ProtectedApps.isInstaller(pkg)) {
-            settingsUnlockedUntil = 0L
+            settingsUnlockedUntil = 0L; settingsUnlockedWall = 0L
             BoxLog.log("CODE", "Paramètres quittés (${label(pkg)}) : de nouveau protégés")
         }
         scheduleBadge(600)
@@ -1349,7 +1377,7 @@ class GuardService : AccessibilityService() {
         if (!rules.protectSettings || !store.hasPin() || now < settingsUnlockedUntil || overlays.pinVisible) return
         val title = if (ProtectedApps.isInstaller(pkg)) "Installer ou supprimer une appli" else "Paramètres protégés"
         overlays.showPinPadEx(title, ::pinError,
-            onSuccess = { settingsUnlockedUntil = nowMs() + 5 * 60_000 },
+            onSuccess = { settingsUnlockedUntil = nowMs() + 5 * 60_000; settingsUnlockedWall = System.currentTimeMillis() },
             onCancel = { act(GLOBAL_ACTION_BACK, "$title : code parent annulé"); act(GLOBAL_ACTION_HOME, "$title : code parent annulé") })
     }
 
