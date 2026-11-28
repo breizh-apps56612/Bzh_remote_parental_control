@@ -58,6 +58,15 @@ emu_demarrer() { # emu_demarrer <dossier des journaux> → 0 si l'émulateur a d
   timeout 20 adb -s $dev shell settings put global stay_on_while_plugged_in 7 >/dev/null 2>&1
   local s; for s in window_animation_scale transition_animation_scale animator_duration_scale; do
     timeout 20 adb -s $dev shell settings put global $s 0; done
+  # Google TV : sans compte Google, l'accueil s'ouvre sur « Set up Google TV » puis la connexion au compte.
+  # Essai : configuration marquée comme terminée (sans compte). Si l'accueil reste inaccessible, le banc le dit
+  # (vérifications de la pastille « non testables ») au lieu de compter des échecs.
+  if [ "$FORMAT" = googletv ]; then
+    for s in "secure user_setup_complete 1" "global device_provisioned 1" "secure tv_user_setup_complete 1"; do
+      timeout 20 adb -s $dev shell settings put $s >/dev/null 2>&1; done
+    timeout 20 adb -s $dev shell am force-stop com.google.android.apps.tv.launcherx >/dev/null 2>&1
+    timeout 20 adb -s $dev shell input keyevent KEYCODE_HOME >/dev/null 2>&1; sleep 3
+  fi
   # Taille d'écran (pour la vidéo) : relevée une fois
   EMU_TAILLE=$(timeout 20 adb -s $dev shell wm size 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | tail -1)
   return 0

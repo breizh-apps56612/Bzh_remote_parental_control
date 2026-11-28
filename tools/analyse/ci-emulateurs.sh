@@ -222,8 +222,10 @@ print("\n".join(json.dumps(o) for o in out))' "$@" > "$f"
   if [ -n "$(timeout 20 adb -s $TV shell ls /system/bin/hid 2>/dev/null | tr -d '\r' | grep -v 'No such')" ]; then info "Télécommande du banc" "clavier USB virtuel (hid)"
   elif [ "$CIBLE" = les-deux ]; then ko "Télécommande du banc" "outil hid absent de l'émulateur"
   else SANS_HID=1; info "Télécommande du banc" "outil hid absent de cet Android : vraies touches non testables, touches simulées (adb)"; fi
-  ko_touches() { # échec qui dépend des vraies touches : seulement « non testable » quand l'Android de l'émulateur n'a pas hid
-    if [ "$SANS_HID" = 1 ]; then info "$1" "non testable sans clavier virtuel (hid) sur cette version : ${2:-}"; else ko "$1" "${2:-}"; fi; }
+  SANS_ACCUEIL=0
+  ko_touches() { # échec qui dépend des vraies touches ou de l'accueil : « non testable » quand l'émulateur ne le permet pas
+    if [ "$SANS_ACCUEIL" = 1 ]; then info "$1" "non testable : accueil de la box non atteint sur cet émulateur ($ACCUEIL_VU) ; ${2:-}"
+    elif [ "$SANS_HID" = 1 ]; then info "$1" "non testable sans clavier virtuel (hid) sur cette version : ${2:-}"; else ko "$1" "${2:-}"; fi; }
   pastille() { timeout 90 python3 -I "$HERE/boxcli.py" status 2>&1 | python3 -I -c 'import json,sys
 try:
     d=json.loads(sys.stdin.read()); b=d.get("badge") or {}; p=d.get("profile") or {}
@@ -232,7 +234,11 @@ except Exception as e: print("erreur " + str(e)[:80])'; }
   cli set_rules '{"rules":{"enabled":true,"protectSettings":false,"stillThereMin":0,"version":9001,"profiles":[{"id":"leo","name":"Léo","emoji":"🦖"},{"id":"zoe","name":"Zoé","emoji":"🦄"}]}}' >/dev/null
   sleep 4; cap $TV 05-tv-qui-regarde; touche DPAD_CENTER; sleep 3
   touche HOME; sleep 5; b=$(pastille); cap $TV 06-tv-pastille-accueil
-  [[ $b == *visible* && $b == *home* && $b != *"profil=aucun"* ]] && ok "Pastille de profil sur l'accueil de la box" "${b:0:140}" || ko "Pastille de profil sur l'accueil de la box" "${b:0:160}"
+  # Banc « Tous les Android » : l'accueil est-il vraiment à l'écran ? (Google TV sans compte : connexion à un compte Google)
+  ACCUEIL_VU=$(timeout 20 adb -s $TV shell dumpsys activity activities 2>/dev/null | grep -m1 -E "mResumedActivity|topResumedActivity" | grep -oE "[a-z0-9_.]+/[A-Za-z0-9_.$]+" | head -1)
+  if [ "$CIBLE" != les-deux ] && { [[ $ACCUEIL_VU == com.google.android.gms/* ]] || grep -qiE "setup|signin|onboard|tungsten" <<< "$ACCUEIL_VU"; }; then
+    SANS_ACCUEIL=1; info "Accueil de la box" "non atteint : $ACCUEIL_VU (Google TV demande un compte Google sur l'émulateur)"; fi
+  [[ $b == *visible* && $b == *home* && $b != *"profil=aucun"* ]] && ok "Pastille de profil sur l'accueil de la box" "${b:0:140}" || ko_touches "Pastille de profil sur l'accueil de la box" "${b:0:160}"
   telecommande DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
   sleep 1; b=$(pastille); cap $TV 07-tv-pastille-selection
   [[ $b == *selected* ]] && ok "Pastille atteinte à la télécommande (haut puis droite)" "${b:0:140}" || ko_touches "Pastille atteinte à la télécommande (haut puis droite)" "${b:0:160}"
