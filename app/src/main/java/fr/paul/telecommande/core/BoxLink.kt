@@ -58,6 +58,7 @@ object BoxLink {
             if (jobs[d.id]?.isActive == true) return@forEach
             jobs[d.id] = DriverHub.scope.launch {
                 var backoff = 5_000L
+                val outage = fr.paul.telecommande.shared.OutageWatch()
                 while (isActive) {
                     val dev = DeviceStore(ctx).get(d.id) ?: break
                     if (!dev.hasBoxApp) break
@@ -67,6 +68,8 @@ object BoxLink {
                             DiagLog.log("BOX", "Lien avec ${dev.name} ouvert (alertes de la TV)")
                             BoxClient.of(ctx, dev).subscribe { ev ->
                                 _online.update { it + (dev.id to true) }
+                                if (outage.success()) notifyInfo(ctx, dev, "Protection de nouveau active sur ${dev.name}",
+                                    "L'appli Box répond de nouveau. La durée de la coupure s'affiche dans les alertes de la TV.", PROTECTION_NOTIF)
                                 if (ev.optString("event") !in setOf("app", "field")) DiagLog.log("BOX", "Événement ${dev.name} : ${ev.optString("event")} ${ev.optString("text", ev.optString("title"))}".trim())
                                 backoff = 5_000L
                                 when (ev.optString("event")) {
@@ -93,6 +96,15 @@ object BoxLink {
                     } catch (e: Exception) {
                         DiagLog.log("BOX", "Lien avec ${dev.name} coupé : ${e.javaClass.simpleName} ${e.message ?: ""}")
                         if (e is java.net.SocketTimeoutException) backoff = 2_000L   // lien mort détecté : on revient vite
+                        // TV allumée mais appli Box arrêtée (arrêt forcé, accessibilité coupée…) : le parent est prévenu
+                        val refused = fr.paul.telecommande.shared.OutageWatch.isRefused(e)
+                        if (refused) backoff = minOf(backoff, 15_000L)
+                        if (outage.failure(refused, System.currentTimeMillis())) {
+                            DiagLog.log("BOX", "${dev.name} allumée mais l'appli Box ne répond plus depuis 2 min : alerte au parent")
+                            notifyInfo(ctx, dev, "Protection coupée sur ${dev.name}",
+                                "La TV est allumée mais l'appli Box ne répond plus : elle a peut-être été arrêtée ou désactivée. " +
+                                "Ouvrez « Télécommande Box » sur la TV pour la relancer.", PROTECTION_NOTIF)
+                        }
                     }
                     _online.update { it + (dev.id to false) }
                     delay(backoff); backoff = minOf(backoff * 2, 120_000L)
@@ -113,6 +125,7 @@ object BoxLink {
     // ---------- Code parent demandé sur la TV : validation sur le téléphone ----------
 
     const val PIN_NOTIF = 7950
+    const val PROTECTION_NOTIF = 7951
 
     /**
      * Filet de sécurité : même si le lien permanent est tombé sans prévenir, on demande à la TV
@@ -256,6 +269,9 @@ object BoxLink {
             "crash" -> "Une appli a planté sur ${d.name}" to "« ${ev.optString("text").take(80)} ». Si ça se répète : Paramètres de la TV › Applications › cette appli › Vider le cache."
             "reboot" -> "${d.name} a redémarré" to "La protection est de nouveau active. Si la box redémarre souvent, vérifiez son alimentation."
             "sleep" -> "${d.name} mise en veille" to "Personne n'a répondu à « Vous êtes toujours là ? »."
+            "clock" -> "L'heure de ${d.name} a été changée" to ev.optString("text")
+            "protection_off" -> "Protection désactivée sur ${d.name}" to ev.optString("text")
+            "protection" -> "Protection de nouveau active sur ${d.name}" to ev.optString("text")
             else -> d.name to ev.optString("text")
         }
         notifyInfo(ctx, d, title, text, 7800 + (ev.optString("kind").hashCode() and 0x3F))

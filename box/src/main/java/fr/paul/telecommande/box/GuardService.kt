@@ -99,6 +99,9 @@ class GuardService : AccessibilityService() {
 
     /** Android coupe le service : l'accessibilité vient d'être désactivée dans les Paramètres de la TV. */
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        // Android garde parfois le service en vie après l'avoir délié : on arrête la mesure tout de suite,
+        // sinon le battement de cœur continuait et la coupure n'était pas signalée au retour.
+        main.removeCallbacks(tick)
         runCatching {
             if (::store.isInitialized) store.setAliveAt(nowMs())
             if (::server.isInitialized) {
