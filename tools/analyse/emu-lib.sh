@@ -48,7 +48,8 @@ emu_demarrer() { # emu_demarrer <dossier des journaux>
     sleep 2
   done
   EMU_SECONDES=$(( $(date +%s) - t0 ))
-  EMU_REVEIL=froid; grep -qiE "loaded snapshot|loading snapshot 'default_boot'|Successfully loaded snapshot" "$log"/emulateur-tv.log "$log"/emulateur-telephone.log 2>/dev/null && EMU_REVEIL=instantane
+  EMU_REVEIL=froid   # réveil = les DEUX émulateurs ont chargé leur instantané
+  grep -q "Successfully loaded snapshot" "$log"/emulateur-tv.log 2>/dev/null && grep -q "Successfully loaded snapshot" "$log"/emulateur-telephone.log 2>/dev/null && EMU_REVEIL=instantane
   [ "$a" = 1 ] && [ "$b" = 1 ] || { echo "TV=$a téléphone=$b"; return 1; }
   local d s
   for d in $PH $TV; do for s in window_animation_scale transition_animation_scale animator_duration_scale; do
