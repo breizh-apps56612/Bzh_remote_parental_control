@@ -114,7 +114,7 @@ jobs:
             ~/.android/adbkey.pub
           key: fantomes-v2-emu${{ env.EMU_REV }}-tel${{ env.API_PHONE }}-tv${{ env.API_TV }}-${{ hashFiles('tools/analyse/emu-lib.sh') }}
 
-      # Seulement si le cache est absent (nouvelle version de l'émulateur ou d'Android) : démarrage à froid une fois, puis figé.
+      # Seulement si le cache est absent (nouvelle version de l'émulateur, d'Android ou de emu-lib.sh) : démarrage à froid une fois, puis figé.
       - name: Préparer les émulateurs figés
         if: steps.fantomes.outputs.cache-hit != 'true'
         env:
