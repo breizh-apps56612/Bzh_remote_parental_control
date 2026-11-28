@@ -1,8 +1,8 @@
-name: Site sur Mac, Windows et tablettes
+name: Site sur Windows, tablettes et téléphones
 
-# Le site de téléchargement dans de vrais navigateurs, sur les machines Mac, Windows et Linux de GitHub :
-# Safari (moteur WebKit) sur Mac, iPad et iPhone ; Edge et Chrome sur Windows (dont un format tablette) ;
-# Chrome sur tablettes et téléphones Android ; Firefox partout. Script : tools/analyse/site_navigateurs.py.
+# Le site de téléchargement dans de vrais navigateurs, sur les machines Windows et Linux de GitHub :
+# Edge et Chrome sur Windows (dont un format tablette), Chrome sur tablettes et téléphones Android, Firefox partout.
+# Rien de propre à Apple (décision du 28/11/2026). Script : tools/analyse/site_navigateurs.py.
 # Vérifie : page chargée sans erreur, rien de coupé (ni défilement de côté, ni texte qui dépasse), images affichées,
 # liens de téléchargement et ancres du menu. Captures pleine page dans l'artefact « site-<système> ».
 # Lancement : à chaque changement du site (toute branche), branche matrice/…, ou « Run workflow ».
@@ -28,7 +28,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, systeme: mac, nom: "Mac (Safari, Chrome, Firefox, iPad, iPhone)", py: python3 }
           - { os: windows-latest, systeme: windows, nom: "Windows (Edge, Chrome, Firefox)", py: python }
           - { os: ubuntu-latest, systeme: linux, nom: "tablettes et téléphones Android", py: python3 }
     runs-on: ${{ matrix.os }}
@@ -47,7 +46,7 @@ jobs:
           "$PY" -m venv "$RUNNER_TEMP/venv"
           if [ -f "$RUNNER_TEMP/venv/Scripts/activate" ]; then source "$RUNNER_TEMP/venv/Scripts/activate"; else source "$RUNNER_TEMP/venv/bin/activate"; fi
           python -m pip install --quiet --disable-pip-version-check "playwright>=1.50,<2"
-          if [ "$SYSTEME" = linux ]; then python -m playwright install --with-deps chromium firefox; else python -m playwright install chromium firefox webkit; fi
+          if [ "$SYSTEME" = linux ]; then python -m playwright install --with-deps chromium firefox; else python -m playwright install chromium firefox; fi
           python tools/analyse/site_navigateurs.py --systeme "$SYSTEME" --site site --out "$RUNNER_TEMP/site-resultats"
 
       - name: Résumé

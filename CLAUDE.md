@@ -43,10 +43,11 @@ Le propriétaire du projet ne teste plus lui-même : c'est le banc qui teste.
 - **Lecture** : job « Résumé de tous les Android » (un tableau par format, échecs en détail, ce qui n'est pas testable sur
   une version), artefact `matrice-resume` ; un artefact `matrice-<format>-<API>` par émulateur.
 - Ce qui ne peut pas être testé sur une version (outil absent de l'émulateur, comme le clavier virtuel `hid`) est noté
-  « non testable », pas en échec. Mac et Windows ne lancent pas d'appli Android : ils ne sont testés que pour le site.
+  « non testable », pas en échec. Windows ne lance pas d'appli Android : il n'est testé que pour le site.
+- Rien de propre à Apple (ni appli iPhone/iPad, ni Mac, ni test Safari) : décision du 28/11/2026, Apple trop cher.
 
-## Site sur Mac, Windows et tablettes
+## Site sur Windows, tablettes et téléphones
 
-- Workflow : `.github/workflows/site.yml`, script `tools/analyse/site_navigateurs.py` (Playwright) : Safari (moteur WebKit)
-  sur Mac, iPad et iPhone ; Edge et Chrome sur Windows ; Chrome sur tablettes et téléphones Android ; Firefox partout.
+- Workflow : `.github/workflows/site.yml`, script `tools/analyse/site_navigateurs.py` (Playwright) : Edge et Chrome sur
+  Windows (dont un format tablette), Chrome sur tablettes et téléphones Android, Firefox partout.
 - Se lance seul à chaque changement du site. Exigé : page sans erreur, rien de coupé, images affichées, liens de téléchargement.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Site de téléchargement sur Mac, Windows, tablettes et téléphones : vrais navigateurs (Playwright).
+"""Site de téléchargement sur Windows, tablettes et téléphones Android : vrais navigateurs (Playwright).
 
-  python site_navigateurs.py --systeme mac|windows|linux --site <dossier du site> --out <dossier des résultats>
+  python site_navigateurs.py --systeme windows|linux --site <dossier du site> --out <dossier des résultats>
 
 Pour chaque navigateur et chaque taille d'écran : page chargée sans erreur, rien de coupé (aucun défilement de côté,
 aucun texte qui dépasse de l'écran), toutes les images affichées, liens de téléchargement et ancres du menu présents.
@@ -14,16 +14,6 @@ from playwright.sync_api import sync_playwright
 
 # (navigateur Playwright, canal installé sur la machine ou None, nom affiché, appareil : descripteur Playwright ou (largeur, hauteur))
 COMBINAISONS = {
-    "mac": [
-        ("webkit", None, "Safari (moteur WebKit)", (1440, 900)),
-        ("webkit", None, "Safari (moteur WebKit)", "iPad Pro 11"),
-        ("webkit", None, "Safari (moteur WebKit)", "iPad Pro 11 landscape"),
-        ("webkit", None, "Safari (moteur WebKit)", "iPad Mini"),
-        ("webkit", None, "Safari (moteur WebKit)", "iPhone 13"),
-        ("webkit", None, "Safari (moteur WebKit)", "iPhone SE"),
-        ("chromium", "chrome", "Chrome", (1440, 900)),
-        ("firefox", None, "Firefox", (1440, 900)),
-    ],
     "windows": [
         ("chromium", "msedge", "Edge", (1366, 768)),
         ("chromium", "msedge", "Edge", (1920, 1080)),
@@ -98,7 +88,7 @@ def main():
     os.makedirs(os.path.join(a.out, "captures"), exist_ok=True)
     url = serveur(os.path.abspath(a.site))
     lignes, echecs, resultats = [], 0, []
-    nom_sys = {"mac": "Mac", "windows": "Windows", "linux": "Linux (tablettes et téléphones Android)"}[a.systeme]
+    nom_sys = {"windows": "Windows", "linux": "Linux (tablettes et téléphones Android)"}[a.systeme]
 
     def ligne(etat, quoi, detail=""):
         nonlocal echecs
