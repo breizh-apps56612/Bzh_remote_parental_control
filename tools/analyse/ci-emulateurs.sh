@@ -193,13 +193,27 @@ r=$(cli nocert); [[ $r == *"refusé"* ]] && ok "Connexion sans certificat refus�
 r=$(cli status); [[ $r == *'"ok": false'* || $r == *"non appairé"* ]] && ok "Téléphone inconnu refusé" "${r:0:120}" || ko "Téléphone inconnu refusé" "$r"
 
 r=$(cli pair_start); info "Demande d'appairage" "${r:0:120}"
-# Code lu sur l'écran TV (lecture automatique, parfois fausse ou illisible) : jusqu'à 3 codes affichés, 3 lectures
-appaire=0; faux_fait=0; code=""
+code_ecran_tv() { # code d'appairage tel qu'affiché sur la TV, lu dans le texte des vues (uiautomator) ; vide si introuvable
+  timeout 30 adb -s $TV shell uiautomator dump /sdcard/ui-tv.xml >/dev/null 2>&1
+  timeout 20 adb -s $TV exec-out cat /sdcard/ui-tv.xml 2>/dev/null | python3 -I -c '
+import html, re, sys
+textes = [html.unescape(t).strip() for t in re.findall(r" text=\"([^\"]*)\"", sys.stdin.read())]
+for t in textes:   # « 557 335 » dans une seule vue
+    if re.fullmatch(r"\d{3}[\s\u00a0\u202f]*\d{3}", t): print(re.sub(r"\D", "", t)); sys.exit()
+for a, b in zip(textes, textes[1:]):   # « 557 » puis « 335 » dans deux vues qui se suivent
+    if re.fullmatch(r"\d{3}", a) and re.fullmatch(r"\d{3}", b): print(a + b); sys.exit()'
+}
+# Code lu sur l'écran TV : d'abord le texte affiché (uiautomator, sans erreur de lecture), sinon OCR des chiffres
+# (l'OCR seul lisait parfois les 5 comme des 9, vu le 28/11/2026) ; jusqu'à 3 codes affichés, 3 lectures
+appaire=0; faux_fait=0; code=""; lecture=""
 for essai in 1 2 3; do
   [ $essai = 1 ] || { sleep 5; cli pair_start >/dev/null; }
   nom=02-tv-code-appairage; [ $essai = 1 ] || nom=$nom-$essai
   sleep 4; cap $TV $nom
-  code=""; command -v tesseract >/dev/null && code=$(tesseract "$OUT/captures/$nom.png" - --psm $([ $essai = 2 ] && echo 6 || echo 11) 2>/dev/null | grep -oE '[0-9]{3} *[0-9]{3}' | head -1 | tr -d ' ')
+  code=$(code_ecran_tv); lecture="texte de l'écran"
+  if [ ${#code} != 6 ] && command -v tesseract >/dev/null; then lecture="OCR"
+    code=$(tesseract "$OUT/captures/$nom.png" - --psm $([ $essai = 2 ] && echo 6 || echo 11) -c tessedit_char_whitelist="0123456789 " 2>/dev/null | grep -oE '[0-9]{3} *[0-9]{3}' | head -1 | tr -d ' ')
+  fi
   if [ ${#code} != 6 ]; then info "Code illisible, nouvel essai" "essai $essai"; continue; fi
   if [ $faux_fait = 0 ]; then
     faux=$(printf '%06d' $(( (10#$code + 1) % 1000000 ))); faux_fait=1
@@ -210,7 +224,7 @@ for essai in 1 2 3; do
   info "Code mal lu, nouvel essai" "essai $essai (lu : $code)"
 done
 if [ $appaire = 1 ]; then
-  if [[ $r == *'"box_prouve_le_code": true'* ]]; then ok "Appairage SPAKE2 avec le code affiché"; else ko "Appairage SPAKE2 avec le code affiché" "$r"; fi
+  if [[ $r == *'"box_prouve_le_code": true'* ]]; then ok "Appairage SPAKE2 avec le code affiché" "code lu : $lecture"; else ko "Appairage SPAKE2 avec le code affiché" "$r"; fi
   r=$(cli status); [[ $r == *'"ok": true'* ]] && ok "Téléphone appairé accepté" || ko "Téléphone appairé accepté" "${r:0:160}"
   # Activité : la TV envoie le détail des séances [appli, début, fin] (diagrammes du téléphone, Box 1.4.56)
   if zone activite; then

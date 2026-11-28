@@ -36,6 +36,13 @@ def job(resultats, nom):
     return (resultats.get(nom) or {}).get("result", "absent")
 
 
+def arret(resultats, nom, titre, casse, nb_avant):
+    """Job arrêté en erreur (délai dépassé, étape plantée) sans aucune vérification rouge pour l'expliquer : compté en échec."""
+    res = job(resultats, nom)
+    if res in ("failure", "cancelled") and len(casse) == nb_avant:
+        casse.append("**%s** : le passage s'est arrêté en erreur (« %s », délai dépassé ?) — voir le journal du job" % (titre, res))
+
+
 def main():
     racine = sys.argv[1]
     sortie = sys.argv[2] if len(sys.argv) > 2 else None
@@ -45,6 +52,7 @@ def main():
     lignes, casse, instable = [], [], []
 
     # --- 1. Tous les Android ---
+    n0 = len(casse)
     dm = os.path.join(racine, "matrice")
     passages = []
     if os.path.isdir(dm):
@@ -68,8 +76,10 @@ def main():
         res = job(resultats, "emulateur")
         lignes.append("| Tous les Android | ❌ aucun résultat | job : %s |" % res)
         casse.append("**Tous les Android** : aucun résultat (job « %s »)" % res)
+    arret(resultats, "emulateur", "Tous les Android", casse, n0)
 
     # --- 2. Banc complet + stress (Android 11) ---
+    n0 = len(casse)
     db = os.path.join(racine, "banc")
     titre = "Banc complet (Android 11)" + ("" if essai else " + stress test")
     if os.path.exists(os.path.join(db, "resume.md")):
@@ -84,8 +94,10 @@ def main():
         res = job(resultats, "banc-complet")
         lignes.append("| %s | ❌ aucun résultat | job : %s |" % (titre, res))
         casse.append("**%s** : aucun résultat (job « %s »)" % (titre, res))
+    arret(resultats, "banc-complet", titre, casse, n0)
 
     # --- 3. Site ---
+    n0 = len(casse)
     for systeme, nom in (("windows", "Site sur Windows (Edge, Chrome, Firefox)"), ("linux", "Site sur tablettes et téléphones Android")):
         d = os.path.join(racine, "site", "site-" + systeme)
         if os.path.exists(os.path.join(d, "resume.md")):
@@ -97,7 +109,10 @@ def main():
             lignes.append("| %s | ❌ aucun résultat | job site : %s |" % (nom, job(resultats, "site")))
             casse.append("**%s** : aucun résultat" % nom)
 
+    arret(resultats, "site", "Site", casse, n0)
+
     # --- 4. Tour des écrans ---
+    n0 = len(casse)
     dt = os.path.join(racine, "tour")
     nombres = {}
     for cote in ("telephone", "tv"):
@@ -124,6 +139,7 @@ def main():
         res = job(resultats, "tour")
         lignes.append("| Tour des écrans | ❌ aucun écran relevé | job : %s |" % res)
         casse.append("**Tour des écrans** : aucun écran relevé (job « %s »)" % res)
+    arret(resultats, "tour", "Tour des écrans", casse, n0)
 
     vert = not casse
     jour = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=1))).strftime("%d/%m/%Y")
