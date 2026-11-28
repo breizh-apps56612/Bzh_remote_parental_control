@@ -91,6 +91,7 @@ jobs:
       # La clé du cache change avec la version de l'émulateur, les versions Android et le script de démarrage.
       - name: Version de l'émulateur
         run: |
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager --install "emulator" "platform-tools" >/dev/null
           rev=$(grep -oP '<major>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<minor>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<micro>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1)
