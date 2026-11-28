@@ -57,8 +57,13 @@ class GuardService : AccessibilityService() {
      * Filet de sécurité : l'appli réellement au premier plan est relue toutes les 4 s. Sur Android TV 8, le retour à
      * l'accueil par la touche Accueil n'envoie parfois aucun événement : la Box croyait les Paramètres encore ouverts
      * (ils restaient déverrouillés après le code parent) et comptait encore le temps de la dernière appli.
-     * Vu au banc « Tous les Android » (Android TV 8.0 et 8.1), corrigé en Box 1.4.66.
+     * Vu au banc « Tous les Android » (Android TV 8.0 et 8.1) : relue toutes les 4 s (Box 1.4.67), et tout de suite quand
+     * les fenêtres changent ou que le focus passe dans une autre appli (Box 1.4.68 : 4 s laissaient le temps de rouvrir).
      */
+    private val verifyLater = Runnable { verifyForeground() }
+    /** Premier plan relu juste après un changement de fenêtres (250 ms, les fenêtres ont fini de bouger). */
+    private fun verifySoon() { main.removeCallbacks(verifyLater); main.postDelayed(verifyLater, 250) }
+
     private fun verifyForeground() {
         val top = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return
         if (top == current || top == packageName || top in TRANSIENT || isIme(top)) return
@@ -229,6 +234,9 @@ class GuardService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
+        // Fenêtres changées : premier plan relu tout de suite. Sur Android TV 8, l'accueil revenu par la touche Accueil
+        // n'envoie aucun « changement d'écran » ; sans ça les Paramètres restaient déverrouillés (Box 1.4.68).
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) { verifySoon(); return }
         devRecord(event)
         event.packageName?.toString()?.let { if (it in ProfileBadge.OQEE || it == homePkg()) scheduleBadge() }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) {
@@ -248,6 +256,8 @@ class GuardService : AccessibilityService() {
             lastInteraction = nowMs()      // l'utilisateur se déplace avec la télécommande
             // Lecteur d'écran muet : ce que l'appli de films décrit de l'élément sélectionné (titre, « Lecture », « 7+ »…)
             val ePkg = event.packageName?.toString()
+            // Le focus est passé dans une autre appli sans « changement d'écran » : premier plan relu
+            if (ePkg != null && ePkg != current && ePkg != packageName && ePkg !in TRANSIENT) verifySoon()
             if (ePkg != null && ePkg == current && fr.paul.telecommande.shared.FilmApps.isFilmApp(ePkg) &&
                 event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) {
                 harvest(event)
