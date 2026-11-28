@@ -1,0 +1,183 @@
+name: Tous les Android (un émulateur par version)
+
+# Banc « Tous les Android » : un émulateur par version d'Android et par format, tous en parallèle —
+# téléphone et tablette (Android 5.0 → la plus récente), pliable, ordinateur (Android pour ordinateur),
+# Android TV (6.0 → la plus récente) et Google TV. La liste est lue chez Google à chaque passage
+# (tools/analyse/matrice.py) : une nouvelle version d'Android entre toute seule dans le banc.
+# Chaque émulateur passe les vérifications du banc normal de son côté (téléphone ou TV) : tools/analyse/ci-emulateurs.sh
+# avec CIBLE=telephone|tv (tools/analyse/matrice-lib.sh). Résumé : un tableau par format + artefact « matrice-resume ».
+#
+# Quand : UNE FOIS avant une grosse publication (≈ 45 min, une cinquantaine d'émulateurs), pas à chaque correctif.
+# Lancement : « Run workflow » (onglet Actions, choix des formats et des versions), branche matrice/…,
+# ou [matrice] dans le message d'un commit envoyé sur main.
+#
+# Sécurité : comme le banc normal — aucun secret (APK signés avec une clé de debug jetable), droits en lecture seule,
+# jamais sur les copies (forks), actions figées par empreinte, choix manuels passés par variables d'environnement.
+# Aucun cache : les émulateurs figés du banc normal (cache GitHub limité à 10 Go) ne sont jamais écrasés.
+on:
+  push:
+    branches: [ "matrice/**", "main" ]
+    paths-ignore: [ "site/**", "**.md" ]
+  workflow_dispatch:
+    inputs:
+      formats:
+        description: "Formats (tous, ou liste : telephone,tablette,pliable,ordinateur,tv,googletv)"
+        type: string
+        default: "tous"
+      versions:
+        description: "Versions d'Android (toutes, ou liste d'API : 21,30,36)"
+        type: string
+        default: "toutes"
+
+permissions:
+  contents: read
+
+# Un nouveau passage de la matrice sur la même branche annule l'ancien ; un envoi sur main SANS [matrice]
+# (rien à faire ici) a son propre groupe et n'annule jamais une matrice en cours.
+concurrency:
+  group: matrice-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'matrice/') || contains(github.event.head_commit.message, '[matrice]')) && 'active' || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  liste:
+    name: Liste des versions (chez Google)
+    if: >-
+      github.repository_owner == 'breizh-apps56612' &&
+      (github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'matrice/') || contains(github.event.head_commit.message, '[matrice]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrice: ${{ steps.liste.outputs.matrice }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Versions d'Android disponibles
+        id: liste
+        env:
+          FORMATS: ${{ inputs.formats || 'tous' }}
+          VERSIONS: ${{ inputs.versions || 'toutes' }}
+        run: |
+          m=$(python3 -I tools/analyse/matrice.py liste "$FORMATS" "$VERSIONS")
+          echo "matrice=$m" >> "$GITHUB_OUTPUT"
+          python3 -I -c 'import json,sys; [print(e["nom"], "←", e["img"]) for e in json.loads(sys.argv[1])["include"]]' "$m"
+
+  compiler:
+    name: Compiler les deux applis
+    if: >-
+      github.repository_owner == 'breizh-apps56612' &&
+      (github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'matrice/') || contains(github.event.head_commit.message, '[matrice]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: "8.7"
+          cache-read-only: true
+      # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
+      - name: Compiler les APK (clé de debug jetable)
+        run: |
+          gradle --no-daemon :app:assembleRelease :box:assembleRelease
+          mkdir -p apk && cp app/build/outputs/apk/release/app-release.apk box/build/outputs/apk/release/box-release.apk apk/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: matrice-apk
+          path: apk
+          retention-days: 1
+
+  emulateur:
+    name: ${{ matrix.nom }}
+    needs: [ liste, compiler ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 16   # laisse de la place au banc normal et au build (20 jobs en même temps au plus)
+      matrix: ${{ fromJSON(needs.liste.outputs.matrice) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Activer KVM (accélération des émulateurs)
+        env:
+          COTE: ${{ matrix.cote }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          # Lecture du code d'appairage sur l'écran de la TV (OCR) : seulement pour la TV
+          if [ "$COTE" = tv ]; then (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null) & fi
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: matrice-apk
+          path: apk
+
+      - name: Banc d'essai (un émulateur)
+        timeout-minutes: 38
+        env:
+          CIBLE: ${{ matrix.cote }}
+          FORMAT: ${{ matrix.format }}
+          FORMAT_NOM: ${{ matrix.nom }}
+          IMG: ${{ matrix.img }}
+          API: ${{ matrix.api }}
+          TOUR_MIN: ${{ matrix.tour }}
+          APK_PHONE: apk/app-release.apk
+          APK_BOX: apk/box-release.apk
+          OUT: ${{ runner.temp }}/resultats
+        run: |
+          export ANDROID_AVD_HOME=$RUNNER_TEMP/avd
+          if [ "$CIBLE" = tv ]; then export API_TV=$API API_PHONE=30; for i in $(seq 1 90); do command -v tesseract >/dev/null && break; sleep 2; done
+          else export API_PHONE=$API API_TV=30; fi
+          STRESS=0 bash tools/analyse/ci-emulateurs.sh
+
+      - name: Résumé
+        if: always()
+        env:
+          OUT: ${{ runner.temp }}/resultats
+          META: ${{ toJSON(matrix) }}
+        run: |
+          mkdir -p "$OUT"; printf '%s' "$META" > "$OUT/meta.json"
+          cat "$OUT/resume.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "Pas de résumé" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: matrice-${{ matrix.cle }}
+          path: ${{ runner.temp }}/resultats
+          retention-days: 7
+          if-no-files-found: warn
+
+  resume:
+    name: Résumé de tous les Android
+    needs: [ emulateur ]
+    if: always() && needs.emulateur.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: matrice-*-*
+          path: resultats
+      - name: Tableau de tous les Android
+        run: |
+          rm -rf resultats/matrice-apk
+          python3 -I tools/analyse/matrice.py resume resultats > matrice.md
+          cat matrice.md >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p matrice-resume && cp matrice.md resultats/matrice.json matrice-resume/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: matrice-resume
+          path: matrice-resume
+          retention-days: 30
