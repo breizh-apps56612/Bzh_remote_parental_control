@@ -1,5 +1,7 @@
 package fr.paul.telecommande.ui
 
+import fr.paul.telecommande.core.BoxLink
+
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -42,9 +44,8 @@ class ProgramApproveActivity : AppCompatActivity() {
                     val k = ProgramFilter.key(title)
                     r.allowedPrograms.removeAll { it.key == k && it.profile == always }
                     r.allowedPrograms += AllowedProgram(k, title, always)
-                    r.pinHash = ps.boxPinHash; r.version = System.currentTimeMillis()
-                    ps.saveBoxRules(device.id, r)
-                    c.call("set_rules", JSONObject().put("rules", r.toJson()))
+                    BoxLink.stage(this@ProgramApproveActivity, device, r)
+                    BoxLink.sendRules(this@ProgramApproveActivity, device, r)
                 }
                 c.call("program_respond", JSONObject().put("id", id).put("scope", scope))
             }.onSuccess {

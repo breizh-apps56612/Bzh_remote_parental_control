@@ -1,5 +1,7 @@
 package fr.paul.telecommande.ui
 
+import fr.paul.telecommande.core.BoxLink
+
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
@@ -47,6 +49,7 @@ class BoxRulesActivity : AppCompatActivity() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val p = Ui.dp(this@BoxRulesActivity, 16); setPadding(p, p, p, p * 2) }
         setContentView(ScrollView(this).apply { setBackgroundResource(R.drawable.bg_screen); addView(root) })
         render()
+        lifecycleScope.launch { BoxLink.rulesUpdated.collect { if (it == device.id) { rules = store.boxRules(device.id); syncState = "Mis à jour depuis un autre téléphone"; render() } } }
         Ui.createPinIfNeeded(this) {
             Ui.requirePin(this, "Saisissez le code parent pour modifier les règles.") {
                 unlocked = true; render(); load()
@@ -59,8 +62,9 @@ class BoxRulesActivity : AppCompatActivity() {
     private fun load() = lifecycleScope.launch {
         val c = BoxClient.of(this@BoxRulesActivity, device)
         runCatching {
-            val remote = BoxRules.fromJson(c.call("get_rules").optJSONObject("rules"))
-            if (remote.version > rules.version) { rules = remote; store.saveBoxRules(device.id, rules) }
+            // La TV garde les règles de référence (partagées entre les téléphones) : copie locale mise à jour
+            BoxLink.syncRules(this@BoxRulesActivity, device)
+            rules = store.boxRules(device.id)
             val arr = c.call("apps").optJSONArray("apps")
             apps = (0 until (arr?.length() ?: 0)).map { arr!!.getJSONObject(it).let { o -> o.optString("pkg") to o.optString("label") } }
             syncState = "Synchronisé avec la box"
@@ -70,14 +74,14 @@ class BoxRulesActivity : AppCompatActivity() {
     }
 
     private fun save() {
-        rules.pinHash = store.boxPinHash
-        rules.version = System.currentTimeMillis()
-        store.saveBoxRules(device.id, rules)
+        BoxLink.stage(this, device, rules)
         render()
         lifecycleScope.launch {
-            runCatching { BoxClient.of(this@BoxRulesActivity, device).call("set_rules", JSONObject().put("rules", rules.toJson())) }
-                .onSuccess { syncState = "Envoyé à la box ✓" }
-                .onFailure { syncState = "Box injoignable : envoi automatique à sa prochaine connexion." }
+            when (BoxLink.push(this@BoxRulesActivity, device, rules)) {
+                BoxLink.SendResult.Sent -> syncState = "Envoyé à la box ✓ (partagé aux autres téléphones)"
+                BoxLink.SendResult.Offline -> syncState = "Box injoignable : envoi automatique à sa prochaine connexion."
+                BoxLink.SendResult.Conflict -> { rules = store.boxRules(device.id); syncState = "Règles d'un autre téléphone reprises" }
+            }
             render()
         }
     }
