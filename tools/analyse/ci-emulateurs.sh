@@ -56,6 +56,13 @@ source "$HERE/emu-lib.sh"
 if [ "${EMU_DEJA_LA:-0}" = 1 ]; then ok "Émulateurs déjà démarrés (session en direct)"
 elif [ "$CIBLE" != les-deux ] && emu_demarrer "$OUT/journaux"; then ok "Démarrage de l'émulateur" "$EMU_SECONDES s, démarrage à froid · appareil $EMU_APPAREIL · écran $EMU_TAILLE"
 elif [ "$CIBLE" = les-deux ] && emu_demarrer "$OUT/journaux"; then ok "Démarrage des deux émulateurs" "$EMU_SECONDES s ($([ "$EMU_REVEIL" = instantane ] && echo "réveil depuis l'instantané" || echo "démarrage à froid"))"
+elif [ "$CIBLE" = les-deux ] && [ "${EMU_MODE:-froid}" = instantane ] && {
+       # Seconde chance (reprise de banc/sous-bancs) : un émulateur peut s'arrêter net en chargeant son instantané sur
+       # certaines machines GitHub (vu le 28/11/2026). Journaux du premier essai gardés à part, puis démarrage à froid une fois.
+       for f in "$OUT"/journaux/emulateur-*.log; do [ -f "$f" ] && mv "$f" "${f%.log}-essai1.log"; done
+       emu_arreter 2>/dev/null; pkill -f qemu-system 2>/dev/null; sleep 3
+       EMU_MODE=froid emu_demarrer "$OUT/journaux"; }; then
+  ok "Démarrage des deux émulateurs" "$EMU_SECONDES s (réveil raté, démarrage à froid en seconde chance — journaux/emulateur-*-essai1.log)"
 else ko "Démarrage des émulateurs"; exit 1; fi
 
 # ---------- 2. Installation ----------

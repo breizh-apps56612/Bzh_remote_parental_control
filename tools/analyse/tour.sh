@@ -13,6 +13,6 @@ p1=$!
 timeout $((MINUTES*60+300)) python3 -I "$HERE/tour.py" $TV $PKG_TV "$OUT/tv" --minutes "$MINUTES" --launcher LEANBACK_LAUNCHER > "$OUT/journaux/tour-tv.txt" 2>&1 &
 p2=$!
 wait "$p1" "$p2"   # seulement les deux tours : un « wait » seul attendrait aussi les émulateurs, qui ne s'arrêtent jamais d'eux-mêmes
-tail -3 "$OUT"/journaux/tour-*.txt
+tail -n 3 "$OUT"/journaux/tour-*.txt
 for d in $PH $TV; do timeout 30 adb -s $d logcat -d -b crash > "$OUT/journaux/plantages-$d.txt" 2>/dev/null; done
 emu_arreter

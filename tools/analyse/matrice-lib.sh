@@ -45,7 +45,7 @@ emu_demarrer() { # emu_demarrer <dossier des journaux> → 0 si l'émulateur a d
     a=$(timeout 10 adb -s $dev shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
     [ "$a" = 1 ] && break
     if [ "$i" = 40 ] && timeout 10 adb devices | grep -q unauthorized; then adb kill-server; adb start-server >/dev/null 2>&1; fi
-    pgrep -f "avd $nom" >/dev/null || { tail -5 "$log"/emulateur-*.log; break; }
+    pgrep -f "avd $nom" >/dev/null || { tail -n 5 "$log"/emulateur-*.log; break; }
     sleep 2
   done
   EMU_SECONDES=$(( $(date +%s) - t0 )); EMU_REVEIL=froid
