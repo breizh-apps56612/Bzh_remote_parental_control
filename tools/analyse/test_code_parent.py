@@ -98,8 +98,10 @@ try:
     touches("9", "9", "9", "9")
     e = attendre(lambda e: e.get("entered") == 4)
     t = textes_ecran()
-    ok = e.get("entered") == 4 and "●●●●" in t
-    ligne("OK" if ok else "KO", "Chiffres de la télécommande pris en compte", "" if ok else "%s %s" % (e, t[:100]))
+    # L'état du pavé (4 chiffres reçus) fait foi ; les points ●●●● ne se lisent pas sur l'écran de tous les Android (6.0)
+    ok = e.get("entered") == 4
+    ligne("OK" if ok else "KO", "Chiffres de la télécommande pris en compte",
+          ("" if "●●●●" in t else "4 chiffres reçus (points non lus sur l'écran de cette version)") if ok else "%s %s" % (e, t[:100]))
     avant_refus = e.get("refusedCount", 0)
     if not aller("OK"): ligne("KO", "Touche OK du pavé atteinte aux flèches", etat_pave())
     adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")

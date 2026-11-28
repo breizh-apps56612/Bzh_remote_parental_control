@@ -27,3 +27,27 @@ Le propriétaire du projet ne teste plus lui-même : c'est le banc qui teste.
   son empreinte fait partie de la clé du cache (changement = un passage à froid pour recréer les fantômes).
 - Règles du banc : `timeout` sur chaque commande adb, aucun secret, aucune donnée personnelle dans les résultats.
 - Le résumé dit ce qui a été testé ; ce qui ne peut l'être qu'avec une vraie TV (Freebox, Oqee…) est signalé à part.
+
+## Banc « Tous les Android » (un émulateur par version)
+
+- Workflow : `.github/workflows/matrice.yml` (« Tous les Android (un émulateur par version) »), liste lue chez Google par
+  `tools/analyse/matrice.py` à chaque passage : téléphone et tablette (Android 5.0 → la plus récente), pliable,
+  ordinateur (Android pour ordinateur), Android TV (6.0 → la plus récente), Google TV — une cinquantaine d'émulateurs en parallèle.
+- Chaque émulateur passe les vérifications du banc normal de son côté : `ci-emulateurs.sh` avec `CIBLE=telephone` ou `CIBLE=tv`
+  (fonctions de `tools/analyse/matrice-lib.sh`, qui ne touche ni `emu-lib.sh` ni le cache des fantômes). En plus : écran en
+  paysage, et tour de tous les écrans (captures) sur tablette, pliable et ordinateur.
+- **Quand** : une fois avant une grosse publication (≈ 45 min), ou quand un changement dépend de la version d'Android
+  (minSdk, autorisations, accessibilité, notifications). Pas à chaque correctif.
+- **Lancement** : branche `matrice/…`, `[matrice]` dans le message d'un commit envoyé sur `main`, ou « Run workflow »
+  (formats et versions au choix, ex. `tv,googletv` et `23,30,36`).
+- **Lecture** : job « Résumé de tous les Android » (un tableau par format, échecs en détail, ce qui n'est pas testable sur
+  une version), artefact `matrice-resume` ; un artefact `matrice-<format>-<API>` par émulateur.
+- Ce qui ne peut pas être testé sur une version (outil absent de l'émulateur, comme le clavier virtuel `hid`) est noté
+  « non testable », pas en échec. Windows ne lance pas d'appli Android : il n'est testé que pour le site.
+- Rien de propre à Apple (ni appli iPhone/iPad, ni Mac, ni test Safari) : décision du 28/11/2026, Apple trop cher.
+
+## Site sur Windows, tablettes et téléphones
+
+- Workflow : `.github/workflows/site.yml`, script `tools/analyse/site_navigateurs.py` (Playwright) : Edge et Chrome sur
+  Windows (dont un format tablette), Chrome sur tablettes et téléphones Android, Firefox partout.
+- Se lance seul à chaque changement du site. Exigé : page sans erreur, rien de coupé, images affichées, liens de téléchargement.

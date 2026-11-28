@@ -223,4 +223,4 @@ if __name__ == "__main__":
     else:
         params = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
         out = json.dumps(call(cmd, **params), ensure_ascii=False)
-        print(out if cmd == "usage" else out[:6000])  # usage : complet, pour relire le détail des séances
+        print(out if cmd in ("usage", "box_log") else out[:6000])  # usage et journal : complets, relus par le banc
