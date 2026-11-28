@@ -178,8 +178,14 @@ try:
             adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(7)
             adb("shell", "uiautomator", "dump", "/sdcard/ui.xml"); xml = adb("exec-out", "cat", "/sdcard/ui.xml")
             subprocess.run(["adb", "-s", TV, "exec-out", "screencap", "-p"], stdout=open(os.path.join(OUT, "captures", "11-tv-protection-arretee.png"), "wb"), timeout=30)
-            ok = "protection est arrêtée" in xml and "redémarrez la TV" in xml
-            ligne("OK" if ok else "KO", "Après un arrêt forcé : l'appli TV dit que la protection est arrêtée", "« redémarrez la TV »" if ok else "message absent (capture 11)")
+            # Android 11 et + : « La protection est arrêtée » + marche à suivre. Android 7 relance le service puis le coupe
+            # lui-même proprement : l'écran dit alors « Activez la protection » (et le parent a reçu « protection désactivée »).
+            # Dans tous les cas, jamais « La TV est protégée » quand la protection ne tourne pas.
+            arretee = "protection est arrêtée" in xml and "redémarrez la TV" in xml
+            a_activer = "Activez la protection" in xml
+            ok = (arretee or a_activer) and "La TV est protégée" not in xml
+            ligne("OK" if ok else "KO", "Après un arrêt forcé : l'appli TV dit que la protection ne tourne plus",
+                  ("« La protection est arrêtée », « redémarrez la TV »" if arretee else "« Activez la protection »") if ok else "message absent (capture 11)")
             ok = remettre_protection()
             ligne("OK" if ok else "KO", "Après un arrêt forcé : protection de retour", "par " + restauree_par if ok else "Box injoignable")
             if ok:

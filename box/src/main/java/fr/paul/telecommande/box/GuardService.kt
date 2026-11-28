@@ -50,7 +50,20 @@ class GuardService : AccessibilityService() {
     private var exempt: Set<String> = emptySet()
 
     private val tick = object : Runnable {
-        override fun run() { watchClock(); evaluate(); maybeOfferUpdate(); heartbeat(); main.postDelayed(this, 4_000) }
+        override fun run() { watchClock(); verifyForeground(); evaluate(); maybeOfferUpdate(); heartbeat(); main.postDelayed(this, 4_000) }
+    }
+
+    /**
+     * Filet de sécurité : l'appli réellement au premier plan est relue toutes les 4 s. Sur Android TV 8, le retour à
+     * l'accueil par la touche Accueil n'envoie parfois aucun événement : la Box croyait les Paramètres encore ouverts
+     * (ils restaient déverrouillés après le code parent) et comptait encore le temps de la dernière appli.
+     * Vu au banc « Tous les Android » (Android TV 8.0 et 8.1), corrigé en Box 1.4.66.
+     */
+    private fun verifyForeground() {
+        val top = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return
+        if (top == current || top == packageName || top in TRANSIENT || isIme(top)) return
+        BoxLog.log("APPLI", "Premier plan relu : ${label(top)} (Android n'a rien signalé)")
+        foreground(top, null)
     }
 
     // ---------- Heure de confiance (l'enfant change l'heure de la TV) ----------
