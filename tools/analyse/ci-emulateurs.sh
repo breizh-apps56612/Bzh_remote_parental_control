@@ -146,7 +146,7 @@ except Exception as e: print("NON " + str(e)[:80])')
   done <<< "$sortie"
   grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests plusieurs téléphones" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
 
-  # Pastille de profil sur l'accueil de toutes les box + changement de profil sans l'appli (Box 1.4.58)
+  # Pastille de profil : retirée en Box 1.4.66 (on vérifie qu'elle n'apparaît plus)
   touche() { for k in "$@"; do timeout 20 adb -s $TV shell input keyevent KEYCODE_$k; sleep 0.8; done; }
   # Vraie télécommande : un clavier USB virtuel branché sur la TV (outil « hid » d'Android, comme un vrai appareil).
   # Les touches « adb input » sont simulées : Android ne les montre pas au service de la Box, contrairement à une vraie télécommande.
@@ -175,32 +175,11 @@ except Exception as e: print("erreur " + str(e)[:80])'; }
   cli set_rules '{"rules":{"enabled":true,"protectSettings":false,"stillThereMin":0,"version":9001,"profiles":[{"id":"leo","name":"Léo","emoji":"🦖"},{"id":"zoe","name":"Zoé","emoji":"🦄"}]}}' >/dev/null
   sleep 4; cap $TV 05-tv-qui-regarde; touche DPAD_CENTER; sleep 3
   touche HOME; sleep 5; b=$(pastille); cap $TV 06-tv-pastille-accueil
-  [[ $b == *visible* && $b == *home* && $b != *"profil=aucun"* ]] && ok "Pastille de profil sur l'accueil de la box" "${b:0:140}" || ko "Pastille de profil sur l'accueil de la box" "${b:0:160}"
+  # Box 1.4.66 : pastille de profil retirée (demande de Paul). Elle ne doit plus apparaître, même en allant tout en haut à droite.
+  [[ $b != *visible* && $b != erreur* ]] && ok "Pastille de profil retirée de l'accueil" "${b:0:140}" || ko "Pastille de profil retirée de l'accueil" "${b:0:160}"
   telecommande DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
-  sleep 1; b=$(pastille); cap $TV 07-tv-pastille-selection
-  [[ $b == *selected* ]] && ok "Pastille atteinte à la télécommande (haut puis droite)" "${b:0:140}" || ko "Pastille atteinte à la télécommande (haut puis droite)" "${b:0:160}"
-  avant=${b#*profil=}; avant=${avant%% |*}
-  telecommande DPAD_CENTER; sleep 2; b=$(pastille); cap $TV 08-tv-changer-profil
-  [[ $b == *who* ]] && ok "OK sur la pastille : « Qui regarde ? » sans passer par l'appli" "${b:0:140}" || ko "OK sur la pastille : « Qui regarde ? » sans passer par l'appli" "${b:0:160}"
-  telecommande DPAD_RIGHT DPAD_CENTER; sleep 3; b=$(pastille); cap $TV 09-tv-autre-profil
-  # Relevé : ce que la Box a vu des flèches (journal Box) et l'arbre de l'écran TV (émulateur, aucune donnée personnelle)
-  timeout 90 python3 -I "$HERE/boxcli.py" box_log '{"max":20000}' 2>/dev/null | python3 -I -c 'import json,sys
-try: print("\n".join(l for l in json.loads(sys.stdin.read()).get("log","").splitlines() if any(m in l for m in ("PASTILLE", "PROFIL", "TOUCHE", "SERVICE"))))
-except Exception as e: print("journal illisible", e)' > "$OUT/journaux/pastille.txt"
-  timeout 30 adb -s $TV shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; timeout 20 adb -s $TV exec-out cat /sdcard/ui.xml > "$OUT/journaux/ecran-tv-accueil.xml" 2>/dev/null
-  info "Relevé pastille" "$(grep -E "PASTILLE|TOUCHE" "$OUT/journaux/pastille.txt" | tail -4 | cut -c1-200 | tr '\n|' '  ')"
-  if [[ $b == *who* && $b != *pin* ]]; then   # relevé : les mêmes touches envoyées autrement sont-elles prises ?
-    touche DPAD_RIGHT DPAD_CENTER; sleep 3; b2=$(pastille); cap $TV 09b-tv-autre-profil-adb
-    info "Qui regarde ? : touches simulées adb" "${b2:0:140}"
-  fi
-  apres=${b#*profil=}; apres=${apres%% |*}
-  # Un code parental existe : passer d'un enfant à l'autre le demande (règle de sécurité), sinon le profil change tout de suite
-  if [[ $b == *pin* ]]; then ok "Autre profil choisi depuis la TV" "code parental demandé (normal : un code existe)"; telecommande DPAD_LEFT; touche BACK
-    # Contournement : l'enfant renonce au code (Retour) → il reste sur son profil, pas sur celui qu'il visait
-    sleep 2; b3=$(pastille); reste=${b3#*profil=}; reste=${reste%% |*}
-    [[ $reste == "$avant" ]] && ok "Changement de profil sans le code : refusé" "toujours $avant" || ko "Changement de profil sans le code : refusé" "avant $avant, après $reste"
-  elif [[ $b != *who* && $apres != aucun && $apres != "$avant" ]]; then ok "Autre profil choisi depuis la TV" "$avant → $apres"
-  else ko "Autre profil choisi depuis la TV" "${b:0:160}"; fi
+  sleep 1; b=$(pastille); cap $TV 07-tv-haut-droite-sans-pastille
+  [[ $b != *visible* && $b != *selected* && $b != *who* && $b != erreur* ]] && ok "Haut puis droite sur l'accueil : pas de pastille" "${b:0:140}" || ko "Haut puis droite sur l'accueil : pas de pastille" "${b:0:160}"
   # Vraies touches de télécommande sur l'écran de l'appli Box : avant Box 1.4.63, chaque touche restait bloquée 5 s
   # (le service lisait l'écran… de sa propre appli depuis son propre fil), jusqu'à l'ANR. 12 touches ≈ 12 s si tout va bien.
   touche HOME; sleep 2

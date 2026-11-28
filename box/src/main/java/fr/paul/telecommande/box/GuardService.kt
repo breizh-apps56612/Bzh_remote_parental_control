@@ -661,6 +661,7 @@ class GuardService : AccessibilityService() {
 
     /** Affiche, déplace ou retire la pastille selon ce qui est à l'écran. */
     private fun updateBadge() {
+        if (!ProfileBadge.ENABLED) { hideBadge(); return }   // pastille retirée (Box 1.4.66, demande de Paul)
         val rules = store.rules()
         val interactive = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         val home = homePkg()

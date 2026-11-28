@@ -12,6 +12,9 @@ package fr.paul.telecommande.box
  * L'enfant la sélectionne en montant tout en haut puis à droite (le focus ne bouge plus), et OK ouvre « Qui regarde ? ».
  */
 object ProfileBadge {
+    /** Pastille affichée ? Retirée en Box 1.4.66 à la demande de Paul (jugée laide). Remettre true pour la réactiver. */
+    const val ENABLED = false
+
     /** Accueil et appli TV de Free : pastille dans le bandeau d'Oqee. */
     val OQEE = setOf("net.oqee.launcher", "net.oqee.androidtv")
     private val HEADER = setOf("pour vous", "chaînes", "chaines", "replay", "guide tv", "vod", "ma liste")
