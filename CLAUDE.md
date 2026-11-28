@@ -1,13 +1,38 @@
 # Règles du projet
 
-## Tests
+## Tests : deux voies, tout le travail chez GitHub
 
-Les bancs de test émulateurs (téléphone + TV, « Tous les Android », site, stress test, tour des écrans) ont été
-supprimés le 28/11/2026 à la demande du propriétaire du projet (jugés trop longs). Ils restent récupérables dans
-l'historique git (dernier commit qui les contient : c4f8279).
+Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont remplacés depuis le 28/11/2026 par deux voies.
 
-- Seul workflow de contrôle restant : **Build Android APK** (`.github/workflows/build-android.yml`) : APK signés et
-  tests du code commun (JUnit, `shared`). On ne publie que si ce build est vert.
-- Robolectric supprimé le 28/11/2026 (tests des écrans téléphone et TV, captures du site) : récupérable au commit b4f8a61.
-- Les écrans et tout ce qui touche la box doit être vérifié sur la vraie Freebox.
+### 1. Tests ciblés, à chaque envoi (`.github/workflows/tests.yml`, « Tests ciblés »)
+- Se lancent seuls sur toute branche et pull request du dépôt. On ne teste **que ce que la modification touche** :
+  la carte `tools/analyse/zones.py` relie chaque fichier à ses zones (code-parent, multi, accueil, protection, activite,
+  menus, theme, appuis, site). Le **socle** (installation, démarrage, sécurité et appairage, plantages) passe toujours
+  pour la partie testée (téléphone et/ou TV). Un fichier de l'appli **hors carte** lance tous les tests de son appli.
+  Documentation seule : rien ne tourne.
+- Émulateurs « fantômes » (figés en cache, réveillés en quelques secondes ; ne pas modifier `tools/analyse/emu-lib.sh`
+  sans raison : son empreinte fait partie de la clé du cache). Pas de vidéo, pas de stress, 200 appuis au hasard.
+- Durée visée : ≈ 5 min pour le socle seul, jusqu'à ≈ 10 min si une zone lourde (protection, multi) est touchée.
+- **Règle de rapidité** : envoyer, continuer à travailler, lire le résultat **une seule fois**
+  (`gh run view <id> --log | grep -E "OK  |ECHEC|INFO "`). Au deuxième rouge sur le même problème : s'arrêter et expliquer.
+- On ne publie (site, `version.json`) que si les tests ciblés du commit **et** le build Android sont verts.
+- Chaque nouvelle fonction ou nouveau fichier : sa ligne dans la carte de `zones.py` et son test dans
+  `tools/analyse/ci-emulateurs.sh` (une ligne `ok` / `ko` par comportement attendu, dans le bloc `if zone … ; then`).
+
+### 2. Veille de nuit, le test lent et profond (`.github/workflows/veille.yml`, « Veille de nuit »)
+- **Seulement la nuit, tout seul** (3 h 17 heure de Paris en hiver), et seulement si `main` a changé depuis la dernière veille.
+  Aucune discussion ne la lance ni ne l'attend.
+- Tous les Android (un émulateur par version et par format, liste lue chez Google : `tools/analyse/matrice.py`), banc complet
+  + stress test sur Android 11 (`tools/analyse/stress.sh`), 600 appuis, vidéos, site dans les navigateurs, tour des écrans.
+- Un passage rouge est relancé une fois ; rouge puis vert = « instable », pas compté en échec.
+- **La missive** : un seul ticket « Veille de nuit » (étiquette `veille`, onglet Issues) écrit par `tools/analyse/missive.py`.
+  Il s'ouvre (e-mail + appli GitHub) quand quelque chose casse et se ferme tout seul quand tout redevient vert.
+  **En début de discussion, lire ce ticket s'il est ouvert** : `gh issue list -R breizh-apps56612/Bzh_remote_parental_control --label veille`.
+- « Run workflow » à la main possible ; essai réduit (2 émulateurs, sans stress) : envoi sur une branche `veille/…`.
+
+### Toujours
+- Ne jamais monter d'émulateur local. Règles du banc : `timeout` sur chaque commande adb, aucun secret, aucune donnée personnelle.
+- Ce qui ne peut être vérifié qu'avec une vraie TV (Freebox, Oqee, télécommande Free) est signalé à part, à chaque fois.
+- Ce qui n'est pas testable sur une version d'Android (outil absent de l'émulateur) est noté « non testable », pas en échec.
+- Workflow **Build Android APK** (`build-android.yml`) : APK officiels signés + tests JUnit du code commun (`shared`).
 - Rien de propre à Apple (ni appli iPhone/iPad, ni Mac, ni test Safari) : décision du 28/11/2026, Apple trop cher.

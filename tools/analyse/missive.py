@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Missive de la veille de nuit : un rapport en français simple à partir des résultats de tous les passages.
+
+    python3 -I tools/analyse/missive.py <dossier des résultats> <fichier de sortie GitHub>  > missive.md
+
+Le dossier contient les artefacts téléchargés par .github/workflows/veille.yml :
+  matrice/<matrice-…>/  un dossier par émulateur (resume.md, meta.json, relance.txt si relancé)
+  banc/                 banc complet + stress sur Android 11 (resume.md, relance.txt si relancé)
+  site/site-windows/, site/site-linux/   site dans les navigateurs (resume.md)
+  tour/                 tour des écrans (telephone/ecrans.json, tv/ecrans.json, journaux/plantages-*.txt)
+Variables : RESULTATS (résultat de chaque job, JSON de « needs »), RUN_URL, SHA, ESSAI (1 = essai réduit),
+VERSION_TEL, VERSION_BOX. Écrit « etat=vert » ou « etat=rouge » dans le fichier de sortie GitHub.
+Le rapport finit par un repère caché « veille-sha » : la veille suivante ne repasse pas si main n'a pas bougé.
+"""
+import datetime
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import matrice  # noqa: E402  (lire / resume : mêmes tableaux que le banc « Tous les Android »)
+
+
+def lire_resume(dossier):
+    r = matrice.lire(dossier)
+    try:   # vérifications rouges au premier passage (lignes du tableau) → leurs noms
+        texte = open(os.path.join(dossier, "relance.txt"), encoding="utf-8").read().strip()
+        noms = [m.group(2).strip() for m in map(matrice.LIGNE.match, texte.splitlines()) if m]
+        r["relance"] = ", ".join(noms) or texte or "premier passage rouge"
+    except OSError:
+        r["relance"] = ""
+    return r
+
+
+def job(resultats, nom):
+    return (resultats.get(nom) or {}).get("result", "absent")
+
+
+def main():
+    racine = sys.argv[1]
+    sortie = sys.argv[2] if len(sys.argv) > 2 else None
+    resultats = json.loads(os.environ.get("RESULTATS") or "{}")
+    essai = os.environ.get("ESSAI") == "1"
+    sha = os.environ.get("SHA", "")
+    lignes, casse, instable = [], [], []
+
+    # --- 1. Tous les Android ---
+    dm = os.path.join(racine, "matrice")
+    passages = []
+    if os.path.isdir(dm):
+        for d in sorted(os.listdir(dm)):
+            p = os.path.join(dm, d)
+            if os.path.isdir(p):
+                r = lire_resume(p); r.setdefault("nom", r.get("nom") or d.replace("matrice-", "")); passages.append(r)
+    if passages:
+        verts = sum(1 for r in passages if r["resume"] and not r["ko"])
+        etat = "✅" if verts == len(passages) else "❌"
+        lignes.append("| Tous les Android | %s %d/%d émulateurs tout verts | %s |" % (
+            etat, verts, len(passages), "téléphones, tablettes, pliable, ordinateur, Android TV, Google TV"))
+        for r in passages:
+            for n, d in r["ko"]:
+                casse.append("**%s** : %s — %s" % (r["nom"], n, d[:180]))
+            if not r["resume"]:
+                casse.append("**%s** : pas de résultat (émulateur pas démarré ou passage arrêté)" % r["nom"])
+            elif r["relance"] and not r["ko"]:
+                instable.append("**%s** : rouge au premier passage, vert à la relance (%s)" % (r["nom"], r["relance"][:200]))
+    else:
+        res = job(resultats, "emulateur")
+        lignes.append("| Tous les Android | ❌ aucun résultat | job : %s |" % res)
+        casse.append("**Tous les Android** : aucun résultat (job « %s »)" % res)
+
+    # --- 2. Banc complet + stress (Android 11) ---
+    db = os.path.join(racine, "banc")
+    titre = "Banc complet (Android 11)" + ("" if essai else " + stress test")
+    if os.path.exists(os.path.join(db, "resume.md")):
+        r = lire_resume(db)
+        etat = "✅" if not r["ko"] else "❌"
+        lignes.append("| %s | %s %d/%d vérifications | vidéos, 600 appuis au hasard%s |" % (
+            titre, etat, len(r["ok"]), len(r["ok"]) + len(r["ko"]), "" if essai else ", 15 épreuves de stress"))
+        casse += ["**%s** : %s — %s" % (titre, n, d[:180]) for n, d in r["ko"]]
+        if r["relance"] and not r["ko"]:
+            instable.append("**%s** : rouge au premier passage, vert à la relance (%s)" % (titre, r["relance"][:200]))
+    else:
+        res = job(resultats, "banc-complet")
+        lignes.append("| %s | ❌ aucun résultat | job : %s |" % (titre, res))
+        casse.append("**%s** : aucun résultat (job « %s »)" % (titre, res))
+
+    # --- 3. Site ---
+    for systeme, nom in (("windows", "Site sur Windows (Edge, Chrome, Firefox)"), ("linux", "Site sur tablettes et téléphones Android")):
+        d = os.path.join(racine, "site", "site-" + systeme)
+        if os.path.exists(os.path.join(d, "resume.md")):
+            r = lire_resume(d)
+            etat = "✅" if not r["ko"] else "❌"
+            lignes.append("| %s | %s %d/%d combinaisons | |" % (nom, etat, len(r["ok"]), len(r["ok"]) + len(r["ko"])))
+            casse += ["**%s** : %s — %s" % (nom, n, dd[:180]) for n, dd in r["ko"]]
+        else:
+            lignes.append("| %s | ❌ aucun résultat | job site : %s |" % (nom, job(resultats, "site")))
+            casse.append("**%s** : aucun résultat" % nom)
+
+    # --- 4. Tour des écrans ---
+    dt = os.path.join(racine, "tour")
+    nombres = {}
+    for cote in ("telephone", "tv"):
+        try:
+            nombres[cote] = len(json.load(open(os.path.join(dt, cote, "ecrans.json"), encoding="utf-8"))["ecrans"])
+        except Exception:
+            nombres[cote] = 0
+    plantages = []
+    dj = os.path.join(dt, "journaux")
+    if os.path.isdir(dj):
+        for f in sorted(os.listdir(dj)):
+            if f.startswith("plantages-"):
+                try:
+                    if "Process: fr.paul" in open(os.path.join(dj, f), encoding="utf-8", errors="replace").read():
+                        plantages.append(f)
+                except OSError:
+                    pass
+    if nombres["telephone"] or nombres["tv"]:
+        etat = "❌" if plantages else "✅"
+        lignes.append("| Tour des écrans | %s %d écran(s) téléphone, %d écran(s) TV | galerie dans l'artefact « tour-des-applis »%s |" % (
+            etat, nombres["telephone"], nombres["tv"], (" ; plantage : " + ", ".join(plantages)) if plantages else ""))
+        casse += ["**Tour des écrans** : plantage de notre appli (%s)" % f for f in plantages]
+    else:
+        res = job(resultats, "tour")
+        lignes.append("| Tour des écrans | ❌ aucun écran relevé | job : %s |" % res)
+        casse.append("**Tour des écrans** : aucun écran relevé (job « %s »)" % res)
+
+    vert = not casse
+    jour = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=1))).strftime("%d/%m/%Y")
+    out = ["## %s Veille du %s%s" % ("✅" if vert else "❌", jour, " (essai réduit)" if essai else ""), ""]
+    out.append("**%s**" % ("Tout est vert : rien à faire." if vert else "%d problème(s) trouvé(s) : voir « Ce qui a cassé »." % len(casse)))
+    out.append("")
+    out.append("Version testée : téléphone %s, Box %s — commit `%s`." % (
+        os.environ.get("VERSION_TEL", "?"), os.environ.get("VERSION_BOX", "?"), sha[:7]))
+    out += ["", "| Partie | Résultat | Détail |", "|---|---|---|"] + lignes + [""]
+    if casse:
+        out += ["### Ce qui a cassé", ""] + ["- " + c.replace("|", "/") for c in casse[:60]]
+        if len(casse) > 60:
+            out.append("- … et %d autre(s) : voir le passage complet." % (len(casse) - 60))
+        out.append("")
+    if instable:
+        out += ["### Instable (rouge puis vert à la relance, pas compté en échec)", ""] + ["- " + i.replace("|", "/") for i in instable[:30]] + [""]
+    out.append("À vérifier de toute façon sur la vraie Freebox : Oqee et la télécommande Free (aucun émulateur ne les a).")
+    if os.environ.get("RUN_URL"):
+        out.append("")
+        out.append("Détails, captures, vidéos et journaux : [passage complet](%s)." % os.environ["RUN_URL"])
+    out.append("")
+    out.append("<!-- veille-sha: %s -->" % sha)
+    sys.stdout.write("\n".join(out) + "\n")
+    if sortie:
+        with open(sortie, "a", encoding="utf-8") as o:
+            o.write("etat=%s\n" % ("vert" if vert else "rouge"))
+
+
+if __name__ == "__main__":
+    main()

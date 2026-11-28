@@ -1,0 +1,381 @@
+#!/usr/bin/env bash
+# Banc d'essai sur émulateurs (téléphone + TV Android) — lancé par GitHub Actions : tests ciblés à chaque envoi
+# (.github/workflows/tests.yml, seulement les zones touchées) et veille de nuit (.github/workflows/veille.yml, tout).
+# Démarre les deux émulateurs avec accélération KVM, installe les APK de debug compilés depuis ce commit,
+# puis vérifie le fonctionnement et la sécurité de l'appli Box (appairage, refus des inconnus, résistance aux abus).
+#
+# Entrées (variables d'environnement) :
+#   APK_PHONE, APK_BOX   chemins des APK à tester (obligatoires)
+#   API_PHONE, API_TV    niveaux d'API des émulateurs (défaut 30)
+#   OUT                  dossier des résultats (défaut ./emu-resultats) : resume.md, captures/, journaux/
+#   CIBLE                les-deux (défaut, banc normal) | telephone | tv : un seul émulateur (banc « Tous les Android »,
+#                        de la veille de nuit, avec IMG, FORMAT, FORMAT_NOM et TOUR_MIN — voir matrice-lib.sh)
+#   ZONES                zones à tester, séparées par des espaces (tools/analyse/zones.py) ; « tout » (défaut) = tout.
+#                        Le socle (installation, démarrage, sécurité et appairage, plantages) passe toujours.
+#   PARTIE_TEL, PARTIE_TV 0 pour sauter la partie téléphone ou TV (tests ciblés) ; les deux émulateurs démarrent quand même
+#   APPUIS               nombre d'appuis au hasard sur le téléphone (défaut 600 ; 200 pour les tests ciblés)
+#   VIDEO, STRESS        vidéo du passage (défaut 1) ; stress test complet (défaut 0, veille de nuit seulement)
+# Code de sortie : 0 si tout est vert, 1 sinon.
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+OUT=${OUT:-$PWD/emu-resultats}
+API_PHONE=${API_PHONE:-30}; API_TV=${API_TV:-30}
+mkdir -p "$OUT/captures" "$OUT/journaux"
+export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-${RUNNER_TEMP:-/tmp}/avd}; mkdir -p "$ANDROID_AVD_HOME"
+export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+PH=emulator-5554; TV=emulator-5556
+PKG_PH=fr.paul.telecommande; PKG_TV=fr.paul.telecommande.box
+RESUME=$OUT/resume.md; ECHECS=0
+CIBLE=${CIBLE:-les-deux}
+cote_tel() { [ "$CIBLE" != tv ] && [ "${PARTIE_TEL:-1}" = 1 ]; }          # partie téléphone de ce passage
+cote_tv()  { [ "$CIBLE" != telephone ] && [ "${PARTIE_TV:-1}" = 1 ]; }   # partie TV de ce passage
+ZONES=" ${ZONES:-tout} "
+zone() { [[ $ZONES == *" tout "* || $ZONES == *" $1 "* ]]; }   # zone à tester dans ce passage (tests ciblés)
+APPUIS=${APPUIS:-600}
+api_num() { local a=${1%%[.-]*}; echo "${a:-0}"; }   # « 37.0 » → 37
+export ID=${RUNNER_TEMP:-/tmp}/id-test BOX=127.0.0.1:7363   # certificat du téléphone de test : créé pour ce run, hors des résultats publiés
+
+ok()   { echo "| ✅ | $1 | ${2:-} |" >> "$RESUME"; echo "OK   $1 ${2:-}"; }
+ko()   { echo "| ❌ | $1 | ${2:-} |" >> "$RESUME"; echo "ECHEC $1 ${2:-}"; ECHECS=$((ECHECS+1)); }
+info() { echo "| ℹ️ | $1 | ${2:-} |" >> "$RESUME"; echo "INFO $1 ${2:-}"; }
+cap()  { timeout 30 adb -s "$1" exec-out screencap -p > "$OUT/captures/$2.png" 2>/dev/null || true; }
+cli()  { timeout 90 python3 -I "$HERE/boxcli.py" "$@" 2>&1 | tail -c 600 | tr '\n|' '  '; }
+vivant() { # pidof n'existe pas avant Android 6 : liste des processus en secours
+  [ -n "$(timeout 20 adb -s "$1" shell "pidof $2 2>/dev/null || ps 2>/dev/null | grep -E ' $2\$' || ps -A 2>/dev/null | grep -E ' $2\$'" | tr -d '\r')" ]; }
+
+{ echo "# Banc d'essai émulateurs"; echo
+  if [ "$CIBLE" = les-deux ]; then echo "Commit \`${GITHUB_SHA:-local}\` — téléphone API $API_PHONE, TV API $API_TV — $(date -u '+%d/%m/%Y %H:%M UTC')"
+  else echo "Commit \`${GITHUB_SHA:-local}\` — ${FORMAT_NOM:-$CIBLE} — \`${IMG:-?}\` — $(date -u '+%d/%m/%Y %H:%M UTC')"; fi; echo
+  echo "Zones testées :${ZONES% } (le socle passe toujours)"; echo
+  echo "| | Vérification | Détail |"; echo "|---|---|---|"; } > "$RESUME"
+
+# ---------- 1. Émulateurs ----------
+# EMU_DEJA_LA=1 : émulateurs déjà démarrés (session en direct) ; sinon on les démarre ici
+source "$HERE/emu-lib.sh"
+[ "$CIBLE" = les-deux ] || source "$HERE/matrice-lib.sh"   # un seul émulateur, image au choix (emu-lib.sh inchangé)
+if [ "${EMU_DEJA_LA:-0}" = 1 ]; then ok "Émulateurs déjà démarrés (session en direct)"
+elif [ "$CIBLE" != les-deux ] && emu_demarrer "$OUT/journaux"; then ok "Démarrage de l'émulateur" "$EMU_SECONDES s, démarrage à froid · appareil $EMU_APPAREIL · écran $EMU_TAILLE"
+elif [ "$CIBLE" = les-deux ] && emu_demarrer "$OUT/journaux"; then ok "Démarrage des deux émulateurs" "$EMU_SECONDES s ($([ "$EMU_REVEIL" = instantane ] && echo "réveil depuis l'instantané" || echo "démarrage à froid"))"
+else ko "Démarrage des émulateurs"; exit 1; fi
+
+# ---------- 2. Installation ----------
+installer() { # installer <appareil> <apk> <api> <nom> ; -g (autorisations accordées) n'existe qu'à partir d'Android 6
+  local o=(-r) r; [ "$(api_num "$3")" -ge 23 ] && o+=(-g)
+  r=$(timeout 180 adb -s "$1" install "${o[@]}" "$2" 2>&1 | tr -d '\r' | tail -c 300)
+  [[ $r == *Success* ]] && ok "$4" || ko "$4" "$(tr '\n' ' ' <<< "$r")"
+}
+cote_tel && installer $PH "$APK_PHONE" "$API_PHONE" "Installation appli téléphone"
+cote_tv && installer $TV "$APK_BOX" "$API_TV" "Installation appli Box (TV)"
+
+# ---------- Nom « Contrat parental » et icône adaptative (Téléphone 2.6.10 / TV 1.4.62) ----------
+AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1); AAPT2=${AAPT%/aapt}/aapt2   # release : chemins res/ raccourcis, on lit la table de ressources
+if [ -n "$AAPT" ]; then
+  bp=$(timeout 60 "$AAPT" dump badging "$APK_PHONE" 2>/dev/null); bt=$(timeout 60 "$AAPT" dump badging "$APK_BOX" 2>/dev/null)
+  if cote_tel; then
+  [[ $bp == *"application-label:'Contrat parental'"* ]] && ok "Nom de l'appli téléphone" "Contrat parental" || ko "Nom de l'appli téléphone" "attendu : Contrat parental"
+  timeout 60 "$AAPT2" dump resources "$APK_PHONE" 2>/dev/null | grep -A6 "drawable/ic_launcher$" | grep -q "anydpi-v26" && ok "Icône adaptative téléphone" "Android 8+" || ko "Icône adaptative téléphone" "icône adaptative absente"
+  fi
+  if cote_tv; then
+  [[ $bt == *"application-label:'Contrat parental TV'"* ]] && ok "Nom de l'appli Box" "Contrat parental TV" || ko "Nom de l'appli Box" "attendu : Contrat parental TV"
+  timeout 60 "$AAPT2" dump resources "$APK_BOX" 2>/dev/null | grep -A6 "drawable/ic_launcher$" | grep -q "anydpi-v26" && ok "Icône adaptative Box" "Android 8+" || ko "Icône adaptative Box" "icône adaptative absente"
+  fi
+else info "Nom et icône" "aapt introuvable sur le banc"; fi
+# Protection activée comme le ferait le parent dans les Paramètres de la TV
+if cote_tv; then
+timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services $PKG_TV/.GuardService
+timeout 20 adb -s $TV shell settings put secure accessibility_enabled 1
+timeout 20 adb -s $TV shell appops set $PKG_TV GET_USAGE_STATS allow
+timeout 20 adb -s $TV logcat -c
+timeout 60 adb -s $TV shell monkey -p $PKG_TV -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1
+fi
+if cote_tel; then
+timeout 20 adb -s $PH logcat -c
+timeout 60 adb -s $PH shell monkey -p $PKG_PH -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+fi
+[ "${VIDEO:-1}" = 1 ] && video_debut "$OUT/videos"   # vidéo de tout le passage, téléphone et TV
+sleep 8
+cote_tv && { cap $TV 01-tv-demarrage; vivant $TV $PKG_TV && ok "Appli Box lancée" || ko "Appli Box lancée"; }
+cote_tel && { cap $PH 01-telephone-accueil; vivant $PH $PKG_PH && ok "Appli téléphone lancée" || ko "Appli téléphone lancée"; }
+
+partie_telephone() {
+# ---------- 2b. Menus rangés (Téléphone 2.6.6) : onglet Réglages sans informations mélangées aux actions ----------
+ecran() { timeout 30 adb -s $PH shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; timeout 20 adb -s $PH exec-out cat /sdcard/ui.xml 2>/dev/null; }
+toucher() { # toucher l'élément dont le texte est exactement $1 (dans le dernier écran lu, $2)
+  local b; b=$(printf '%s' "$2" | python3 -c 'import sys,re,html
+t=sys.argv[1]; x=sys.stdin.read()
+for m in re.finditer(r"<node [^>]*>", x):
+    n=m.group(0); tt=re.search(r" text=\"([^\"]*)\"", n); bb=re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", n)
+    if tt and bb and html.unescape(tt.group(1))==t:
+        a=list(map(int,bb.groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2); break' "$1")
+  [ -n "$b" ] && timeout 20 adb -s $PH shell input tap $b && sleep 2
+}
+x=$(ecran); toucher "Passer" "$x"; x=$(ecran)
+if ! zone menus; then :
+elif toucher "Réglages" "$x"; then
+  x=$(ecran); cap $PH 02-telephone-reglages
+  if [[ $x == *'MES ÉCRANS'* && $x == *"L&apos;APPLI"* || $x == *'MES ÉCRANS'* && $x == *"L'APPLI"* ]]; then
+    if [[ $x == *'text="Vos données restent chez vous"'* ]]; then ko "Réglages : actions et informations séparées" "« Vos données » encore en ligne de menu"
+    else ok "Réglages : actions et informations séparées" "Mes écrans · Enfants · L'appli, note « Vos données » en bas"; fi
+  else ko "Réglages : actions et informations séparées" "parties attendues absentes"; fi
+  timeout 20 adb -s $PH shell input keyevent KEYCODE_BACK
+else info "Réglages : onglet non atteint par le banc"; fi
+
+# ---------- 2c. Thème sombre du téléphone (Téléphone 2.6.7 : la télécommande suit le thème) ----------
+if ! zone theme; then :
+elif timeout 20 adb -s $PH shell cmd uimode night yes >/dev/null 2>&1; then
+  timeout 20 adb -s $PH shell am force-stop $PKG_PH
+  timeout 60 adb -s $PH shell monkey -p $PKG_PH -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 6; cap $PH 02c-telephone-theme-sombre
+  vivant $PH $PKG_PH && ok "Thème sombre du téléphone : l'appli s'ouvre" "capture 02c" || ko "Thème sombre du téléphone : l'appli s'ouvre" "appli arrêtée"
+  timeout 20 adb -s $PH shell cmd uimode night no >/dev/null 2>&1
+  timeout 20 adb -s $PH shell am force-stop $PKG_PH
+  timeout 60 adb -s $PH shell monkey -p $PKG_PH -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4
+else info "Thème sombre : commande uimode indisponible sur cet émulateur"; fi
+
+# ---------- 2d. Banc « Tous les Android » : écran en paysage, puis tour de tous les écrans (grands formats) ----------
+if [ "$CIBLE" != les-deux ]; then
+  timeout 20 adb -s $PH shell settings put system accelerometer_rotation 0
+  timeout 20 adb -s $PH shell settings put system user_rotation 1; sleep 5; cap $PH 02d-telephone-paysage
+  vivant $PH $PKG_PH && ok "Écran tourné (paysage) : l'appli tient" "capture 02d" || ko "Écran tourné (paysage) : l'appli tient" "appli arrêtée"
+  timeout 20 adb -s $PH shell settings put system user_rotation 0; sleep 3
+  if [ "${TOUR_MIN:-0}" != 0 ]; then
+    timeout $((TOUR_MIN*60+240)) python3 -I "$HERE/tour.py" $PH $PKG_PH "$OUT/tour" --minutes "$TOUR_MIN" > "$OUT/journaux/tour-telephone.txt" 2>&1
+    n=$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["ecrans"]))' "$OUT/tour/ecrans.json" 2>/dev/null || echo 0)
+    [ "${n:-0}" -gt 0 ] && info "Tour des écrans (captures de chaque écran)" "$n écrans, galerie tour/index.html" || info "Tour des écrans" "rien relevé (voir journaux/tour-telephone.txt)"
+    timeout 60 adb -s $PH shell monkey -p $PKG_PH -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 3
+  fi
+fi
+# ---------- 4. Téléphone : appui au hasard (graine fixe, reproductible) ----------
+# --ignore-* : un plantage d'une AUTRE appli de l'émulateur (ex. Musique d'Android 7.1) n'arrête plus le passage ;
+# seuls les plantages et blocages (ANR) de notre appli comptent, les autres sont signalés à part.
+diag_anr_telephone() { # fenêtres, activités et traces du blocage (émulateurs userdebug : adb root possible)
+  mkdir -p "$OUT/journaux/anr"
+  timeout 30 adb -s $PH shell dumpsys window windows > "$OUT/journaux/anr/fenetres.txt" 2>/dev/null
+  timeout 30 adb -s $PH shell dumpsys activity activities > "$OUT/journaux/anr/activites.txt" 2>/dev/null
+  if timeout 30 adb -s $PH root 2>&1 | grep -qiE "restarting|already"; then
+    sleep 4; timeout 60 adb -s $PH wait-for-device
+    timeout 60 adb -s $PH pull /data/anr "$OUT/journaux/anr/traces" >/dev/null 2>&1
+  fi
+}
+if zone appuis; then
+m=$OUT/journaux/monkey-telephone.txt
+timeout 300 adb -s $PH shell monkey -p $PKG_PH -s 4242 --throttle 120 --pct-syskeys 0 --pct-appswitch 0 \
+  --ignore-crashes --ignore-timeouts --ignore-security-exceptions -v "$APPUIS" > "$m" 2>&1
+if grep -qE "(CRASH|NOT RESPONDING): fr\.paul|ANR in fr\.paul" "$m"; then
+  ko "$APPUIS appuis au hasard sur le téléphone" "$(grep -m2 -oE "(CRASH|NOT RESPONDING): fr\.paul[^ ]*|Reason: .*" "$m" | tr '\n' ' ' | cut -c1-160) — voir journaux/monkey-telephone.txt et journaux/anr"
+  diag_anr_telephone
+elif ! grep -q "Monkey finished" "$m"; then ko "$APPUIS appuis au hasard sur le téléphone" "interrompus avant la fin : voir journaux/monkey-telephone.txt"
+else
+  ok "$APPUIS appuis au hasard sur le téléphone" "graine 4242"
+  autre=$(grep -m1 -oE "(CRASH: |ANR in |NOT RESPONDING: )[a-z0-9_.]+" "$m")
+  [ -n "$autre" ] && info "Appuis au hasard : plantage d'une autre appli de l'émulateur (pas la nôtre)" "$autre"
+fi
+cap $PH 03-telephone-apres-monkey
+fi
+}   # fin de la partie téléphone
+
+# Banc normal : la partie téléphone tourne EN MÊME TEMPS que la partie TV (≈ 3 min de gagnées). Ses lignes vont dans un
+# résumé à part, recollé à la fin ; ses échecs sont comptés via un fichier (un sous-shell ne modifie pas ECHECS).
+TEL_PID=
+if cote_tel; then
+  if [ "$CIBLE" = les-deux ]; then
+    ( RESUME="$OUT/.resume-telephone.md"; ECHECS=0; : > "$RESUME"; partie_telephone; echo "$ECHECS" > "$OUT/.echecs-telephone" ) &
+    TEL_PID=$!
+  else partie_telephone; fi
+fi
+
+if cote_tv; then
+# ---------- 3. Sécurité du serveur de la Box (port 7363) ----------
+timeout 20 adb -s $TV forward tcp:7363 tcp:7363 >/dev/null   # 127.0.0.1:7363 ici : vu par la TV comme venant de 127.0.0.1
+timeout 20 adb -s $TV emu redir add tcp:7364:7363 >/dev/null  # 127.0.0.1:7364 ici : vu par la TV comme venant de 10.0.2.2 (un autre appareil)
+for i in $(seq 1 20); do timeout 5 bash -c '</dev/tcp/127.0.0.1/7363' 2>/dev/null && break; sleep 3; done
+r=$(cli nocert); [[ $r == *"refusé"* ]] && ok "Connexion sans certificat refusée" || ko "Connexion sans certificat refusée" "$r"
+r=$(cli status); [[ $r == *'"ok": false'* || $r == *"non appairé"* ]] && ok "Téléphone inconnu refusé" "${r:0:120}" || ko "Téléphone inconnu refusé" "$r"
+
+r=$(cli pair_start); info "Demande d'appairage" "${r:0:120}"
+# Code lu sur l'écran TV (lecture automatique, parfois fausse ou illisible) : jusqu'à 3 codes affichés, 3 lectures
+appaire=0; faux_fait=0; code=""
+for essai in 1 2 3; do
+  [ $essai = 1 ] || { sleep 5; cli pair_start >/dev/null; }
+  nom=02-tv-code-appairage; [ $essai = 1 ] || nom=$nom-$essai
+  sleep 4; cap $TV $nom
+  code=""; command -v tesseract >/dev/null && code=$(tesseract "$OUT/captures/$nom.png" - --psm $([ $essai = 2 ] && echo 6 || echo 11) 2>/dev/null | grep -oE '[0-9]{3} *[0-9]{3}' | head -1 | tr -d ' ')
+  if [ ${#code} != 6 ]; then info "Code illisible, nouvel essai" "essai $essai"; continue; fi
+  if [ $faux_fait = 0 ]; then
+    faux=$(printf '%06d' $(( (10#$code + 1) % 1000000 ))); faux_fait=1
+    r=$(cli pair "$faux"); [[ $r == *'"ok": false'* || $r != *'"ok": true'* ]] && ok "Mauvais code d'appairage refusé" || ko "Mauvais code d'appairage refusé" "$r"
+  fi
+  r=$(cli pair "$code")
+  [[ $r == *'"ok": true'* ]] && { appaire=1; break; }
+  info "Code mal lu, nouvel essai" "essai $essai (lu : $code)"
+done
+if [ $appaire = 1 ]; then
+  if [[ $r == *'"box_prouve_le_code": true'* ]]; then ok "Appairage SPAKE2 avec le code affiché"; else ko "Appairage SPAKE2 avec le code affiché" "$r"; fi
+  r=$(cli status); [[ $r == *'"ok": true'* ]] && ok "Téléphone appairé accepté" || ko "Téléphone appairé accepté" "${r:0:160}"
+  # Activité : la TV envoie le détail des séances [appli, début, fin] (diagrammes du téléphone, Box 1.4.56)
+  if zone activite; then
+  maint=$(( $(date +%s) * 1000 ))
+  r=$(timeout 90 python3 -I "$HERE/boxcli.py" usage "{\"from\":$((maint - 7*86400000)),\"to\":$maint}" 2>&1 | python3 -I -c '
+import json, sys
+try:
+    d = json.loads(sys.stdin.read()); s = d.get("sessions")
+    ok = isinstance(s, list) and all(isinstance(x, list) and len(x) == 3 and x[1] < x[2] for x in s)
+    print(("OUI " if ok else "NON ") + str(len(s) if isinstance(s, list) else "absent"))
+except Exception as e: print("NON " + str(e)[:80])')
+  [[ $r == OUI* ]] && ok "Activité : détail des séances envoyé par la TV" "${r#OUI } séance(s)" || ko "Activité : détail des séances envoyé par la TV" "$r"
+  fi
+  # Code parent refusé (TV, téléphone, validation) : toujours affiché sur la TV (Box 1.4.58)
+  if zone code-parent; then
+  sortie=$(TV=$TV OUT="$OUT" timeout 240 python3 -I "$HERE/test_code_parent.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-code-parent.txt"
+  while IFS='|' read -r etat nom detail; do
+    case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
+  done <<< "$sortie"
+  grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests du code parent" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+  fi
+  # Plusieurs téléphones (Téléphone 2.6.11 / Box 1.4.63) : mêmes règles partout, récupérées par un nouveau téléphone, un code parent par téléphone
+  if zone multi; then
+  sortie=$(TV=$TV OUT="$OUT" timeout 420 python3 -I "$HERE/test_multi_telephones.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-multi-telephones.txt"
+  while IFS='|' read -r etat nom detail; do
+    case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
+  done <<< "$sortie"
+  grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests plusieurs téléphones" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+  fi
+
+  # Pastille de profil : retirée en Box 1.4.66 (on vérifie qu'elle n'apparaît plus)
+  touche() { for k in "$@"; do timeout 20 adb -s $TV shell input keyevent KEYCODE_$k; sleep 0.8; done; }
+  # Vraie télécommande : un clavier USB virtuel branché sur la TV (outil « hid » d'Android, comme un vrai appareil).
+  # Les touches « adb input » sont simulées : Android ne les montre pas au service de la Box, contrairement à une vraie télécommande.
+  telecommande() {
+    [ "${SANS_HID:-0}" = 1 ] && { touche "$@"; return; }
+    local f=${RUNNER_TEMP:-/tmp}/telecommande.json
+    python3 -I -c '
+import json, sys
+usage = {"DPAD_UP": 82, "DPAD_DOWN": 81, "DPAD_LEFT": 80, "DPAD_RIGHT": 79}
+desc = [5,1,9,6,161,1,5,7,25,224,41,231,21,0,37,1,117,1,149,8,129,2,149,1,117,8,129,1,149,6,117,8,21,0,37,101,5,7,25,0,41,101,129,0,192]
+out = [{"id": 1, "command": "register", "name": "Telecommande du banc", "vid": 4660, "pid": 22136, "bus": "usb", "descriptor": desc},
+       {"id": 1, "command": "delay", "duration": 1500}]
+for k in sys.argv[1:]:
+    out += [{"id": 1, "command": "report", "report": [0, 0, usage.get(k, 40), 0, 0, 0, 0, 0]}, {"id": 1, "command": "delay", "duration": 80},
+            {"id": 1, "command": "report", "report": [0] * 8}, {"id": 1, "command": "delay", "duration": 700}]
+print("\n".join(json.dumps(o) for o in out))' "$@" > "$f"
+    timeout 20 adb -s $TV push "$f" /data/local/tmp/telecommande.json >/dev/null 2>&1
+    local t0 dt attendu; t0=$(date +%s%3N)
+    timeout 90 adb -s $TV shell hid /data/local/tmp/telecommande.json >> "$OUT/journaux/console-touches.txt" 2>&1
+    dt=$(( $(date +%s%3N) - t0 )); attendu=$(( 1500 + $# * 780 ))
+    # Le clavier virtuel met ≈ 1,5 s à se brancher puis 0,8 s par touche. S'il rend la main bien plus tôt, il n'a rien
+    # tapé : sur les vieux Android, le shell n'a pas le droit d'ouvrir /dev/uhid (vu sur Android TV 6.0 à 8.0).
+    if [ "$dt" -lt $(( attendu / 2 )) ]; then
+      echo "hid : rendu en $dt ms pour $# touche(s), ≈ $attendu ms attendus" >> "$OUT/journaux/console-touches.txt"
+      if [ "$CIBLE" = les-deux ]; then ko "Télécommande du banc" "clavier virtuel hid inopérant ($dt ms pour $# touches)"
+      else SANS_HID=1; info "Télécommande du banc" "clavier virtuel hid inopérant sur cet Android ($dt ms pour $# touches) : vraies touches non testables, touches simulées (adb)"; fi
+      touche "$@"; return
+    fi
+    sleep 1
+  }
+  SANS_HID=0
+  if [ -n "$(timeout 20 adb -s $TV shell ls /system/bin/hid 2>/dev/null | tr -d '\r' | grep -v 'No such')" ]; then info "Télécommande du banc" "clavier USB virtuel (hid)"
+  elif [ "$CIBLE" = les-deux ]; then ko "Télécommande du banc" "outil hid absent de l'émulateur"
+  else SANS_HID=1; info "Télécommande du banc" "outil hid absent de cet Android : vraies touches non testables, touches simulées (adb)"; fi
+  ko_touches() { # échec qui dépend des vraies touches : seulement « non testable » quand l'Android de l'émulateur n'a pas hid
+    if [ "$SANS_HID" = 1 ]; then info "$1" "non testable sans clavier virtuel (hid) sur cette version : ${2:-}"; else ko "$1" "${2:-}"; fi; }
+  pastille() { timeout 90 python3 -I "$HERE/boxcli.py" status 2>&1 | python3 -I -c 'import json,sys
+try:
+    d=json.loads(sys.stdin.read()); b=d.get("badge") or {}; p=d.get("profile") or {}
+    print(" ".join(k for k in ("visible","selected","home","who","pin") if b.get(k)) + " | profil=" + str(p.get("name","aucun")) + " | accueil=" + str(b.get("homeApp","")))
+except Exception as e: print("erreur " + str(e)[:80])'; }
+  if zone accueil; then
+  cli set_rules '{"rules":{"enabled":true,"protectSettings":false,"stillThereMin":0,"version":9001,"profiles":[{"id":"leo","name":"Léo","emoji":"🦖"},{"id":"zoe","name":"Zoé","emoji":"🦄"}]}}' >/dev/null
+  sleep 4; cap $TV 05-tv-qui-regarde; touche DPAD_CENTER; sleep 3
+  touche HOME; sleep 5; b=$(pastille); cap $TV 06-tv-pastille-accueil
+  # Box 1.4.66 : pastille de profil retirée (demande de Paul). Elle ne doit plus apparaître, même en allant tout en haut à droite.
+  [[ $b != *visible* && $b != erreur* ]] && ok "Pastille de profil retirée de l'accueil" "${b:0:140}" || ko "Pastille de profil retirée de l'accueil" "${b:0:160}"
+  telecommande DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+  sleep 1; b=$(pastille); cap $TV 07-tv-haut-droite-sans-pastille
+  [[ $b != *visible* && $b != *selected* && $b != *who* && $b != erreur* ]] && ok "Haut puis droite sur l'accueil : pas de pastille" "${b:0:140}" || ko "Haut puis droite sur l'accueil : pas de pastille" "${b:0:160}"
+  # Vraies touches de télécommande sur l'écran de l'appli Box : avant Box 1.4.63, chaque touche restait bloquée 5 s
+  # (le service lisait l'écran… de sa propre appli depuis son propre fil), jusqu'à l'ANR. 12 touches ≈ 12 s si tout va bien.
+  touche HOME; sleep 2
+  timeout 60 adb -s $TV shell monkey -p $PKG_TV -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1; sleep 4
+  timeout 20 adb -s $TV logcat -c 2>/dev/null
+  t0=$SECONDS; telecommande DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; duree=$((SECONDS - t0))
+  anr=$(timeout 20 adb -s $TV logcat -d 2>/dev/null | grep -cE "ANR in fr\.paul|Input dispatching timed out.*fr\.paul")
+  cap $TV 09c-tv-appli-box-touches
+  if [ "$duree" -le 30 ] && [ "${anr:-0}" = 0 ] && vivant $TV $PKG_TV; then ok "Touches de télécommande sur l'écran de l'appli Box : sans blocage" "12 touches en $duree s"
+  else ko_touches "Touches de télécommande sur l'écran de l'appli Box : sans blocage" "12 touches en $duree s, ANR : ${anr:-?}"; fi
+  touche HOME; sleep 2
+
+  cli set_rules '{"rules":{"enabled":false,"version":9002}}' >/dev/null; sleep 2; touche HOME
+  fi
+
+  # Contournements par l'enfant : Paramètres par une entrée directe, heure changée, accessibilité coupée, arrêt forcé (Box 1.4.63)
+  if zone protection; then
+  sortie=$(TV=$TV OUT="$OUT" APK_BOX="$APK_BOX" timeout 540 python3 -I "$HERE/test_contournement.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-contournement.txt"
+  while IFS='|' read -r etat nom detail; do
+    case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
+  done <<< "$sortie"
+  grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests de contournement" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+  fi
+  for i in $(seq 1 20); do timeout 5 bash -c '</dev/tcp/127.0.0.1/7363' 2>/dev/null && break; sleep 3; done
+
+  # Stress : « Code refusé » affiché 10 fois sur 10 (il ratait une fois sur 4 avant Box 1.4.63)
+  if [ "${STRESS:-0}" = 1 ]; then
+    bons=0
+    for i in $(seq 1 10); do
+      s2=$(TV=$TV OUT="$OUT" timeout 240 python3 -I "$HERE/test_code_parent.py" 2>&1); echo "--- passage $i" >> "$OUT/journaux/test-code-parent-x10.txt"; echo "$s2" >> "$OUT/journaux/test-code-parent-x10.txt"
+      grep -q '^OK|Code faux sur la TV' <<< "$s2" && bons=$((bons+1))
+      timeout 20 adb -s $TV shell input keyevent KEYCODE_HOME; sleep 2
+    done
+    [ $bons = 10 ] && ok "« Code refusé » affiché 10 passages sur 10" || ko "« Code refusé » affiché 10 passages sur 10" "$bons/10 (voir journaux/test-code-parent-x10.txt)"
+  fi
+else
+  ko "Appairage SPAKE2 avec le code affiché" "code illisible ou faux après 3 essais (voir captures 02-tv-code-appairage*.png) : tests appairés non faits"
+fi
+
+# Un autre appareil ouvre 12 connexions muettes : le téléphone du parent doit toujours passer
+r=$(FLOOD=127.0.0.1:7364 cli flood 12); [[ $r == *"BLOQUÉ"* || $r != *'"ok"'* ]] && ko "Parent servi malgré 12 connexions muettes d'un autre appareil" "$r" || ok "Parent servi malgré 12 connexions muettes d'un autre appareil"
+cli profond 5000 >/dev/null; sleep 3
+vivant $TV $PKG_TV && ok "Message JSON très imbriqué : Box toujours en marche" || ko "Message JSON très imbriqué : la Box a planté"
+
+fi   # fin de la partie TV (sécurité, appairage, pastille, contournements)
+
+if [ -n "$TEL_PID" ]; then   # fin de la partie téléphone lancée en parallèle
+  wait "$TEL_PID"
+  cat "$OUT/.resume-telephone.md" >> "$RESUME" 2>/dev/null
+  ECHECS=$(( ECHECS + $(cat "$OUT/.echecs-telephone" 2>/dev/null || echo 1) ))
+  rm -f "$OUT/.resume-telephone.md" "$OUT/.echecs-telephone"
+fi
+
+
+# ---------- 5. TV : navigation à la télécommande ----------
+if cote_tv; then
+for k in DPAD_DOWN DPAD_DOWN DPAD_RIGHT DPAD_CENTER BACK HOME; do timeout 20 adb -s $TV shell input keyevent KEYCODE_$k; sleep 1; done
+cap $TV 04-tv-apres-navigation
+vivant $TV $PKG_TV && ok "Navigation télécommande sur la TV" || ko "Navigation télécommande sur la TV" "appli Box arrêtée"
+fi
+
+video_fin
+if [ "${VIDEO:-1}" = 1 ]; then
+  n=$(ls "$OUT/videos"/*.mp4 2>/dev/null | wc -l); [ "$n" -gt 0 ] && info "Vidéos du passage" "$n fichier(s) dans videos/" || info "Vidéos du passage" "aucune vidéo enregistrée"
+fi
+
+# ---------- 5b. Stress test complet (STRESS=1 : branche stress/…, [stress] dans le commit ou « Run workflow ») ----------
+if [ "${STRESS:-0}" = 1 ]; then
+  if [ "${appaire:-0}" = 1 ]; then source "$HERE/stress.sh"
+  else ko "Stress test complet" "non lancé : le téléphone de test n'a pas pu être appairé"; fi
+fi
+
+# ---------- 6. Plantages ----------
+for d in $(cote_tel && echo $PH) $(cote_tv && echo $TV); do
+  n=$([ $d = $PH ] && echo telephone || echo tv)
+  timeout 30 adb -s $d logcat -d -b crash > "$OUT/journaux/plantages-$n.txt" 2>/dev/null
+  # Journal limité aux applis testées (les émulateurs ne contiennent aucune donnée personnelle)
+  timeout 30 adb -s $d logcat -d -v time 2>/dev/null | grep -iE "telecommande|AndroidRuntime" | tail -n 2000 > "$OUT/journaux/logcat-$n.txt"
+  autres=$(grep -oE "Process: [a-z0-9_.]+" "$OUT/journaux/plantages-$n.txt" | grep -v "fr\.paul" | sort -u | cut -d' ' -f2 | tr '\n' ' ')
+  if grep -qE "Process: fr\.paul" "$OUT/journaux/plantages-$n.txt"; then ko "Aucun plantage ($n)" "voir journaux/plantages-$n.txt"
+  else ok "Aucun plantage ($n)" "$([ -n "$autres" ] && echo "(plantages hors de nos applis, dans l’émulateur : $autres)")"; fi
+done
+
+rm -rf "$ID" "$ID-b" "$ID-c"   # la clé du téléphone de test ne quitte jamais le runner
+echo >> "$RESUME"; [ $ECHECS = 0 ] && echo "**Tout est vert.**" >> "$RESUME" || echo "**$ECHECS vérification(s) en échec.**" >> "$RESUME"
+[ "${KEEP:-0}" = 1 ] || emu_arreter   # KEEP=1 : on garde les émulateurs (session en direct)
+[ $ECHECS = 0 ]

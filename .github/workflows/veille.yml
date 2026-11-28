@@ -1,0 +1,426 @@
+name: Veille de nuit (test profond)
+
+# Le test lent et profond, seulement la nuit et tout seul : GitHub fait tout le travail, rien n'attend une discussion.
+# Chaque nuit à 3 h 17 (heure de Paris en hiver, 4 h 17 en été), SEULEMENT si main a changé depuis la dernière veille :
+#  - Tous les Android : un émulateur par version et par format (téléphone, tablette, pliable, ordinateur, Android TV,
+#    Google TV), liste lue chez Google (tools/analyse/matrice.py) ;
+#  - banc complet + stress test sur Android 11 : toutes les zones, 600 appuis au hasard, vidéos, 15 épreuves de stress ;
+#  - site dans les navigateurs (Windows, tablettes et téléphones Android) ;
+#  - tour de tous les écrans des deux applis (galerie).
+# Un passage rouge est relancé une fois avant d'être compté en échec (un raté d'émulateur ne doit pas faire de fausse alerte).
+# La missive : un seul ticket « Veille de nuit » (étiquette veille) dans les Issues du dépôt. Il s'ouvre (e-mail et appli
+# GitHub) quand quelque chose casse, se ferme tout seul quand tout redevient vert ; une nuit verte n'envoie rien.
+# À la main : « Run workflow » (passe même si main n'a pas changé). Essai réduit : envoi sur une branche veille/….
+#
+# Sécurité : aucun secret (APK de test signés avec une clé de debug jetable), droits minimaux, actions figées par empreinte.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+  push:
+    branches: [ "veille/**" ]   # essai réduit (2 émulateurs, sans stress) pour vérifier la veille elle-même
+
+permissions:
+  contents: read
+
+concurrency:
+  group: veille-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verifier:
+    name: Faut-il veiller ?
+    if: github.repository_owner == 'breizh-apps56612'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      lancer: ${{ steps.v.outputs.lancer }}
+      essai: ${{ steps.v.outputs.essai }}
+    steps:
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENEMENT: ${{ github.event_name }}
+          BRANCHE: ${{ github.ref_name }}
+          DEPOT: ${{ github.repository }}
+        run: |
+          essai=0; [[ $BRANCHE == veille/* ]] && essai=1
+          lancer=1
+          if [ "$EVENEMENT" = schedule ]; then
+            dernier=$(gh issue list -R "$DEPOT" --label veille --state all --limit 1 --json body -q '.[0].body // ""' 2>/dev/null | grep -oE 'veille-sha: [0-9a-f]{40}' | cut -d' ' -f2 || true)
+            if [ "$dernier" = "$GITHUB_SHA" ]; then lancer=0; echo "main n'a pas changé depuis la dernière veille ($GITHUB_SHA) : rien à faire cette nuit." >> "$GITHUB_STEP_SUMMARY"; fi
+          fi
+          { echo "lancer=$lancer"; echo "essai=$essai"; } >> "$GITHUB_OUTPUT"
+
+  liste:
+    name: Liste des versions (chez Google)
+    needs: verifier
+    if: needs.verifier.outputs.lancer == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrice: ${{ steps.liste.outputs.matrice }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Versions d'Android disponibles
+        id: liste
+        env:
+          ESSAI: ${{ needs.verifier.outputs.essai }}
+        run: |
+          if [ "$ESSAI" = 1 ]; then m=$(python3 -I tools/analyse/matrice.py liste "telephone,tv" "30"); else m=$(python3 -I tools/analyse/matrice.py liste tous toutes); fi
+          echo "matrice=$m" >> "$GITHUB_OUTPUT"
+          python3 -I -c 'import json,sys; [print(e["nom"], "←", e["img"]) for e in json.loads(sys.argv[1])["include"]]' "$m"
+
+  compiler:
+    name: Compiler les deux applis
+    needs: verifier
+    if: needs.verifier.outputs.lancer == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: "8.7"
+          cache-read-only: true
+      # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
+      - name: Compiler les APK (clé de debug jetable)
+        run: |
+          gradle --no-daemon :app:assembleRelease :box:assembleRelease
+          mkdir -p apk && cp app/build/outputs/apk/release/app-release.apk box/build/outputs/apk/release/box-release.apk apk/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: veille-apk
+          path: apk
+          retention-days: 1
+
+  emulateur:
+    name: ${{ matrix.nom }}
+    needs: [ liste, compiler ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 16   # 20 machines au plus pour un dépôt public : on en laisse pour les autres passages de la veille
+      matrix: ${{ fromJSON(needs.liste.outputs.matrice) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Activer KVM (accélération des émulateurs)
+        env:
+          COTE: ${{ matrix.cote }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          if [ "$COTE" = tv ]; then (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null) & fi
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: veille-apk
+          path: apk
+      - name: Banc d'essai (un émulateur, relancé une fois si rouge)
+        timeout-minutes: 44
+        env:
+          CIBLE: ${{ matrix.cote }}
+          FORMAT: ${{ matrix.format }}
+          FORMAT_NOM: ${{ matrix.nom }}
+          IMG: ${{ matrix.img }}
+          CANAL: ${{ matrix.canal }}
+          API: ${{ matrix.api }}
+          TOUR_MIN: ${{ matrix.tour }}
+          APK_PHONE: apk/app-release.apk
+          APK_BOX: apk/box-release.apk
+          OUT: ${{ runner.temp }}/resultats
+        run: |
+          export ANDROID_AVD_HOME=$RUNNER_TEMP/avd
+          if [ "$CIBLE" = tv ]; then export API_TV=$API API_PHONE=30; for i in $(seq 1 90); do command -v tesseract >/dev/null && break; sleep 2; done
+          else export API_PHONE=$API API_TV=30; fi
+          STRESS=0 VIDEO=0 bash tools/analyse/ci-emulateurs.sh && exit 0
+          mv "$OUT" "$RUNNER_TEMP/premier-passage"; mkdir -p "$OUT"; mv "$RUNNER_TEMP/premier-passage" "$OUT/premier-passage"
+          grep '| ❌ |' "$OUT/premier-passage/resume.md" > "$OUT/relance.txt" 2>/dev/null || echo "premier passage sans résumé" > "$OUT/relance.txt"
+          STRESS=0 VIDEO=0 bash tools/analyse/ci-emulateurs.sh
+      - name: Résumé
+        if: always()
+        env:
+          OUT: ${{ runner.temp }}/resultats
+          META: ${{ toJSON(matrix) }}
+        run: |
+          mkdir -p "$OUT"; printf '%s' "$META" > "$OUT/meta.json"
+          cat "$OUT/resume.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "Pas de résumé" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: matrice-${{ matrix.cle }}
+          path: ${{ runner.temp }}/resultats
+          retention-days: 7
+          if-no-files-found: warn
+
+  banc-complet:
+    name: Banc complet + stress (Android 11)
+    needs: [ verifier, compiler ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      API_TV: "30"
+      API_PHONE: "30"
+      ESSAI: ${{ needs.verifier.outputs.essai }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Activer KVM (accélération des émulateurs)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null) &
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: veille-apk
+          path: apk
+      - name: Version de l'émulateur
+        run: |
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "emulator" "platform-tools" >/dev/null
+          rev=$(grep -oP '<major>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<minor>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<micro>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1)
+          { echo "EMU_REV=$rev"; echo "SDK=$ANDROID_HOME"; echo "ANDROID_AVD_HOME=$RUNNER_TEMP/avd"; } >> "$GITHUB_ENV"
+      - name: Récupérer les émulateurs figés (cache)
+        id: fantomes
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ env.SDK }}/system-images/android-${{ env.API_PHONE }}/default
+            ${{ env.SDK }}/system-images/android-${{ env.API_TV }}/android-tv
+            ${{ runner.temp }}/avd
+            ~/.android/adbkey
+            ~/.android/adbkey.pub
+          key: fantomes-v3-emu${{ env.EMU_REV }}-tel${{ env.API_PHONE }}-tv${{ env.API_TV }}-${{ hashFiles('tools/analyse/emu-lib.sh') }}
+      - name: Préparer les émulateurs figés (cache absent, une fois)
+        if: steps.fantomes.outputs.cache-hit != 'true'
+        env:
+          OUT: ${{ runner.temp }}/emu-resultats
+        run: bash -c 'source tools/analyse/emu-lib.sh && emu_preparer_instantanes "$OUT/journaux"'
+      - name: Garder les émulateurs figés (cache)
+        if: steps.fantomes.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ env.SDK }}/system-images/android-${{ env.API_PHONE }}/default
+            ${{ env.SDK }}/system-images/android-${{ env.API_TV }}/android-tv
+            ${{ runner.temp }}/avd
+            ~/.android/adbkey
+            ~/.android/adbkey.pub
+          key: ${{ steps.fantomes.outputs.cache-primary-key }}
+      - name: Banc complet (relancé une fois si rouge)
+        timeout-minutes: 140
+        env:
+          APK_PHONE: apk/app-release.apk
+          APK_BOX: apk/box-release.apk
+          OUT: ${{ runner.temp }}/banc
+        run: |
+          for i in $(seq 1 90); do command -v tesseract >/dev/null && break; sleep 2; done
+          if [ "$ESSAI" = 1 ]; then export STRESS=0 VIDEO=0 APPUIS=200; else export STRESS=1 VIDEO=1 APPUIS=600; fi
+          EMU_MODE=instantane ZONES=tout bash tools/analyse/ci-emulateurs.sh && exit 0
+          mv "$OUT" "$RUNNER_TEMP/premier-passage"; mkdir -p "$OUT"; mv "$RUNNER_TEMP/premier-passage" "$OUT/premier-passage"
+          grep '| ❌ |' "$OUT/premier-passage/resume.md" > "$OUT/relance.txt" 2>/dev/null || echo "premier passage sans résumé" > "$OUT/relance.txt"
+          EMU_MODE=instantane ZONES=tout bash tools/analyse/ci-emulateurs.sh
+      - name: Résumé
+        if: always()
+        run: cat "$RUNNER_TEMP/banc/resume.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "Pas de résumé" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: veille-banc-complet
+          path: ${{ runner.temp }}/banc
+          retention-days: 7
+          if-no-files-found: warn
+
+  site:
+    name: Site sur ${{ matrix.nom }}
+    needs: verifier
+    if: needs.verifier.outputs.lancer == '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, systeme: windows, nom: "Windows (Edge, Chrome, Firefox)", py: python }
+          - { os: ubuntu-latest, systeme: linux, nom: "tablettes et téléphones Android", py: python3 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Navigateurs (Playwright, relancé une fois si rouge)
+        shell: bash
+        env:
+          PY: ${{ matrix.py }}
+          SYSTEME: ${{ matrix.systeme }}
+        run: |
+          "$PY" -m venv "$RUNNER_TEMP/venv"
+          if [ -f "$RUNNER_TEMP/venv/Scripts/activate" ]; then source "$RUNNER_TEMP/venv/Scripts/activate"; else source "$RUNNER_TEMP/venv/bin/activate"; fi
+          python -m pip install --quiet --disable-pip-version-check "playwright>=1.50,<2"
+          if [ "$SYSTEME" = linux ]; then python -m playwright install --with-deps chromium firefox; else python -m playwright install chromium firefox; fi
+          python tools/analyse/site_navigateurs.py --systeme "$SYSTEME" --site site --out "$RUNNER_TEMP/site-resultats" && exit 0
+          grep '| ❌ |' "$RUNNER_TEMP/site-resultats/resume.md" > "$RUNNER_TEMP/relance.txt" 2>/dev/null || echo "premier passage sans résumé" > "$RUNNER_TEMP/relance.txt"
+          rc=0; python tools/analyse/site_navigateurs.py --systeme "$SYSTEME" --site site --out "$RUNNER_TEMP/site-resultats" || rc=$?
+          cp "$RUNNER_TEMP/relance.txt" "$RUNNER_TEMP/site-resultats/relance.txt" || true; exit $rc
+      - name: Résumé
+        if: always()
+        shell: bash
+        run: cat "$RUNNER_TEMP/site-resultats/resume.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "Pas de résumé" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: site-${{ matrix.systeme }}
+          path: ${{ runner.temp }}/site-resultats
+          retention-days: 7
+          if-no-files-found: warn
+
+  tour:
+    name: Tour des écrans
+    needs: [ verifier, compiler ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      API_TV: "30"
+      API_PHONE: "30"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Activer KVM (accélération des émulateurs)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: veille-apk
+          path: apk
+      - name: Version de l'émulateur
+        run: |
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "emulator" "platform-tools" >/dev/null
+          rev=$(grep -oP '<major>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<minor>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<micro>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1)
+          { echo "EMU_REV=$rev"; echo "SDK=$ANDROID_HOME"; echo "ANDROID_AVD_HOME=$RUNNER_TEMP/avd"; } >> "$GITHUB_ENV"
+      - name: Récupérer les émulateurs figés (cache)
+        id: fantomes
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ env.SDK }}/system-images/android-${{ env.API_PHONE }}/default
+            ${{ env.SDK }}/system-images/android-${{ env.API_TV }}/android-tv
+            ${{ runner.temp }}/avd
+            ~/.android/adbkey
+            ~/.android/adbkey.pub
+          key: fantomes-v3-emu${{ env.EMU_REV }}-tel${{ env.API_PHONE }}-tv${{ env.API_TV }}-${{ hashFiles('tools/analyse/emu-lib.sh') }}
+      - name: Tour des deux applis
+        timeout-minutes: 35
+        env:
+          APK_PHONE: apk/app-release.apk
+          APK_BOX: apk/box-release.apk
+          OUT: ${{ runner.temp }}/tour
+          MINUTES: ${{ needs.verifier.outputs.essai == '1' && '2' || '12' }}
+          CACHE: ${{ steps.fantomes.outputs.cache-hit }}
+        run: |
+          [ "$CACHE" = true ] && export EMU_MODE=instantane
+          bash tools/analyse/tour.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tour-des-applis
+          path: ${{ runner.temp }}/tour
+          retention-days: 7
+          if-no-files-found: warn
+
+  missive:
+    name: Missive (ticket « Veille de nuit »)
+    needs: [ verifier, liste, compiler, emulateur, banc-complet, site, tour ]
+    if: always() && needs.verifier.outputs.lancer == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: matrice-*
+          path: res/matrice
+        continue-on-error: true
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: veille-banc-complet
+          path: res/banc
+        continue-on-error: true
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: site-*
+          path: res/site
+        continue-on-error: true
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: tour-des-applis
+          path: res/tour
+        continue-on-error: true
+      - name: Écrire la missive
+        id: m
+        env:
+          RESULTATS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          ESSAI: ${{ needs.verifier.outputs.essai }}
+        run: |
+          export VERSION_TEL=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts) VERSION_BOX=$(grep -oP 'versionName = "\K[^"]+' box/build.gradle.kts)
+          python3 -I tools/analyse/missive.py res "$GITHUB_OUTPUT" > "$RUNNER_TEMP/missive.md"
+          cat "$RUNNER_TEMP/missive.md" >> "$GITHUB_STEP_SUMMARY"
+      # Un seul ticket : ouvert (e-mail + appli GitHub) quand ça casse, fermé tout seul quand tout redevient vert.
+      # Une nuit verte avec le ticket déjà fermé ne fait que mettre à jour son texte : aucune notification.
+      - name: Envoyer la missive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+          ETAT: ${{ steps.m.outputs.etat }}
+          PROPRIO: ${{ github.repository_owner }}
+        run: |
+          f=$RUNNER_TEMP/missive.md
+          gh label create veille -R "$DEPOT" --color 5B4BDB --description "Rapport de la veille de nuit (test profond)" >/dev/null 2>&1 || true
+          num=; etat_ticket=
+          read -r num etat_ticket < <(gh issue list -R "$DEPOT" --label veille --state all --limit 1 --json number,state -q '.[] | "\(.number) \(.state)"' 2>/dev/null) || true
+          if [ -z "$num" ]; then
+            num=$(gh issue create -R "$DEPOT" --title "Veille de nuit" --label veille --assignee "$PROPRIO" --body-file "$f" | grep -oE '[0-9]+$')
+            echo "Ticket #$num créé"
+            [ "$ETAT" = vert ] && gh issue close "$num" -R "$DEPOT" --reason completed >/dev/null
+            exit 0
+          fi
+          gh issue edit "$num" -R "$DEPOT" --body-file "$f" >/dev/null
+          if [ "$ETAT" = rouge ]; then
+            [ "$etat_ticket" = CLOSED ] && gh issue reopen "$num" -R "$DEPOT" >/dev/null
+            gh issue comment "$num" -R "$DEPOT" --body-file "$f" >/dev/null
+            echo "Ticket #$num : problème signalé"
+          elif [ "$etat_ticket" = OPEN ]; then
+            gh issue comment "$num" -R "$DEPOT" --body "✅ Tout est revenu au vert (commit \`${GITHUB_SHA:0:7}\`). Ticket fermé." >/dev/null
+            gh issue close "$num" -R "$DEPOT" --reason completed >/dev/null
+            echo "Ticket #$num fermé : tout est vert"
+          else
+            echo "Ticket #$num déjà fermé, texte mis à jour : tout est vert"
+          fi

@@ -57,7 +57,7 @@ Il faut le SDK Android 34 (`ANDROID_HOME`). Les APK officiels sont signés avec 
 
 Les APK officiels sont compilés, testés et signés par GitHub Actions à chaque envoi sur `main` (onglet **Actions** › dernier run › **Artifacts**). La clé de signature y est un secret du dépôt, invisible et inaccessible aux copies du dépôt. Les numéros de version sont fixés dans `app/build.gradle.kts` et `box/build.gradle.kts`.
 
-Chaque envoi passe par le build Android (APK signés et tests du code commun).
+Chaque envoi passe par le build Android (APK signés et tests du code commun) et par des **tests ciblés** sur émulateurs (workflow « Tests ciblés ») : seulement ce que la modification touche, d'après la carte `tools/analyse/zones.py`, plus un socle toujours vérifié (installation, démarrage, sécurité de l'appairage, plantages). Le test lent et profond (tous les Android, stress test, vidéos, tour des écrans, site) tourne seul la nuit (workflow « Veille de nuit ») et dépose son rapport dans un ticket « Veille de nuit » des Issues, ouvert seulement quand quelque chose casse. Aucun secret : les APK testés sont signés avec une clé jetable.
 
 ## Revenir en arrière (refonte 2.5)
 
