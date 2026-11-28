@@ -21,5 +21,9 @@ Le propriétaire du projet ne teste plus lui-même : c'est le banc qui teste.
   (service de protection, appairage). Pendant les allers-retours de correction : banc normal seulement (≈ 7 min).
 - Hors `main`, un nouvel envoi sur la même branche annule le passage en cours : inutile d'attendre la fin d'un run
   périmé avant de renvoyer un correctif.
+- Émulateurs « fantômes » : images Android + émulateurs figés (instantané) dans le cache GitHub, réveillés en quelques
+  secondes ; la compilation tourne pendant la récupération du cache. Le résumé indique « réveil depuis l'instantané »
+  ou « démarrage à froid » (cache absent : préparé une fois, ≈ 3 min de plus). Ne pas modifier `emu-lib.sh` sans raison :
+  son empreinte fait partie de la clé du cache (changement = un passage à froid pour recréer les fantômes).
 - Règles du banc : `timeout` sur chaque commande adb, aucun secret, aucune donnée personnelle dans les résultats.
 - Le résumé dit ce qui a été testé ; ce qui ne peut l'être qu'avec une vraie TV (Freebox, Oqee…) est signalé à part.
