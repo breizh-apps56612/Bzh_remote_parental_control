@@ -66,9 +66,11 @@ try:
     t = textes_ecran()
     ligne("OK" if "●●●●" in t else "KO", "Chiffres de la télécommande pris en compte", "" if "●●●●" in t else t[:120])
     touches("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_CENTER")
-    time.sleep(0.8)
-    t = textes_ecran(capture("05-tv-code-faux"))
-    ok = ("Code refusé" in t or "Code refuse" in t) and "incorrect" in t
+    for _ in range(5):   # le bandeau peut mettre plus d'une seconde à s'afficher : jusqu'à 5 lectures
+        time.sleep(0.8)
+        t = textes_ecran(capture("05-tv-code-faux"))
+        ok = ("Code refusé" in t or "Code refuse" in t) and "incorrect" in t
+        if ok: break
     ligne("OK" if ok else "KO", "Code faux sur la TV : « Code refusé » affiché", "bandeau + « Code incorrect »" if ok else t[:120])
 
     # 2) Code faux tapé sur le téléphone du parent pour cette demande

@@ -8,15 +8,28 @@ PKG_PH=fr.paul.telecommande; PKG_TV=fr.paul.telecommande.box
 export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-${RUNNER_TEMP:-/tmp}/avd}; mkdir -p "$ANDROID_AVD_HOME"
 export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
 
-emu_demarrer() { # emu_demarrer <dossier des journaux>
-  local log=$1; mkdir -p "$log"
+emu_sdk() { # outils + images Android (déjà là si le cache les a restaurés : sdkmanager ne retélécharge rien)
   yes | sdkmanager --licenses >/dev/null 2>&1 || true
   sdkmanager --install "emulator" "platform-tools" \
     "system-images;android-$API_PHONE;default;x86_64" "system-images;android-$API_TV;android-tv;x86" >/dev/null || return 1
-  echo no | avdmanager create avd -f -n phone -k "system-images;android-$API_PHONE;default;x86_64" -d pixel
-  echo no | avdmanager create avd -f -n tv -k "system-images;android-$API_TV;android-tv;x86" -d tv_1080p
+  [ -f "$ANDROID_AVD_HOME/phone.ini" ] || echo no | avdmanager create avd -f -n phone -k "system-images;android-$API_PHONE;default;x86_64" -d pixel
+  [ -f "$ANDROID_AVD_HOME/tv.ini" ] || echo no | avdmanager create avd -f -n tv -k "system-images;android-$API_TV;android-tv;x86" -d tv_1080p
+  return 0
+}
+
+# Instantanés (« fantômes ») : EMU_MODE=froid (défaut, aucun instantané), preparer (démarrage à froid puis instantané
+# enregistré à l'arrêt), instantane (réveil depuis l'instantané, rien n'est réenregistré : chaque passage repart propre).
+emu_demarrer() { # emu_demarrer <dossier des journaux>
+  local log=$1; mkdir -p "$log"
+  emu_sdk || return 1
   adb start-server >/dev/null 2>&1   # crée la clé adb AVANT les émulateurs (sinon « device unauthorized »)
-  local opts=(-no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -netfast)
+  local opts=(-no-audio -no-boot-anim -gpu swiftshader_indirect -accel on -memory 2048 -netfast)
+  case "${EMU_MODE:-froid}" in
+    froid) opts+=(-no-snapshot) ;;
+    preparer) opts+=(-no-snapshot-load) ;;
+    instantane) opts+=(-no-snapshot-save) ;;
+  esac
+  local t0; t0=$(date +%s)
   # EMU_FENETRE=1 : émulateurs avec fenêtre (écran virtuel DISPLAY_TV / DISPLAY_PH), pour les regarder en direct
   if [ "${EMU_FENETRE:-0}" = 1 ]; then
     DISPLAY=${DISPLAY_TV:-:2} nohup emulator -avd tv -port 5556 "${opts[@]}" > "$log/emulateur-tv.log" 2>&1 &
@@ -26,19 +39,28 @@ emu_demarrer() { # emu_demarrer <dossier des journaux>
     nohup emulator -avd phone -port 5554 -no-window "${opts[@]}" > "$log/emulateur-telephone.log" 2>&1 &
   fi
   local a b i
-  for i in $(seq 1 60); do
+  for i in $(seq 1 300); do
     a=$(timeout 10 adb -s $TV shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
     b=$(timeout 10 adb -s $PH shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
     [ "$a" = 1 ] && [ "$b" = 1 ] && break
-    if [ "$i" = 12 ] && timeout 10 adb devices | grep -q unauthorized; then adb kill-server; adb start-server >/dev/null 2>&1; fi
+    if [ "$i" = 40 ] && timeout 10 adb devices | grep -q unauthorized; then adb kill-server; adb start-server >/dev/null 2>&1; fi
     pgrep -f "avd tv" >/dev/null && pgrep -f "avd phone" >/dev/null || { tail -5 "$log"/emulateur-*.log; break; }
-    sleep 10
+    sleep 2
   done
-  EMU_SECONDES=$((i*10))
+  EMU_SECONDES=$(( $(date +%s) - t0 ))
+  EMU_REVEIL=froid; grep -qiE "loaded snapshot|loading snapshot 'default_boot'|Successfully loaded snapshot" "$log"/emulateur-tv.log "$log"/emulateur-telephone.log 2>/dev/null && EMU_REVEIL=instantane
   [ "$a" = 1 ] && [ "$b" = 1 ] || { echo "TV=$a téléphone=$b"; return 1; }
   local d s
   for d in $PH $TV; do for s in window_animation_scale transition_animation_scale animator_duration_scale; do
     timeout 20 adb -s $d shell settings put global $s 0; done; done
+}
+
+emu_preparer_instantanes() { # démarrage à froid, réglages, puis arrêt : l'émulateur enregistre son instantané « default_boot »
+  EMU_MODE=preparer emu_demarrer "$1" || return 1
+  sleep 20   # laisse Android finir ses tâches de premier démarrage avant de figer l'état
+  emu_arreter
+  local i; for i in $(seq 1 60); do pgrep -f "qemu-system" >/dev/null || break; sleep 2; done
+  ls "$ANDROID_AVD_HOME"/phone.avd/snapshots/default_boot "$ANDROID_AVD_HOME"/tv.avd/snapshots/default_boot >/dev/null 2>&1
 }
 
 emu_installer() { # emu_installer <apk téléphone> <apk box> ; protection Box activée comme le ferait le parent

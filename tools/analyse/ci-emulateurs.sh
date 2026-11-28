@@ -35,11 +35,7 @@ vivant() { [ -n "$(timeout 20 adb -s "$1" shell pidof "$2" 2>/dev/null | tr -d '
 # EMU_DEJA_LA=1 : émulateurs déjà démarrés (session en direct) ; sinon on les démarre ici
 source "$HERE/emu-lib.sh"
 if [ "${EMU_DEJA_LA:-0}" = 1 ]; then ok "Émulateurs déjà démarrés (session en direct)"
-elif [ "${EMU_FOND:-0}" = 1 ]; then   # démarrés en fond pendant la compilation (workflow) : on attend la fin du démarrage
-  for i in $(seq 1 120); do [ -f "$EMU_ETAT/pret" ] || [ -f "$EMU_ETAT/echec" ] && break; sleep 5; done
-  if [ -f "$EMU_ETAT/pret" ]; then ok "Démarrage des deux émulateurs (pendant la compilation)" "$(cat "$EMU_ETAT/pret") s, attente après compilation $((i*5-5)) s"
-  else ko "Démarrage des émulateurs" "voir journaux/demarrage-emulateurs.txt"; exit 1; fi
-elif emu_demarrer "$OUT/journaux"; then ok "Démarrage des deux émulateurs" "$EMU_SECONDES s"
+elif emu_demarrer "$OUT/journaux"; then ok "Démarrage des deux émulateurs" "$EMU_SECONDES s ($([ "$EMU_REVEIL" = instantane ] && echo "réveil depuis l'instantané" || echo "démarrage à froid"))"
 else ko "Démarrage des émulateurs"; exit 1; fi
 
 # ---------- 2. Installation ----------

@@ -85,19 +85,48 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null) &
 
-      # Gain de temps : téléchargement des images Android et démarrage des émulateurs EN FOND, pendant la compilation.
-      # Le banc attend ensuite le fichier « pret » (ou « echec ») écrit par cette étape.
-      - name: Démarrer les émulateurs (en fond)
+      # Émulateurs « fantômes » : images Android + émulateurs déjà démarrés et figés (instantané), gardés en cache.
+      # La clé du cache change avec la version de l'émulateur, les versions Android et le script de démarrage.
+      - name: Version de l'émulateur
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "emulator" "platform-tools" >/dev/null
+          rev=$(grep -oP '<major>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<minor>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<micro>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1)
+          { echo "EMU_REV=$rev"; echo "SDK=$ANDROID_HOME"; echo "ANDROID_AVD_HOME=$RUNNER_TEMP/avd"; } >> "$GITHUB_ENV"
+          echo "Émulateur $rev"
+
+      - name: Récupérer les émulateurs figés (cache)
+        id: fantomes
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ env.SDK }}/system-images/android-${{ env.API_PHONE }}/default
+            ${{ env.SDK }}/system-images/android-${{ env.API_TV }}/android-tv
+            ${{ runner.temp }}/avd
+            ~/.android/adbkey
+            ~/.android/adbkey.pub
+          key: fantomes-v1-emu${{ env.EMU_REV }}-tel${{ env.API_PHONE }}-tv${{ env.API_TV }}-${{ hashFiles('tools/analyse/emu-lib.sh') }}
+
+      # Seulement si le cache est absent (nouvelle version de l'émulateur ou d'Android) : démarrage à froid une fois, puis figé.
+      - name: Préparer les émulateurs figés
+        if: steps.fantomes.outputs.cache-hit != 'true'
         env:
           OUT: ${{ runner.temp }}/emu-resultats
-          EMU_ETAT: ${{ runner.temp }}/emu-etat
-        run: |
-          mkdir -p "$OUT/journaux" "$EMU_ETAT"
-          nohup bash -c 'source tools/analyse/emu-lib.sh
-            if emu_demarrer "$OUT/journaux"; then echo "$EMU_SECONDES" > "$EMU_ETAT/pret"; else echo KO > "$EMU_ETAT/echec"; fi' \
-            > "$OUT/journaux/demarrage-emulateurs.txt" 2>&1 &
-          (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null) &
+        run: bash -c 'source tools/analyse/emu-lib.sh && emu_preparer_instantanes "$OUT/journaux"' && du -sh "$RUNNER_TEMP/avd"
+
+      - name: Garder les émulateurs figés (cache)
+        if: steps.fantomes.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ env.SDK }}/system-images/android-${{ env.API_PHONE }}/default
+            ${{ env.SDK }}/system-images/android-${{ env.API_TV }}/android-tv
+            ${{ runner.temp }}/avd
+            ~/.android/adbkey
+            ~/.android/adbkey.pub
+          key: ${{ steps.fantomes.outputs.cache-primary-key }}
 
       # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
       - name: Compiler les APK (clé de debug jetable)
@@ -110,10 +139,9 @@ jobs:
           APK_PHONE: app/build/outputs/apk/release/app-release.apk
           APK_BOX: box/build/outputs/apk/release/box-release.apk
           OUT: ${{ runner.temp }}/emu-resultats
-          EMU_ETAT: ${{ runner.temp }}/emu-etat
         run: |
           for i in $(seq 1 90); do command -v tesseract >/dev/null && break; sleep 2; done   # OCR du code d'appairage
-          EMU_FOND=1 bash tools/analyse/ci-emulateurs.sh
+          EMU_MODE=instantane bash tools/analyse/ci-emulateurs.sh
 
       - name: Résumé
         if: always()
