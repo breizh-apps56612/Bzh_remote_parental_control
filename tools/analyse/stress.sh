@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Passage avant la sortie grand public : Box 1.4.67, téléphone 2.6.13 (28/11/2026, branche de test, non fusionnée).
 # Stress test complet du banc — « sourcé » par ci-emulateurs.sh quand STRESS=1, après les tests habituels
 # (le téléphone de test est déjà appairé). Utilise ok / ko / info / cap / cli / vivant du script principal.
 # Lancement : branche « stress/… », message de commit contenant [stress], ou « Run workflow » avec stress = oui.
