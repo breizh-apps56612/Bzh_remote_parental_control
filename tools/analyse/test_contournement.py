@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Banc : contournements par l'enfant (Box 1.4.62).
+"""Banc : contournements par l'enfant (Box 1.4.63).
 
 Prérequis : téléphone de test appairé (boxcli.py pair), TV = emulator-5556, OUT = dossier des résultats.
 Une ligne par vérification : « OK|nom|détail », « KO|nom|détail » ou « INFO|nom|détail ».

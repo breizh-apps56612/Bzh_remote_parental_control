@@ -46,7 +46,7 @@ def pad_ouvert():
     try: return boxcli.call("pin_pending")
     except Exception as e: return {"erreur": str(e)}
 
-# Pavé de la TV (Box 1.4.62) : 1 2 3 / 4 5 6 / 7 8 9 / ⌫ 0 OK, « Annuler » à gauche.
+# Pavé de la TV (Box 1.4.63) : 1 2 3 / 4 5 6 / 7 8 9 / ⌫ 0 OK, « Annuler » à gauche.
 # On lit la touche sélectionnée dans l'état du pavé et on avance d'une flèche à la fois, en attendant que la
 # sélection ait bougé : plus de délai fixe (avant : le test ratait une fois sur 4 quand la machine était chargée).
 GRILLE = {k: (i // 3, i % 3) for i, k in enumerate(["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"])}
@@ -136,7 +136,7 @@ try:
     p = pad_ouvert()
     ligne("OK" if not p.get("pin") else "KO", "Bon code après refus : pavé fermé", "" if not p.get("pin") else p)
 
-    # 4b) Paramètres quittés après le bon code : ils se reverrouillent tout de suite (Box 1.4.62)
+    # 4b) Paramètres quittés après le bon code : ils se reverrouillent tout de suite (Box 1.4.63)
     adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(3)
     adb("shell", "am", "start", "-a", "android.settings.SETTINGS")
     fin = time.time() + 8; p = {}
