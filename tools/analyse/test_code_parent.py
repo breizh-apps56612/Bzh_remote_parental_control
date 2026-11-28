@@ -66,10 +66,16 @@ try:
     t = textes_ecran()
     ligne("OK" if "●●●●" in t else "KO", "Chiffres de la télécommande pris en compte", "" if "●●●●" in t else t[:120])
     touches("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_CENTER")
-    time.sleep(0.8)
-    t = textes_ecran(capture("05-tv-code-faux"))
-    ok = ("Code refusé" in t or "Code refuse" in t) and "incorrect" in t
-    ligne("OK" if ok else "KO", "Code faux sur la TV : « Code refusé » affiché", "bandeau + « Code incorrect »" if ok else t[:120])
+    # Le bandeau rouge « Code refusé » ne reste que 2,5 s ; le message rouge « Code incorrect, réessayez. » reste affiché.
+    # Exigé : le message qui reste. Le bandeau est noté s'il a été vu (lecture la plus rapide possible juste après OK).
+    bandeau = False
+    for i in range(5):
+        time.sleep(0.2 if i == 0 else 0.8)
+        t = textes_ecran(capture("05-tv-code-faux"))
+        bandeau = bandeau or "Code refusé" in t or "Code refuse" in t
+        ok = "incorrect" in t
+        if ok: break
+    ligne("OK" if ok else "KO", "Code faux sur la TV : refus affiché", ("« Code incorrect » + bandeau « Code refusé »" if bandeau else "« Code incorrect » (bandeau de 2,5 s déjà parti)") if ok else t[:120])
 
     # 2) Code faux tapé sur le téléphone du parent pour cette demande
     r = boxcli.call("pin_failed", id=pid); time.sleep(1)
