@@ -56,7 +56,7 @@ def remettre_protection():
     adb("shell", "settings", "put", "secure", "enabled_accessibility_services", '""')
     adb("shell", "settings", "put", "secure", "accessibility_enabled", "0"); time.sleep(3)
     protection_on()
-    if attendre_box(45) is not None: return True
+    if attendre_box(20) is not None: return True   # réactivée, elle revient en 0 à 2 s quand Android l'accepte
     with open(os.path.join(OUT, "journaux", "accessibilite-apres-arret-force.txt"), "w") as j:
         j.write("enabled=" + adb("shell", "settings", "get", "secure", "enabled_accessibility_services") + "\n")
         j.write(adb("shell", "dumpsys", "accessibility") + "\n\n")
@@ -66,7 +66,7 @@ def remettre_protection():
     if apk and os.path.exists(apk):
         subprocess.run(["adb", "-s", TV, "install", "-r", "-g", apk], capture_output=True, timeout=180)
         protection_on(); restauree_par = "réinstallation"
-        return attendre_box(60) is not None
+        return attendre_box(45) is not None
     return False
 
 restauree_par = "réglages d'accessibilité"
@@ -166,7 +166,7 @@ try:
     if box_joignable():
         pid1 = adb("shell", "pidof", PKG)
         adb("shell", "am", "force-stop", PKG)
-        d = attendre_box(90)
+        d = attendre_box(20)   # un service planté revient en ≈ 2 s ; après un arrêt forcé, Android ne le relance jamais
         pid2 = adb("shell", "pidof", PKG)
         if d is not None and pid2 and pid2 != pid1: ligne("OK", "Arrêt forcé de l'appli Box : la protection revient seule", "en %.0f s" % d)
         else:

@@ -8,6 +8,7 @@ Le propriétaire du projet ne teste plus lui-même : c'est le banc qui teste.
 - Workflow : `.github/workflows/emulateurs.yml` (« Émulateurs (téléphone + TV) »), script `tools/analyse/ci-emulateurs.sh`.
 - Il se lance tout seul à chaque envoi sur n'importe quelle branche et sur les pull requests du dépôt.
   À la main : `gh workflow run emulateurs.yml -R breizh-apps56612/bzh_remote_parental_control` (choix d'API possibles).
+- Les parties téléphone et TV du banc tournent en même temps (le téléphone en tâche de fond, recollé au résumé à la fin).
 - Ne pas monter d'émulateur local : envoyer le commit, attendre la fin du run, lire le résumé
   (`gh run view <id> --log | grep -E "OK  |ECHEC|INFO "`) et, si besoin, l'artefact « emulateurs-resultats »
   (captures PNG, journaux, plantages).
@@ -35,8 +36,8 @@ Le propriétaire du projet ne teste plus lui-même : c'est le banc qui teste.
   ordinateur (Android pour ordinateur), Android TV (6.0 → la plus récente), Google TV — une cinquantaine d'émulateurs en parallèle.
 - Chaque émulateur passe les vérifications du banc normal de son côté : `ci-emulateurs.sh` avec `CIBLE=telephone` ou `CIBLE=tv`
   (fonctions de `tools/analyse/matrice-lib.sh`, qui ne touche ni `emu-lib.sh` ni le cache des fantômes). En plus : écran en
-  paysage, et tour de tous les écrans (captures) sur tablette, pliable et ordinateur.
-- **Quand** : une fois avant une grosse publication (≈ 45 min), ou quand un changement dépend de la version d'Android
+  paysage, et tour de tous les écrans (captures) une fois par grand format (tablette, pliable, ordinateur). Pas de vidéo.
+- **Quand** : une fois avant une grosse publication (≈ 25 min), ou quand un changement dépend de la version d'Android
   (minSdk, autorisations, accessibilité, notifications). Pas à chaque correctif.
 - **Lancement** : branche `matrice/…`, `[matrice]` dans le message d'un commit envoyé sur `main`, ou « Run workflow »
   (formats et versions au choix, ex. `tv,googletv` et `23,30,36`).

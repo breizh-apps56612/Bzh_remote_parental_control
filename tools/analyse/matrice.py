@@ -76,8 +76,11 @@ def liste(formats="tous", versions="toutes"):
             if apis is not None and p not in apis and p.split(".")[0] not in apis: continue
             abi = next((a for a in abis if (p, etiquette, a) in dispo), None)
             if not abi: continue
-            # Tour de l'appli (captures de chaque écran) sur les grands formats : le plus ancien et le plus récent
-            tour = 4 if fmt in ("ordinateur", "pliable") or (fmt == "tablette" and p in (plateformes[0], plateformes[-1])) else 0
+            # Tour de l'appli (captures de chaque écran), 3 min : une seule fois par grand format, sur sa version la plus récente
+            # (ordinateur : la plus récente qui n'est pas une préversion)
+            stables = [q for q in plateformes if dispo[(q, etiquette, next((x for x in abis if (q, etiquette, x) in dispo), abis[0]))][1] == 0] \
+                if fmt == "ordinateur" else plateformes
+            tour = 3 if fmt in ("tablette", "pliable", "ordinateur") and stables and p == stables[-1] else 0
             chemin, canal = dispo[(p, etiquette, abi)]
             pre = " (préversion)" if canal else ""
             entrees.append({"format": fmt, "cote": cote, "api": p, "img": chemin, "canal": canal,

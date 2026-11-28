@@ -7,7 +7,7 @@ name: Tous les Android (un émulateur par version)
 # Chaque émulateur passe les vérifications du banc normal de son côté (téléphone ou TV) : tools/analyse/ci-emulateurs.sh
 # avec CIBLE=telephone|tv (tools/analyse/matrice-lib.sh). Résumé : un tableau par format + artefact « matrice-resume ».
 #
-# Quand : UNE FOIS avant une grosse publication (≈ 45 min, une cinquantaine d'émulateurs), pas à chaque correctif.
+# Quand : UNE FOIS avant une grosse publication (≈ 25 min, une cinquantaine d'émulateurs), pas à chaque correctif.
 # Lancement : « Run workflow » (onglet Actions, choix des formats et des versions), branche matrice/…,
 # ou [matrice] dans le message d'un commit envoyé sur main. Une partie seulement : [matrice formats=tv,googletv versions=23,36]
 # dans le message du commit (branche matrice/… ou main).
@@ -101,7 +101,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 16   # laisse de la place au banc normal et au build (20 jobs en même temps au plus)
+      max-parallel: 20   # toutes les machines gratuites d'un dépôt public (20 jobs en même temps au plus)
       matrix: ${{ fromJSON(needs.liste.outputs.matrice) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -140,7 +140,7 @@ jobs:
           export ANDROID_AVD_HOME=$RUNNER_TEMP/avd
           if [ "$CIBLE" = tv ]; then export API_TV=$API API_PHONE=30; for i in $(seq 1 90); do command -v tesseract >/dev/null && break; sleep 2; done
           else export API_PHONE=$API API_TV=30; fi
-          STRESS=0 bash tools/analyse/ci-emulateurs.sh
+          STRESS=0 VIDEO=0 bash tools/analyse/ci-emulateurs.sh   # pas de vidéo : l'émulateur va plus vite
 
       - name: Résumé
         if: always()

@@ -87,7 +87,7 @@ sleep 8
 cote_tv && { cap $TV 01-tv-demarrage; vivant $TV $PKG_TV && ok "Appli Box lancée" || ko "Appli Box lancée"; }
 cote_tel && { cap $PH 01-telephone-accueil; vivant $PH $PKG_PH && ok "Appli téléphone lancée" || ko "Appli téléphone lancée"; }
 
-if cote_tel; then
+partie_telephone() {
 # ---------- 2b. Menus rangés (Téléphone 2.6.6) : onglet Réglages sans informations mélangées aux actions ----------
 ecran() { timeout 30 adb -s $PH shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; timeout 20 adb -s $PH exec-out cat /sdcard/ui.xml 2>/dev/null; }
 toucher() { # toucher l'élément dont le texte est exactement $1 (dans le dernier écran lu, $2)
@@ -134,7 +134,42 @@ if [ "$CIBLE" != les-deux ]; then
     timeout 60 adb -s $PH shell monkey -p $PKG_PH -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 3
   fi
 fi
-fi   # fin de la partie téléphone
+# ---------- 4. Téléphone : appui au hasard (graine fixe, reproductible) ----------
+# --ignore-* : un plantage d'une AUTRE appli de l'émulateur (ex. Musique d'Android 7.1) n'arrête plus le passage ;
+# seuls les plantages et blocages (ANR) de notre appli comptent, les autres sont signalés à part.
+diag_anr_telephone() { # fenêtres, activités et traces du blocage (émulateurs userdebug : adb root possible)
+  mkdir -p "$OUT/journaux/anr"
+  timeout 30 adb -s $PH shell dumpsys window windows > "$OUT/journaux/anr/fenetres.txt" 2>/dev/null
+  timeout 30 adb -s $PH shell dumpsys activity activities > "$OUT/journaux/anr/activites.txt" 2>/dev/null
+  if timeout 30 adb -s $PH root 2>&1 | grep -qiE "restarting|already"; then
+    sleep 4; timeout 60 adb -s $PH wait-for-device
+    timeout 60 adb -s $PH pull /data/anr "$OUT/journaux/anr/traces" >/dev/null 2>&1
+  fi
+}
+m=$OUT/journaux/monkey-telephone.txt
+timeout 300 adb -s $PH shell monkey -p $PKG_PH -s 4242 --throttle 120 --pct-syskeys 0 --pct-appswitch 0 \
+  --ignore-crashes --ignore-timeouts --ignore-security-exceptions -v 600 > "$m" 2>&1
+if grep -qE "(CRASH|NOT RESPONDING): fr\.paul|ANR in fr\.paul" "$m"; then
+  ko "600 appuis au hasard sur le téléphone" "$(grep -m2 -oE "(CRASH|NOT RESPONDING): fr\.paul[^ ]*|Reason: .*" "$m" | tr '\n' ' ' | cut -c1-160) — voir journaux/monkey-telephone.txt et journaux/anr"
+  diag_anr_telephone
+elif ! grep -q "Monkey finished" "$m"; then ko "600 appuis au hasard sur le téléphone" "interrompus avant la fin : voir journaux/monkey-telephone.txt"
+else
+  ok "600 appuis au hasard sur le téléphone" "graine 4242"
+  autre=$(grep -m1 -oE "(CRASH: |ANR in |NOT RESPONDING: )[a-z0-9_.]+" "$m")
+  [ -n "$autre" ] && info "Appuis au hasard : plantage d'une autre appli de l'émulateur (pas la nôtre)" "$autre"
+fi
+cap $PH 03-telephone-apres-monkey
+}   # fin de la partie téléphone
+
+# Banc normal : la partie téléphone tourne EN MÊME TEMPS que la partie TV (≈ 3 min de gagnées). Ses lignes vont dans un
+# résumé à part, recollé à la fin ; ses échecs sont comptés via un fichier (un sous-shell ne modifie pas ECHECS).
+TEL_PID=
+if cote_tel; then
+  if [ "$CIBLE" = les-deux ]; then
+    ( RESUME="$OUT/.resume-telephone.md"; ECHECS=0; : > "$RESUME"; partie_telephone; echo "$ECHECS" > "$OUT/.echecs-telephone" ) &
+    TEL_PID=$!
+  else partie_telephone; fi
+fi
 
 if cote_tv; then
 # ---------- 3. Sécurité du serveur de la Box (port 7363) ----------
@@ -280,33 +315,13 @@ vivant $TV $PKG_TV && ok "Message JSON très imbriqué : Box toujours en marche"
 
 fi   # fin de la partie TV (sécurité, appairage, pastille, contournements)
 
-# ---------- 4. Téléphone : appui au hasard (graine fixe, reproductible) ----------
-if cote_tel; then
-# --ignore-* : un plantage d'une AUTRE appli de l'émulateur (ex. Musique d'Android 7.1) n'arrête plus le passage ;
-# seuls les plantages et blocages (ANR) de notre appli comptent, les autres sont signalés à part.
-diag_anr_telephone() { # fenêtres, activités et traces du blocage (émulateurs userdebug : adb root possible)
-  mkdir -p "$OUT/journaux/anr"
-  timeout 30 adb -s $PH shell dumpsys window windows > "$OUT/journaux/anr/fenetres.txt" 2>/dev/null
-  timeout 30 adb -s $PH shell dumpsys activity activities > "$OUT/journaux/anr/activites.txt" 2>/dev/null
-  if timeout 30 adb -s $PH root 2>&1 | grep -qiE "restarting|already"; then
-    sleep 4; timeout 60 adb -s $PH wait-for-device
-    timeout 60 adb -s $PH pull /data/anr "$OUT/journaux/anr/traces" >/dev/null 2>&1
-  fi
-}
-m=$OUT/journaux/monkey-telephone.txt
-timeout 300 adb -s $PH shell monkey -p $PKG_PH -s 4242 --throttle 120 --pct-syskeys 0 --pct-appswitch 0 \
-  --ignore-crashes --ignore-timeouts --ignore-security-exceptions -v 600 > "$m" 2>&1
-if grep -qE "(CRASH|NOT RESPONDING): fr\.paul|ANR in fr\.paul" "$m"; then
-  ko "600 appuis au hasard sur le téléphone" "$(grep -m2 -oE "(CRASH|NOT RESPONDING): fr\.paul[^ ]*|Reason: .*" "$m" | tr '\n' ' ' | cut -c1-160) — voir journaux/monkey-telephone.txt et journaux/anr"
-  diag_anr_telephone
-elif ! grep -q "Monkey finished" "$m"; then ko "600 appuis au hasard sur le téléphone" "interrompus avant la fin : voir journaux/monkey-telephone.txt"
-else
-  ok "600 appuis au hasard sur le téléphone" "graine 4242"
-  autre=$(grep -m1 -oE "(CRASH: |ANR in |NOT RESPONDING: )[a-z0-9_.]+" "$m")
-  [ -n "$autre" ] && info "Appuis au hasard : plantage d'une autre appli de l'émulateur (pas la nôtre)" "$autre"
+if [ -n "$TEL_PID" ]; then   # fin de la partie téléphone lancée en parallèle
+  wait "$TEL_PID"
+  cat "$OUT/.resume-telephone.md" >> "$RESUME" 2>/dev/null
+  ECHECS=$(( ECHECS + $(cat "$OUT/.echecs-telephone" 2>/dev/null || echo 1) ))
+  rm -f "$OUT/.resume-telephone.md" "$OUT/.echecs-telephone"
 fi
-cap $PH 03-telephone-apres-monkey
-fi
+
 
 # ---------- 5. TV : navigation à la télécommande ----------
 if cote_tv; then
