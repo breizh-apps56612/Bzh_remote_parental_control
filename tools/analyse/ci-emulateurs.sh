@@ -205,7 +205,17 @@ for k in sys.argv[1:]:
             {"id": 1, "command": "report", "report": [0] * 8}, {"id": 1, "command": "delay", "duration": 700}]
 print("\n".join(json.dumps(o) for o in out))' "$@" > "$f"
     timeout 20 adb -s $TV push "$f" /data/local/tmp/telecommande.json >/dev/null 2>&1
+    local t0 dt attendu; t0=$(date +%s%3N)
     timeout 90 adb -s $TV shell hid /data/local/tmp/telecommande.json >> "$OUT/journaux/console-touches.txt" 2>&1
+    dt=$(( $(date +%s%3N) - t0 )); attendu=$(( 1500 + $# * 780 ))
+    # Le clavier virtuel met ≈ 1,5 s à se brancher puis 0,8 s par touche. S'il rend la main bien plus tôt, il n'a rien
+    # tapé : sur les vieux Android, le shell n'a pas le droit d'ouvrir /dev/uhid (vu sur Android TV 6.0 à 8.0).
+    if [ "$dt" -lt $(( attendu / 2 )) ]; then
+      echo "hid : rendu en $dt ms pour $# touche(s), ≈ $attendu ms attendus" >> "$OUT/journaux/console-touches.txt"
+      if [ "$CIBLE" = les-deux ]; then ko "Télécommande du banc" "clavier virtuel hid inopérant ($dt ms pour $# touches)"
+      else SANS_HID=1; info "Télécommande du banc" "clavier virtuel hid inopérant sur cet Android ($dt ms pour $# touches) : vraies touches non testables, touches simulées (adb)"; fi
+      touche "$@"; return
+    fi
     sleep 1
   }
   SANS_HID=0
@@ -232,7 +242,7 @@ except Exception as e: print("erreur " + str(e)[:80])'; }
   telecommande DPAD_RIGHT DPAD_CENTER; sleep 3; b=$(pastille); cap $TV 09-tv-autre-profil
   # Relevé : ce que la Box a vu des flèches (journal Box) et l'arbre de l'écran TV (émulateur, aucune donnée personnelle)
   timeout 90 python3 -I "$HERE/boxcli.py" box_log '{"max":20000}' 2>/dev/null | python3 -I -c 'import json,sys
-try: print("\n".join(l for l in json.loads(sys.stdin.read()).get("log","").splitlines() if any(m in l for m in ("PASTILLE", "PROFIL", "TOUCHE", "SERVICE"))))
+try: print("\n".join(l for l in json.loads(sys.stdin.read(), strict=False).get("log","").splitlines() if any(m in l for m in ("PASTILLE", "PROFIL", "TOUCHE", "SERVICE"))))
 except Exception as e: print("journal illisible", e)' > "$OUT/journaux/pastille.txt"
   timeout 30 adb -s $TV shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; timeout 20 adb -s $TV exec-out cat /sdcard/ui.xml > "$OUT/journaux/ecran-tv-accueil.xml" 2>/dev/null
   info "Relevé pastille" "$(grep -E "PASTILLE|TOUCHE" "$OUT/journaux/pastille.txt" | tail -4 | cut -c1-200 | tr '\n|' '  ')"
@@ -293,9 +303,29 @@ fi   # fin de la partie TV (sécurité, appairage, pastille, contournements)
 
 # ---------- 4. Téléphone : appui au hasard (graine fixe, reproductible) ----------
 if cote_tel; then
-timeout 300 adb -s $PH shell monkey -p $PKG_PH -s 4242 --throttle 120 --pct-syskeys 0 --pct-appswitch 0 -v 600 > "$OUT/journaux/monkey-telephone.txt" 2>&1
-if grep -qE "CRASH|ANR in|Monkey aborted" "$OUT/journaux/monkey-telephone.txt"; then ko "600 appuis au hasard sur le téléphone" "voir journaux/monkey-telephone.txt"
-else ok "600 appuis au hasard sur le téléphone" "graine 4242"; fi
+# --ignore-* : un plantage d'une AUTRE appli de l'émulateur (ex. Musique d'Android 7.1) n'arrête plus le passage ;
+# seuls les plantages et blocages (ANR) de notre appli comptent, les autres sont signalés à part.
+diag_anr_telephone() { # fenêtres, activités et traces du blocage (émulateurs userdebug : adb root possible)
+  mkdir -p "$OUT/journaux/anr"
+  timeout 30 adb -s $PH shell dumpsys window windows > "$OUT/journaux/anr/fenetres.txt" 2>/dev/null
+  timeout 30 adb -s $PH shell dumpsys activity activities > "$OUT/journaux/anr/activites.txt" 2>/dev/null
+  if timeout 30 adb -s $PH root 2>&1 | grep -qiE "restarting|already"; then
+    sleep 4; timeout 60 adb -s $PH wait-for-device
+    timeout 60 adb -s $PH pull /data/anr "$OUT/journaux/anr/traces" >/dev/null 2>&1
+  fi
+}
+m=$OUT/journaux/monkey-telephone.txt
+timeout 300 adb -s $PH shell monkey -p $PKG_PH -s 4242 --throttle 120 --pct-syskeys 0 --pct-appswitch 0 \
+  --ignore-crashes --ignore-timeouts --ignore-security-exceptions -v 600 > "$m" 2>&1
+if grep -qE "(CRASH|NOT RESPONDING): fr\.paul|ANR in fr\.paul" "$m"; then
+  ko "600 appuis au hasard sur le téléphone" "$(grep -m2 -oE "(CRASH|NOT RESPONDING): fr\.paul[^ ]*|Reason: .*" "$m" | tr '\n' ' ' | cut -c1-160) — voir journaux/monkey-telephone.txt et journaux/anr"
+  diag_anr_telephone
+elif ! grep -q "Monkey finished" "$m"; then ko "600 appuis au hasard sur le téléphone" "interrompus avant la fin : voir journaux/monkey-telephone.txt"
+else
+  ok "600 appuis au hasard sur le téléphone" "graine 4242"
+  autre=$(grep -m1 -oE "(CRASH: |ANR in |NOT RESPONDING: )[a-z0-9_.]+" "$m")
+  [ -n "$autre" ] && info "Appuis au hasard : plantage d'une autre appli de l'émulateur (pas la nôtre)" "$autre"
+fi
 cap $PH 03-telephone-apres-monkey
 fi
 

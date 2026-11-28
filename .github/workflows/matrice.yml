@@ -9,7 +9,8 @@ name: Tous les Android (un émulateur par version)
 #
 # Quand : UNE FOIS avant une grosse publication (≈ 45 min, une cinquantaine d'émulateurs), pas à chaque correctif.
 # Lancement : « Run workflow » (onglet Actions, choix des formats et des versions), branche matrice/…,
-# ou [matrice] dans le message d'un commit envoyé sur main.
+# ou [matrice] dans le message d'un commit envoyé sur main. Une partie seulement : [matrice formats=tv,googletv versions=23,36]
+# dans le message du commit (branche matrice/… ou main).
 #
 # Sécurité : comme le banc normal — aucun secret (APK signés avec une clé de debug jetable), droits en lecture seule,
 # jamais sur les copies (forks), actions figées par empreinte, choix manuels passés par variables d'environnement.
@@ -57,6 +58,7 @@ jobs:
         env:
           FORMATS: ${{ inputs.formats || 'tous' }}
           VERSIONS: ${{ inputs.versions || 'toutes' }}
+          MESSAGE: ${{ github.event.head_commit.message }}   # « [matrice formats=tv versions=23,36] » : seulement ceux-là
         run: |
           m=$(python3 -I tools/analyse/matrice.py liste "$FORMATS" "$VERSIONS")
           echo "matrice=$m" >> "$GITHUB_OUTPUT"
@@ -128,6 +130,7 @@ jobs:
           FORMAT: ${{ matrix.format }}
           FORMAT_NOM: ${{ matrix.nom }}
           IMG: ${{ matrix.img }}
+          CANAL: ${{ matrix.canal }}
           API: ${{ matrix.api }}
           TOUR_MIN: ${{ matrix.tour }}
           APK_PHONE: apk/app-release.apk

@@ -42,7 +42,8 @@ def cle_tri(plateforme):
 
 
 def images(depot):
-    """{(plateforme, étiquette, abi): chemin sdkmanager} pour un dépôt d'images de Google (versions stables seulement)."""
+    """{(plateforme, étiquette, abi): (chemin sdkmanager, canal)} pour un dépôt d'images de Google.
+    Canal 0 = stable ; 1 = bêta, 2 = dev, 3 = canary (préversions, installées avec sdkmanager --channel=N)."""
     for n in (4, 3, 2):
         try:
             with urllib.request.urlopen(DEPOT % (depot, n), timeout=60) as r: racine = ET.fromstring(r.read())
@@ -53,8 +54,11 @@ def images(depot):
     for p in racine.iter():
         if not p.tag.endswith("remotePackage"): continue
         chemin = p.get("path", "")
-        m = re.match(r"system-images;android-([0-9]+(?:\.[0-9]+)?);([^;]+);([^;]+)$", chemin)   # ni -ext, ni CANARY, ni bêta
-        if m and not any(c.tag.endswith("obsolete") for c in p): out[(m.group(1), m.group(2), m.group(3))] = chemin
+        m = re.match(r"system-images;android-([0-9]+(?:\.[0-9]+)?);([^;]+);([^;]+)$", chemin)   # ni -ext, ni CANARY
+        if not m or any(c.tag.endswith("obsolete") for c in p): continue
+        canal = min([int(c.get("ref", "channel-0").split("-")[-1]) for c in p.iter() if c.tag.endswith("channelRef")] or [0])
+        cle = (m.group(1), m.group(2), m.group(3))
+        if cle not in out or canal < out[cle][1]: out[cle] = (chemin, canal)   # même image en stable et en préversion : la stable
     return out
 
 
@@ -74,9 +78,11 @@ def liste(formats="tous", versions="toutes"):
             if not abi: continue
             # Tour de l'appli (captures de chaque écran) sur les grands formats : le plus ancien et le plus récent
             tour = 4 if fmt in ("ordinateur", "pliable") or (fmt == "tablette" and p in (plateformes[0], plateformes[-1])) else 0
-            entrees.append({"format": fmt, "cote": cote, "api": p, "img": dispo[(p, etiquette, abi)],
-                            "nom": "%s · Android %s · API %s" % (nom, version(p), p) if not fmt.endswith("tv")
-                            else "%s %s · API %s" % (nom, version(p), p),
+            chemin, canal = dispo[(p, etiquette, abi)]
+            pre = " (préversion)" if canal else ""
+            entrees.append({"format": fmt, "cote": cote, "api": p, "img": chemin, "canal": canal,
+                            "nom": ("%s · Android %s · API %s" % (nom, version(p), p) if not fmt.endswith("tv")
+                                    else "%s %s · API %s" % (nom, version(p), p)) + pre,
                             "cle": "%s-%s" % (fmt, p), "tour": tour})
     return entrees
 
@@ -142,9 +148,20 @@ def resume(racine):
     return "\n".join(out) + "\n"
 
 
+def choix_du_message(message):
+    """« [matrice formats=tv,googletv versions=23,36] » dans le message d'un commit → (formats, versions)."""
+    m = re.search(r"\[matrice([^\]]*)\]", message or "")
+    if not m: return "tous", "toutes"
+    f = re.search(r"formats?=([a-z,]+)", m.group(1)); v = re.search(r"versions?=([0-9.,]+)", m.group(1))
+    return (f.group(1) if f else "tous"), (v.group(1) if v else "toutes")
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 2 and sys.argv[1] == "liste":
-        e = liste(sys.argv[2] if len(sys.argv) > 2 else "tous", sys.argv[3] if len(sys.argv) > 3 else "toutes")
+        formats = sys.argv[2] if len(sys.argv) > 2 else "tous"; versions = sys.argv[3] if len(sys.argv) > 3 else "toutes"
+        if formats == "tous" and versions == "toutes" and os.environ.get("MESSAGE"):
+            formats, versions = choix_du_message(os.environ["MESSAGE"])
+        e = liste(formats, versions)
         if not e: raise SystemExit("Aucun émulateur ne correspond au choix")
         print(json.dumps({"include": e}, ensure_ascii=False, separators=(",", ":")))
     elif len(sys.argv) >= 3 and sys.argv[1] == "resume":

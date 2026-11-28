@@ -4,7 +4,8 @@
 # l'arrêt et la vidéo. emu-lib.sh n'est pas modifié : les émulateurs figés du banc normal (clé de cache) restent valables.
 #
 # Variables : CIBLE (telephone | tv), IMG (paquet sdkmanager de l'image, ex. system-images;android-30;android-tv;x86),
-#             FORMAT (telephone, tablette, pliable, ordinateur, tv, googletv). Ports inchangés : téléphone 5554, TV 5556.
+#             FORMAT (telephone, tablette, pliable, ordinateur, tv, googletv), CANAL (0 stable, 1 bêta, 2 dev : préversion).
+#             Ports inchangés : téléphone 5554, TV 5556.
 # Démarrage à froid, sans instantané ni cache : le cache GitHub (10 Go) reste aux émulateurs figés du banc normal.
 
 emu_appareil() { # profil d'appareil d'avdmanager pour un format (le premier qui existe dans cette version des outils)
@@ -21,7 +22,8 @@ emu_appareil() { # profil d'appareil d'avdmanager pour un format (le premier qui
 
 emu_sdk() {
   yes | sdkmanager --licenses >/dev/null 2>&1 || true
-  sdkmanager --install "emulator" "platform-tools" "$IMG" >/dev/null || return 1
+  local canal=(); [ "${CANAL:-0}" -gt 0 ] 2>/dev/null && canal=(--channel="$CANAL")   # préversion (bêta, dev) de Google
+  sdkmanager --install "${canal[@]}" "emulator" "platform-tools" "$IMG" >/dev/null || return 1
   local nom=phone; [ "$CIBLE" = tv ] && nom=tv
   EMU_APPAREIL=$(emu_appareil "$FORMAT")
   echo no | avdmanager create avd -f -n "$nom" -k "$IMG" -d "$EMU_APPAREIL" >/dev/null || return 1
