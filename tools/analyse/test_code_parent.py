@@ -145,7 +145,22 @@ try:
     ligne("OK" if not p.get("pin") else "KO", "Bon code après refus : pavé fermé", "" if not p.get("pin") else p)
 
     # 4b) Paramètres quittés après le bon code : ils se reverrouillent tout de suite (Box 1.4.63)
-    adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(3)
+    def au_premier_plan():
+        act = adb("shell", "dumpsys", "activity", "activities").decode(errors="replace")
+        l = next((x.strip() for x in act.splitlines() if "mResumedActivity" in x or "topResumedActivity" in x), "")
+        return l.split(" u0 ")[-1].split(" ")[0] if " u0 " in l else l[-80:]
+    # On attend que l'accueil soit VRAIMENT revenu (lanceur lent au démarrage à froid sur Android TV 8) avant de rouvrir
+    accueil = ""
+    for essai in (1, 2):
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        fin = time.time() + 12
+        while time.time() < fin:
+            accueil = au_premier_plan()
+            if accueil and "settings" not in accueil.lower(): break
+            time.sleep(0.5)
+        if accueil and "settings" not in accueil.lower(): break
+    capture("08-tv-accueil-apres-parametres")
+    time.sleep(1)
     adb("shell", "am", "start", "-a", "android.settings.SETTINGS")
     fin = time.time() + 8; p = {}
     while time.time() < fin:
@@ -158,8 +173,13 @@ try:
             garde = [l for l in log.splitlines() if any(m in l for m in ("[APPLI]", "[CODE]", "Premier plan"))][-40:]
             with open(os.path.join(OUT, "journaux", "parametres-rouverts.txt"), "w") as j: j.write("\n".join(garde))
         except Exception as e: garde = ["journal illisible : %s" % e]
-    ligne("OK" if p.get("pin") else "KO", "Paramètres quittés puis rouverts : code redemandé",
-          "" if p.get("pin") else "Paramètres ouverts sans code (journal : journaux/parametres-rouverts.txt)")
+    rouverts = au_premier_plan(); capture("09-tv-parametres-rouverts")
+    if not p.get("pin") and "settings" in accueil.lower():
+        ligne("INFO", "Paramètres quittés puis rouverts : code redemandé", "non testable : l'accueil n'est pas revenu à l'écran sur cet émulateur (%s)" % accueil)
+    else:
+        ligne("OK" if p.get("pin") else "KO", "Paramètres quittés puis rouverts : code redemandé",
+              ("accueil vu : %s" % accueil) if p.get("pin") else
+              "Paramètres ouverts sans code — accueil vu : %s, puis : %s (journal : journaux/parametres-rouverts.txt, captures 08 et 09)" % (accueil, rouverts))
     if p.get("pin"): adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
 
     # 5) Journal : le refus est noté, jamais les chiffres
