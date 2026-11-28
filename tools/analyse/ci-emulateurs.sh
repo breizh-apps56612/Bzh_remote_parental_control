@@ -48,8 +48,8 @@ if [ -n "$AAPT" ]; then
   bp=$(timeout 60 "$AAPT" dump badging "$APK_PHONE" 2>/dev/null); bt=$(timeout 60 "$AAPT" dump badging "$APK_BOX" 2>/dev/null)
   [[ $bp == *"application-label:'Contrat parental'"* ]] && ok "Nom de l'appli téléphone" "Contrat parental" || ko "Nom de l'appli téléphone" "attendu : Contrat parental"
   [[ $bt == *"application-label:'Contrat parental TV'"* ]] && ok "Nom de l'appli Box" "Contrat parental TV" || ko "Nom de l'appli Box" "attendu : Contrat parental TV"
-  [[ $bp == *"anydpi-v26/ic_launcher.xml"* ]] && ok "Icône adaptative téléphone" "Android 8+" || ko "Icône adaptative téléphone" "icône adaptative absente"
-  [[ $bt == *"anydpi-v26/ic_launcher.xml"* ]] && ok "Icône adaptative Box" "Android 8+" || ko "Icône adaptative Box" "icône adaptative absente"
+  unzip -l "$APK_PHONE" 2>/dev/null | grep -q "drawable-anydpi-v26/ic_launcher.xml" && ok "Icône adaptative téléphone" "Android 8+" || ko "Icône adaptative téléphone" "icône adaptative absente"
+  unzip -l "$APK_BOX" 2>/dev/null | grep -q "drawable-anydpi-v26/ic_launcher.xml" && ok "Icône adaptative Box" "Android 8+" || ko "Icône adaptative Box" "icône adaptative absente"
 else info "Nom et icône" "aapt introuvable sur le banc"; fi
 # Protection activée comme le ferait le parent dans les Paramètres de la TV
 timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services $PKG_TV/.GuardService
