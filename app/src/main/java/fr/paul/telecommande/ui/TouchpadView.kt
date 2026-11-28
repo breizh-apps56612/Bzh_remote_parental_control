@@ -98,9 +98,7 @@ class TouchpadView @JvmOverloads constructor(context: Context, attrs: AttributeS
     private val ink = ContextCompat.getColor(context, R.color.ink)
     private val muted = ContextCompat.getColor(context, R.color.muted)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, R.color.pad_dot) }
-    private val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, R.color.surface2) }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = 12 * d; textAlign = Paint.Align.CENTER }
-    private val stripText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = 18 * d; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
     private val touchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, R.color.accent); alpha = 60 }
     private val chevron = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ink; style = Paint.Style.STROKE; strokeWidth = 2.4f * d; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
@@ -424,7 +422,7 @@ class TouchpadView @JvmOverloads constructor(context: Context, attrs: AttributeS
                     if (!moved && SystemClock.uptimeMillis() - downTime < 350) fire(Gesture.TAP)
                     touchX = -1f; trail.clear(); invalidate(); performClick(); return true
                 }
-                if (!moved && !longFired && strip == 0) handleTap(e.x, e.y)
+                if (!moved && !longFired && strip == 0) handleTap(e.x)
                 strip = 0
                 touchX = -1f; invalidate()
                 performClick()
@@ -439,7 +437,7 @@ class TouchpadView @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     override fun performClick(): Boolean { super.performClick(); return true }
 
-    private fun handleTap(x: Float, y: Float) {
+    private fun handleTap(x: Float) {
         val l = stripZone; val w = width - 2 * stripZone
         val zone = when { x < l + w / 3f -> -1; x > l + w * 2f / 3f -> 1; else -> 0 }
         val now = SystemClock.uptimeMillis()

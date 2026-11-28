@@ -29,7 +29,6 @@ import fr.paul.telecommande.shared.Profile
 import fr.paul.telecommande.shared.RulesAdvisor
 import fr.paul.telecommande.shared.RulesEngine
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /**
  * Assistant pas à pas du contrôle parental : une question par écran, avec des choix clairs.

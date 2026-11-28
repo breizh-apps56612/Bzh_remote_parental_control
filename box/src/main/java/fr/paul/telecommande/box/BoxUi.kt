@@ -1,6 +1,5 @@
 package fr.paul.telecommande.box
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -122,8 +121,6 @@ object BoxUi {
             LinearLayout.LayoutParams(0, -1, r))
         addView(View(c), LinearLayout.LayoutParams(0, -1, 1f - r))
     }
-
-    @Suppress("unused") private val keepAnimatorImport = ValueAnimator::class
 
     /**
      * Cadre qui centre son contenu et le réduit automatiquement s'il ne tient pas à l'écran

@@ -11,7 +11,6 @@
     <color name="pad">#FFFFFF</color>
     <color name="pad_dot">#D5D6EC</color>
     <color name="rocker">#FFFFFF</color>
-    <color name="rocker_ink">#05061A</color>
     <color name="line">#E3E4F0</color>
     <color name="track">#E6E7F3</color>
     <color name="bar">#D5D7EA</color>
@@ -38,10 +37,6 @@
     <color name="power_bg">#FFE4E8</color>
     <color name="power">#C8102E</color>
     <color name="key_pressed">#ECEBFF</color>
-    <color name="k_red">#E11D48</color>
-    <color name="k_green">#16A34A</color>
-    <color name="k_yellow">#CA8A04</color>
-    <color name="k_blue">#2563EB</color>
     <!-- Contrôle parental « A Premium » : bandeau nuit à reflets aurore, encarts conseils -->
     <color name="hero_bg">#05061A</color>
     <color name="hero_glow_a">#B35B54FF</color>

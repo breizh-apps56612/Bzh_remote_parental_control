@@ -22,7 +22,6 @@ import fr.paul.telecommande.shared.AppRule
 import fr.paul.telecommande.shared.BoxRules
 import fr.paul.telecommande.shared.RulesEngine
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /** Règles appliquées par l'appli Box : limites et horaires par appli, temps total, couvre-feu. */
 class BoxRulesActivity : AppCompatActivity() {
@@ -202,8 +201,6 @@ class BoxRulesActivity : AppCompatActivity() {
             Ui.addRow(prof, Ui.row(c, "⏻", "À l'allumage de la TV",
                 def?.let { "Profil par défaut : ${it.emoji} ${it.name}" + if (it.unlimited) " · aucune limite !" else "" } ?: "Demander « Qui regarde ? » à chaque fois",
                 if (def == null) "Demander" else "Par défaut") {
-                val choices = listOf("" to "Demander « Qui regarde ? » à chaque allumage") +
-                    rules.profiles.map { it.id to "Toujours ${it.emoji} ${it.name}" + if (it.unlimited) " (sans limite)" else "" }
                 val sheet = TileSheet(c)
                 sheet.show(TileSheet.Page("⏻", "À l'allumage de la TV", "Demander qui regarde, ou appliquer un profil d'office") { sh, col ->
                     sh.sections(col, TileSheet.Section(null, listOf(TileSheet.Tile("👀", "Demander", "« Qui regarde ? » à chaque allumage" + if (def == null) " · actuel" else "", TileSheet.MINT) {

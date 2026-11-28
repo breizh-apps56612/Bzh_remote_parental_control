@@ -15,7 +15,6 @@ import fr.paul.telecommande.service.AssistantService
 import fr.paul.telecommande.shared.AppRule
 import fr.paul.telecommande.shared.BoxRules
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /** Appairage sécurisé téléphone ↔ appli Box, avec code affiché sur la TV. */
 object BoxPairing {

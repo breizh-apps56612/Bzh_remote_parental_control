@@ -1,11 +1,9 @@
 package fr.paul.telecommande.ui
 
 import android.app.NotificationManager
-import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import fr.paul.telecommande.core.BoxClient
 import fr.paul.telecommande.core.BoxLink
