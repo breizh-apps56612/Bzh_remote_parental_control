@@ -116,6 +116,13 @@ class Server(private val guard: GuardService) {
         subscribers.forEach { runCatching { it.close() } }
     }
 
+    /** Attend (au plus [ms]) que les événements en file soient partis, avant une coupure de la protection. */
+    fun flush(ms: Long) {
+        val done = java.util.concurrent.CountDownLatch(1)
+        runCatching { pushExec.execute { done.countDown() } }
+        runCatching { done.await(ms, java.util.concurrent.TimeUnit.MILLISECONDS) }
+    }
+
     /** Envois aux téléphones abonnés : un seul fil, dans l'ordre, jamais sur le fil principal. */
     private val pushExec = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "box-push").apply { isDaemon = true } }
 

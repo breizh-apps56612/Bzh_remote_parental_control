@@ -50,7 +50,64 @@ class GuardService : AccessibilityService() {
     private var exempt: Set<String> = emptySet()
 
     private val tick = object : Runnable {
-        override fun run() { evaluate(); maybeOfferUpdate(); main.postDelayed(this, 4_000) }
+        override fun run() { watchClock(); evaluate(); maybeOfferUpdate(); heartbeat(); main.postDelayed(this, 4_000) }
+    }
+
+    // ---------- Heure de confiance (l'enfant change l'heure de la TV) ----------
+
+    private val clock = fr.paul.telecommande.shared.ClockGuard()
+    @Volatile private var clockJumps = 0
+    @Volatile private var lastClockJump = ""
+    /** Heure utilisée partout par la protection : l'heure de la TV, corrigée si quelqu'un l'a changée à la main. */
+    private fun nowMs(): Long = clock.now(System.currentTimeMillis())
+    private fun autoTime(): Boolean = runCatching {
+        android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.AUTO_TIME, 1) == 1 }.getOrDefault(true)
+
+    private fun watchClock() {
+        if (!::store.isInitialized) return
+        val wall = System.currentTimeMillis()
+        val j = clock.observe(wall, SystemClock.elapsedRealtime(), autoTime()) ?: return
+        store.setClockOffset(clock.offsetMs)
+        if (!j.manual) { BoxLog.log("HORLOGE", "Mise à l'heure par le réseau (${j.deltaMs / 60_000} min), plus de correction"); return }
+        clockJumps++
+        val sens = if (j.deltaMs > 0) "avancée" else "reculée"
+        val ecart = RulesEngine.fmt(kotlin.math.abs(j.deltaMs))
+        lastClockJump = "$sens de $ecart"
+        addDiag("clock", "L'heure de la TV a été $sens de $ecart. La protection garde la vraie heure (couvre-feu et temps du jour inchangés).")
+    }
+
+    // ---------- Protection coupée (accessibilité désactivée, appli arrêtée) ----------
+
+    private var lastBeat = 0L
+    private fun heartbeat() {
+        val e = SystemClock.elapsedRealtime()
+        if (e - lastBeat < 20_000 || !::store.isInitialized) return
+        lastBeat = e; store.setAliveAt(nowMs())
+    }
+
+    /** Au retour de la protection : si elle a été coupée sans redémarrage de la box, on prévient le parent. */
+    private fun reportGap() {
+        val last = store.aliveAt()
+        val now = nowMs()
+        store.setAliveAt(now)
+        val gap = now - last
+        if (last <= 0L || gap < 60_000L || gap > 30L * 24 * 3600_000) return
+        if (SystemClock.elapsedRealtime() < gap) return   // la box a redémarré pendant la coupure : déjà signalé (« reboot »)
+        val depuis = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(last))
+        addDiag("protection", "La protection de la TV était coupée depuis $depuis (${RulesEngine.fmt(gap)}). Elle est de nouveau active.")
+    }
+
+    /** Android coupe le service : l'accessibilité vient d'être désactivée dans les Paramètres de la TV. */
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        runCatching {
+            if (::store.isInitialized) store.setAliveAt(nowMs())
+            if (::server.isInitialized) {
+                addDiag("protection_off", "La protection a été désactivée sur la TV (accessibilité coupée dans les Paramètres). " +
+                    "Le contrôle parental ne s'applique plus jusqu'à sa réactivation.")
+                server.flush(1_500)
+            }
+        }
+        return super.onUnbind(intent)
     }
 
     override fun onServiceConnected() {
@@ -70,9 +127,11 @@ class GuardService : AccessibilityService() {
         overlays.onPinClosed = { id -> if (::server.isInitialized) server.push(JSONObject().put("event", "pin_closed").put("id", id)) }
         val t0 = SystemClock.elapsedRealtime()
         store = BoxStore.get(this)
+        clock.offsetMs = store.clockOffset()
+        clock.observe(System.currentTimeMillis(), SystemClock.elapsedRealtime(), autoTime())
         val tStore = SystemClock.elapsedRealtime() - t0
         // Démarrage de la box : on redemande « Qui regarde ? »
-        if (store.isNewBoot(System.currentTimeMillis() - SystemClock.elapsedRealtime())) store.setActiveProfile(null)
+        if (store.isNewBoot(nowMs() - SystemClock.elapsedRealtime())) store.setActiveProfile(null)
         // Diagnostics du démarrage (identité, écrans des Paramètres…) sur un fil à part : ils parcourent les applis
         // installées et pouvaient retarder de près d'une minute la remise en route de la protection après un plantage.
         Thread({ runCatching {
@@ -101,7 +160,7 @@ class GuardService : AccessibilityService() {
         } }, "box-diag-start").start()
         // Fin d'épisode en cours avant un redémarrage / une mise à jour : on reprend la même échéance (pas de temps en plus)
         store.graceState().let { (until, gp) ->
-            if (until > System.currentTimeMillis()) { graceUntil = until; gracePkg = gp; watchContent(true) } else if (until != 0L) { store.setGraceState(0, null) }
+            if (until > nowMs()) { graceUntil = until; gracePkg = gp; watchContent(true) } else if (until != 0L) { store.setGraceState(0, null) }
             Unit
         }
         log = UsageLog.get(this)
@@ -111,12 +170,13 @@ class GuardService : AccessibilityService() {
         runCatching { unregisterReceiver(screenReceiver) }
         registerScreenReceiver()
         if (SystemClock.elapsedRealtime() < 10 * 60_000L) addDiag("reboot", "La box a redémarré")
+        reportGap()
         Thread {
             runCatching { if (getSharedPreferences("box", MODE_PRIVATE).getBoolean("imported", false).not()) {
                 log.importHistory(this, exempt + SETTINGS)
                 getSharedPreferences("box", MODE_PRIVATE).edit().putBoolean("imported", true).apply()
             } }
-            log.purgeBefore(System.currentTimeMillis() - 90L * 24 * 3600_000)
+            log.purgeBefore(nowMs() - 90L * 24 * 3600_000)
         }.start()
         BoxLog.log("SERVICE", "Protection prête en ${SystemClock.elapsedRealtime() - t0} ms (stockage chiffré : $tStore ms)")
         main.removeCallbacks(tick)
@@ -133,7 +193,7 @@ class GuardService : AccessibilityService() {
 
     /** Vérifie (4 fois par jour au plus) et propose la mise à jour seulement quand la TV est sur l'accueil. */
     private fun maybeOfferUpdate() {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         if (now - lastUpdateCheck > 6 * 3600_000L) {
             lastUpdateCheck = now
             kotlin.concurrent.thread { pendingUpdate = runCatching { updater.check() != null }.getOrDefault(false) }
@@ -157,24 +217,24 @@ class GuardService : AccessibilityService() {
             // Classification affichée quelques secondes (« 16+ · violence » au début d'une lecture) : on la garde 30 s
             if (progWatch && event.packageName?.toString() == current) harvest(event)
             if (event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT && event.packageName?.toString() == current)
-                DETAILS_TITLE.find(event.text?.joinToString(" ").orEmpty())?.groupValues?.get(1)?.trim()?.let { chosenTitle[current!!] = it to System.currentTimeMillis() }
+                DETAILS_TITLE.find(event.text?.joinToString(" ").orEmpty())?.groupValues?.get(1)?.trim()?.let { chosenTitle[current!!] = it to nowMs() }
             if (event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT && event.packageName?.toString() == current)
                 BoxLog.change("ANNONCE", "${label(current ?: "")} : « ${event.text?.joinToString(" ").orEmpty().take(200)} »")
             if (event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) return
             // Pendant « finir l'épisode » : on guette l'écran « Épisode suivant »
-            val now = System.currentTimeMillis()
+            val now = nowMs()
             if (graceUntil > 0 && now - lastContentCheck > 1_500) { lastContentCheck = now; evaluate() }
             return
         }
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            lastInteraction = System.currentTimeMillis()      // l'utilisateur se déplace avec la télécommande
+            lastInteraction = nowMs()      // l'utilisateur se déplace avec la télécommande
             // Lecteur d'écran muet : ce que l'appli de films décrit de l'élément sélectionné (titre, « Lecture », « 7+ »…)
             val ePkg = event.packageName?.toString()
             if (ePkg != null && ePkg == current && fr.paul.telecommande.shared.FilmApps.isFilmApp(ePkg) &&
                 event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) {
                 harvest(event)
                 val said = (event.text?.joinToString(" ").orEmpty() + " " + (event.contentDescription ?: "")).trim()
-                if (said.isNotBlank()) { lastFocusLabel = said; lastFocusAt = System.currentTimeMillis() }
+                if (said.isNotBlank()) { lastFocusLabel = said; lastFocusAt = nowMs() }
                 BoxLog.change("VU", "${label(ePkg)} · ${AccessibilityEvent.eventTypeToString(event.eventType)} : " +
                     (if (said.isBlank()) "rien" else if (fr.paul.telecommande.shared.RatingReader.isPlayerCue(said) || fr.paul.telecommande.shared.PlayButtons.isPlay(said)) "« ${said.take(80)} »" else "${said.length} car. (masqué)"))
             }
@@ -190,7 +250,7 @@ class GuardService : AccessibilityService() {
             }
             // Une zone de texte vient d'être sélectionnée : le téléphone peut ouvrir son clavier
             if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && runCatching { event.source?.isEditable }.getOrNull() == true) {
-                val now = System.currentTimeMillis()
+                val now = nowMs()
                 if (now - lastFieldPush > 2_000) {
                     lastFieldPush = now
                     server.push(JSONObject().put("event", "field").put("pkg", event.packageName?.toString() ?: "")
@@ -199,7 +259,7 @@ class GuardService : AccessibilityService() {
             }
             return
         }
-        lastInteraction = System.currentTimeMillis()
+        lastInteraction = nowMs()
         detectCrash(event)
         val pkg = event.packageName?.toString() ?: return
         foreground(pkg, event.className?.toString())
@@ -252,7 +312,7 @@ class GuardService : AccessibilityService() {
     /** Les 300 derniers événements d'accessibilité (texte des champs de mot de passe jamais gardé). */
     private fun devRecord(e: AccessibilityEvent) = runCatching {
         val pwd = e.isPassword
-        val o = JSONObject().put("t", System.currentTimeMillis()).put("type", AccessibilityEvent.eventTypeToString(e.eventType))
+        val o = JSONObject().put("t", nowMs()).put("type", AccessibilityEvent.eventTypeToString(e.eventType))
             .put("pkg", e.packageName?.toString() ?: "").put("class", e.className?.toString()?.substringAfterLast('.') ?: "")
         if (!pwd) {
             e.text?.joinToString(" | ")?.takeIf { it.isNotBlank() }?.let { o.put("text", it.take(300)) }
@@ -392,11 +452,11 @@ class GuardService : AccessibilityService() {
     private val chosenTitle = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
     private fun rememberChoice(pkg: String, label: String) {
         if (!fr.paul.telecommande.shared.FilmApps.isFilmApp(pkg)) return
-        fr.paul.telecommande.shared.RatingReader.read(listOf(label)).age?.let { chosenAge[pkg] = it to System.currentTimeMillis() }
-        label.split(" | ").firstNotNullOfOrNull { TILE_TITLE.find(it)?.groupValues?.get(1)?.trim() }?.let { chosenTitle[pkg] = it to System.currentTimeMillis() }
+        fr.paul.telecommande.shared.RatingReader.read(listOf(label)).age?.let { chosenAge[pkg] = it to nowMs() }
+        label.split(" | ").firstNotNullOfOrNull { TILE_TITLE.find(it)?.groupValues?.get(1)?.trim() }?.let { chosenTitle[pkg] = it to nowMs() }
     }
     /** Titre du programme choisi juste avant (vignette « 9-1-1: Lone Star, Classé 16+… », annonce « Détails de … »). */
-    private fun recentTitle(pkg: String): String? = chosenTitle[pkg]?.takeIf { System.currentTimeMillis() - it.second < 5 * 60_000L }?.first
+    private fun recentTitle(pkg: String): String? = chosenTitle[pkg]?.takeIf { nowMs() - it.second < 5 * 60_000L }?.first
     private var lastFocusAt = 0L
 
     /**
@@ -414,7 +474,7 @@ class GuardService : AccessibilityService() {
         if (!fr.paul.telecommande.shared.FilmApps.isFilmApp(pkg)) return false
         val focus = runCatching { findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)?.let { nodeLabel(it) } }.getOrNull().orEmpty()
         rememberChoice(pkg, focus)
-        val sel = focus.ifBlank { lastFocusLabel.takeIf { System.currentTimeMillis() - lastFocusAt < 15_000 }.orEmpty() }
+        val sel = focus.ifBlank { lastFocusLabel.takeIf { nowMs() - lastFocusAt < 15_000 }.orEmpty() }
         val play = k == android.view.KeyEvent.KEYCODE_MEDIA_PLAY || sel.split(" | ").any { fr.paul.telecommande.shared.PlayButtons.isPlay(it) }
         BoxLog.log("TOUCHE", "${label(pkg)} : ${android.view.KeyEvent.keyCodeToString(k)} sur « ${sel.take(100)} »" + if (play) " → Lecture" else "")
         if (play) main.post { playClicked(pkg) }
@@ -425,7 +485,7 @@ class GuardService : AccessibilityService() {
         instance = null
         runCatching { unregisterReceiver(screenReceiver) }
         main.removeCallbacksAndMessages(null)
-        if (sessionId >= 0) log.extend(sessionId, System.currentTimeMillis())
+        if (sessionId >= 0) log.extend(sessionId, nowMs())
         if (::server.isInitialized) server.stop()
         if (::overlays.isInitialized) overlays.hideAll()
         super.onDestroy()
@@ -435,7 +495,7 @@ class GuardService : AccessibilityService() {
 
     // ---------- Profil, fin d'épisode, toujours là ----------
 
-    @Volatile private var lastInteraction = System.currentTimeMillis()
+    @Volatile private var lastInteraction = nowMs()
     private var lastFieldPush = 0L
     private var lastActive: Boolean? = null
     private var graceUntil = 0L
@@ -496,7 +556,7 @@ class GuardService : AccessibilityService() {
         val rules = store.rules()
         val last = store.lastProfile()?.let { id -> rules.profiles.firstOrNull { it.id == id } }
         val apply = {
-            store.setActiveProfile(p.id); lastBlockPkg = null; lastInteraction = System.currentTimeMillis()
+            store.setActiveProfile(p.id); lastBlockPkg = null; lastInteraction = nowMs()
             BoxLog.log("PROFIL", "${p.name} choisi sur la TV" + if (p.unlimited) " (sans limite)" else "")
             overlays.showBanner("Bonne séance, ${p.name} ${p.emoji}")
             main.postDelayed({ maybeShowContract(store.rules().profiles.firstOrNull { it.id == p.id }) }, 2_500)
@@ -535,7 +595,7 @@ class GuardService : AccessibilityService() {
         val last = rules.profiles.firstOrNull { it.id == lastId }
         overlays.showWhoWatches(rules.profiles, lastId,
             { fr.paul.telecommande.shared.ProfileSwitch.needsPin(last, it, rules.pinHash.isNotBlank()) },
-            info = { p -> whoInfo(rules, p, System.currentTimeMillis()) },
+            info = { p -> whoInfo(rules, p, nowMs()) },
             cancelable = store.activeProfile() != null) { pickProfile(it) }
     }
 
@@ -554,7 +614,7 @@ class GuardService : AccessibilityService() {
 
     /** Appli d'accueil de la box (menu des applications), relue toutes les minutes. */
     private fun homePkg(): String? {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         if (now - homeAt > 60_000L) {
             homeAt = now
             homeCache = runCatching {
@@ -684,18 +744,18 @@ class GuardService : AccessibilityService() {
     private fun stillThereCheck(rules: BoxRules, now: Long, interactive: Boolean) {
         if (!interactive || rules.stillThereMin <= 0 || overlays.stillVisible) return
         if (now - lastInteraction < rules.stillThereMin * 60_000L) return
-        overlays.showStillThere(60, onYes = { lastInteraction = System.currentTimeMillis() }, onTimeout = {
+        overlays.showStillThere(60, onYes = { lastInteraction = nowMs() }, onTimeout = {
             pauseMedia()
             act(GLOBAL_ACTION_HOME, "personne devant la TV (« Tu es toujours là ? » sans réponse)")
             if (android.os.Build.VERSION.SDK_INT >= 28) act(GLOBAL_ACTION_LOCK_SCREEN, "mise en veille après « Tu es toujours là ? »")
             addDiag("sleep", "Personne devant la TV : mise en veille")
-            lastInteraction = System.currentTimeMillis()
+            lastInteraction = nowMs()
         })
     }
 
     @Synchronized
     private fun evaluate() {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         val interactive = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         val pkg = if (interactive) current else null
         val allRules = store.rules()
@@ -842,7 +902,7 @@ class GuardService : AccessibilityService() {
     private fun remember(t: CharSequence?) {
         val v = t?.toString()?.trim() ?: return
         if (v.isEmpty() || v.length > 200) return
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         synchronized(recent) {
             while (recent.isNotEmpty() && now - recent.first().first > 30_000) recent.removeFirst()
             if (recent.none { it.second == v }) { recent.addLast(now to v); if (recent.size > 300) recent.removeFirst() }
@@ -852,14 +912,14 @@ class GuardService : AccessibilityService() {
     private fun harvest(e: AccessibilityEvent) {
         e.text?.forEach { remember(it) }
         remember(e.contentDescription)
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         if (now - lastHarvest < 400) return
         lastHarvest = now
         runCatching { e.source?.let { walk(it, 120) { t, _ -> remember(t) } } }
     }
 
     private fun recentTexts(): List<String> = synchronized(recent) {
-        val now = System.currentTimeMillis(); recent.filter { now - it.first < 30_000 }.map { it.second }
+        val now = nowMs(); recent.filter { now - it.first < 30_000 }.map { it.second }
     }
 
     /** Parcourt un arbre de l'écran : [visit](texte, nom de l'élément). */
@@ -903,7 +963,7 @@ class GuardService : AccessibilityService() {
      */
     private var lastLearn = 0L
     private fun learn(pkg: String, title: String?, screen: Screen, meta: List<String>, guide: TvGuide.Program?, r: fr.paul.telecommande.shared.Rating) {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         if (now - lastLearn < 15_000) return
         lastLearn = now
         val prefs = getSharedPreferences("box_learn", MODE_PRIVATE)
@@ -933,7 +993,7 @@ class GuardService : AccessibilityService() {
 
     /** Test des programmes (10 min, demandé depuis le téléphone) : ce que la TV arrive à lire, dans le journal du parent. */
     private fun progDiag(pkg: String, title: String?, sub: String?, screen: Screen, meta: List<String>, rating: fr.paul.telecommande.shared.Rating, guide: TvGuide.Program? = null) {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         val k = "$pkg|$title|${rating.age}|${rating.contents}"
         if (now - lastProgDiag < 15_000 && k == lastProgDiagKey) return
         lastProgDiag = now; lastProgDiagKey = k
@@ -958,7 +1018,7 @@ class GuardService : AccessibilityService() {
 
     /** Bloque le programme en cours s'il est interdit pour ce profil. true = écran d'interdiction affiché. */
     private fun programCheck(pkg: String, rules: BoxRules, profile: fr.paul.telecommande.shared.Profile?, day: Long): Boolean {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         val media = runCatching { Media.nowPlaying(this) }.getOrNull()?.takeIf { it.optString("pkg") == pkg }
         var playing = media?.optBoolean("playing") == true || audioPlaying()
         // Sans « Titre en cours » ni son détecté : on regarde l'écran (toutes les 5 s) ; un texte de classification
@@ -1121,9 +1181,9 @@ class GuardService : AccessibilityService() {
         val texts = readScreen(pkg).texts.ifEmpty { recentTexts() }
         // La classification de la page : la première trouvée (celle du titre choisi, pas des suggestions plus bas)
         val age = texts.asSequence().mapNotNull { fr.paul.telecommande.shared.RatingReader.read(listOf(it)).age }.firstOrNull()
-        age?.let { chosenAge[pkg] = it to System.currentTimeMillis() }
+        age?.let { chosenAge[pkg] = it to nowMs() }
         val r = fr.paul.telecommande.shared.Rating(age, fr.paul.telecommande.shared.RatingReader.read(texts).contents)
-        val now = System.currentTimeMillis(); val day = Stats.startOfDay(now)
+        val now = nowMs(); val day = Stats.startOfDay(now)
         val key = "$pkg|clic"
         if (store.programAllowed(day, key) || onceKey == key) return
         var reason = fr.paul.telecommande.shared.ProgramRules.blockReason(rules, profile, null, null, r)
@@ -1157,7 +1217,7 @@ class GuardService : AccessibilityService() {
      * pour qu'une seule autorisation suffise. [fallback] : la règle de la demande, si plus rien ne bloque déjà.
      */
     private fun grant(pkg: String, ms: Long, fallback: String, by: String = "code parent") {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         val allRules = store.rules()
         val profile = activeProfile(allRules)
         val rules = allRules.forProfile(profile)
@@ -1208,7 +1268,7 @@ class GuardService : AccessibilityService() {
         overlays.hideBlock()
         overlays.showPinPadEx("Continuer la lecture (+30 min)", ::pinError,
             onSuccess = {
-                val now = System.currentTimeMillis()
+                val now = nowMs()
                 grant(pkg, 30 * 60_000L, v.kind)
                 lastBlockPkg = null
                 overlays.hideBlock()
@@ -1235,7 +1295,7 @@ class GuardService : AccessibilityService() {
         if (!rules.protectSettings || rules.pinHash.isBlank() || now < settingsUnlockedUntil || overlays.pinVisible) return
         val title = if (ProtectedApps.isInstaller(pkg)) "Installer ou supprimer une appli" else "Paramètres protégés"
         overlays.showPinPadEx(title, ::pinError,
-            onSuccess = { settingsUnlockedUntil = System.currentTimeMillis() + 5 * 60_000 },
+            onSuccess = { settingsUnlockedUntil = nowMs() + 5 * 60_000 },
             onCancel = { act(GLOBAL_ACTION_BACK, "$title : code parent annulé"); act(GLOBAL_ACTION_HOME, "$title : code parent annulé") })
     }
 
@@ -1250,10 +1310,10 @@ class GuardService : AccessibilityService() {
     @Volatile private var selfUpdateUntil = 0L
 
     /** Notre propre mise à jour passe par l'installeur d'Android : on ne la bloque pas (3 minutes). */
-    fun allowSelfUpdate() { selfUpdateUntil = System.currentTimeMillis() + 3 * 60_000L }
+    fun allowSelfUpdate() { selfUpdateUntil = nowMs() + 3 * 60_000L }
 
     private fun isProtected(pkg: String): Boolean =
-        ProtectedApps.isSettings(pkg) || (ProtectedApps.isInstaller(pkg) && System.currentTimeMillis() > selfUpdateUntil)
+        ProtectedApps.isSettings(pkg) || (ProtectedApps.isInstaller(pkg) && nowMs() > selfUpdateUntil)
 
     /** Commandes du lecteur des réglages rapides du téléphone : avance / recul dans la vidéo, muet. */
     private fun mediaControl(action: String, by: Long): JSONObject = when (action) {
@@ -1285,7 +1345,7 @@ class GuardService : AccessibilityService() {
     private fun act(action: Int, reason: String, log: Boolean = true): Boolean {
         val name = when (action) { GLOBAL_ACTION_HOME -> "Accueil"; GLOBAL_ACTION_BACK -> "Retour"; GLOBAL_ACTION_RECENTS -> "Applis récentes"
             GLOBAL_ACTION_NOTIFICATIONS -> "Notifications"; else -> if (android.os.Build.VERSION.SDK_INT >= 28 && action == GLOBAL_ACTION_LOCK_SCREEN) "Veille" else "action $action" }
-        lastBoxActionAt = System.currentTimeMillis(); lastBoxAction = "$name : $reason"
+        lastBoxActionAt = nowMs(); lastBoxAction = "$name : $reason"
         if (log) BoxLog.log("ACTION", "La Box envoie « $name » · $reason")
         return performGlobalAction(action)
     }
@@ -1295,7 +1355,7 @@ class GuardService : AccessibilityService() {
         val k = e.keyCode
         if (e.isPrintingKey && k != android.view.KeyEvent.KEYCODE_SPACE) return
         val name = android.view.KeyEvent.keyCodeToString(k).removePrefix("KEYCODE_")
-        lastKeyAt = System.currentTimeMillis(); lastKeyName = name
+        lastKeyAt = nowMs(); lastKeyName = name
         val arrows = k == android.view.KeyEvent.KEYCODE_DPAD_UP || k == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
             k == android.view.KeyEvent.KEYCODE_DPAD_LEFT || k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
         val src = runCatching { e.device?.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "?"
@@ -1308,7 +1368,7 @@ class GuardService : AccessibilityService() {
     /** Une appli quitte l'écran : on dit pourquoi (touche, Box, téléphone) ou que la cause est inconnue. */
     private fun exitReport(old: String, new: String) {
         if (old in exempt || old == packageName) return
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         fun ago(t: Long) = if (t == 0L) "jamais" else "il y a ${(now - t) / 1000} s"
         val cause = when {
             now - lastBoxActionAt < 8_000 -> "par la Box : $lastBoxAction"
@@ -1346,7 +1406,7 @@ class GuardService : AccessibilityService() {
         if (playing) {
             val why = Throwable().stackTrace.getOrNull(1)?.methodName?.substringBefore('$').orEmpty()
             BoxLog.log("ACTION", "Pause envoyée à ${current?.let { label(it) } ?: "l'appli à l'écran"} ($why)")
-            lastBoxActionAt = System.currentTimeMillis(); lastBoxAction = "pause ($why)"
+            lastBoxActionAt = nowMs(); lastBoxAction = "pause ($why)"
         }
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val t = SystemClock.uptimeMillis()
@@ -1358,7 +1418,7 @@ class GuardService : AccessibilityService() {
 
     private fun requestTime(pkg: String, kind: String, minutes: Int) {
         val req = JSONObject().put("id", UUID.randomUUID().toString()).put("pkg", pkg).put("label", label(pkg))
-            .put("kind", kind).put("minutes", minutes).put("at", System.currentTimeMillis()).put("status", "pending")
+            .put("kind", kind).put("minutes", minutes).put("at", nowMs()).put("status", "pending")
         store.saveRequests(store.requests().filterNot { it.optString("pkg") == pkg && it.optString("status") == "pending" } + req)
         server.push(JSONObject(req.toString()).put("event", "request"))
     }
@@ -1392,7 +1452,7 @@ class GuardService : AccessibilityService() {
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     BoxLog.log("ÉCRAN", "TV allumée · ${stateLine()}")
-                    lastInteraction = System.currentTimeMillis(); main.post { evaluate() }
+                    lastInteraction = nowMs(); main.post { evaluate() }
                 }
             }
         }
@@ -1423,12 +1483,12 @@ class GuardService : AccessibilityService() {
 
     private var lastOnce = 0L
     private fun addDiagOnce(kind: String, text: String) {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         if (now - lastOnce > 60_000) { lastOnce = now; addDiag(kind, text) }
     }
 
     private fun addDiag(kind: String, text: String) {
-        val e = JSONObject().put("kind", kind).put("text", text).put("at", System.currentTimeMillis()).put("app", current ?: "")
+        val e = JSONObject().put("kind", kind).put("text", text).put("at", nowMs()).put("app", current ?: "")
         BoxLog.log("DÉCISION", "[$kind] $text")
         store.addDiag(e)
         if (::server.isInitialized) server.push(JSONObject(e.toString()).put("event", "diag"))
@@ -1476,7 +1536,7 @@ class GuardService : AccessibilityService() {
         if (submit && android.os.Build.VERSION.SDK_INT >= 30) {
             submitted = field.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
         }
-        lastInteraction = System.currentTimeMillis()
+        lastInteraction = nowMs()
         return if (ok) JSONObject().put("ok", true).put("submitted", submitted).put("hint", if (android.os.Build.VERSION.SDK_INT >= 26) field.hintText?.toString() ?: "" else "")
         else err("Le champ a refusé le texte")
     }
@@ -1574,7 +1634,7 @@ class GuardService : AccessibilityService() {
 
     fun command(cmd: String, req: JSONObject, phoneName: String, phoneFp: String): JSONObject {
         if (cmd !in QUIET_COMMANDS) {
-            lastPhoneCmdAt = System.currentTimeMillis(); lastPhoneCmd = "$cmd ($phoneName)"
+            lastPhoneCmdAt = nowMs(); lastPhoneCmd = "$cmd ($phoneName)"
             BoxLog.log("TÉLÉPHONE", "$phoneName → $cmd" + (req.optString("action").takeIf { it.isNotBlank() && cmd != "text" }?.let { " $it" } ?: "") +
                 (req.optString("pkg").takeIf { it.isNotBlank() }?.let { " · ${label(it)}" } ?: ""))
         }
@@ -1584,7 +1644,7 @@ class GuardService : AccessibilityService() {
     private fun commandImpl(cmd: String, req: JSONObject, phoneName: String, phoneFp: String): JSONObject = when (cmd) {
         "status" -> status()
         "media_control" -> mediaControl(req.optString("action"), req.optLong("by", 10))
-        "usage" -> usage(req.optLong("from"), req.optLong("to", System.currentTimeMillis()), req.optString("profile").take(64).ifBlank { null })
+        "usage" -> usage(req.optLong("from"), req.optLong("to", nowMs()), req.optString("profile").take(64).ifBlank { null })
         "apps" -> JSONObject().put("ok", true).put("apps", JSONArray().apply {
             val icons = req.optBoolean("icons")
             tvApps().forEach { (p, l) -> put(JSONObject().put("pkg", p).put("label", l).apply { if (icons) iconB64(p)?.let { put("icon", it) } }) }
@@ -1594,9 +1654,9 @@ class GuardService : AccessibilityService() {
         "search" -> if (search(req.optString("q"))) JSONObject().put("ok", true) else err("Recherche impossible sur cette box")
         "continue_watching" -> JSONObject().put("ok", true).put("items", JSONArray(continueWatching(req.optInt("max", 30))))
         "open_row" -> if (openRow(req.optString("id"))) JSONObject().put("ok", true) else err("Programme introuvable")
-        "pointer" -> { overlays.movePointer(req.optDouble("dx").toFloat(), req.optDouble("dy").toFloat()); lastInteraction = System.currentTimeMillis(); JSONObject().put("ok", true) }
+        "pointer" -> { overlays.movePointer(req.optDouble("dx").toFloat(), req.optDouble("dy").toFloat()); lastInteraction = nowMs(); JSONObject().put("ok", true) }
         "pointer_click" -> {
-            overlays.pulsePointer(); lastInteraction = System.currentTimeMillis()
+            overlays.pulsePointer(); lastInteraction = nowMs()
             if (tapAt(overlays.pointerX + 2, overlays.pointerY + 2, req.optBoolean("long"))) JSONObject().put("ok", true) else err("Clic impossible sur cette box")
         }
         "pointer_scroll" -> { swipe(overlays.pointerX, overlays.pointerY, req.optDouble("dy").toFloat()); JSONObject().put("ok", true) }
@@ -1605,7 +1665,7 @@ class GuardService : AccessibilityService() {
         "message" -> {
             if (req.optBoolean("pause", true)) pauseMedia()
             overlays.showMessage(req.optString("emoji", "📣"), req.optString("title"), req.optString("text")) {
-                server.push(JSONObject().put("event", "message_seen").put("title", req.optString("title")).put("at", System.currentTimeMillis()))
+                server.push(JSONObject().put("event", "message_seen").put("title", req.optString("title")).put("at", nowMs()))
             }
             JSONObject().put("ok", true)
         }
@@ -1617,7 +1677,7 @@ class GuardService : AccessibilityService() {
         }
         "diag" -> JSONObject().put("ok", true).put("events", JSONArray(store.diag()))
         "dev_screen" -> devScreen(req.optInt("max", 400).coerceIn(10, 1500))
-        "dev_events" -> JSONObject().put("ok", true).put("now", System.currentTimeMillis()).put("events", devEventsSince(req.optLong("since")))
+        "dev_events" -> JSONObject().put("ok", true).put("now", nowMs()).put("events", devEventsSince(req.optLong("since")))
         "dev_probe" -> devProbe()
         "dev_tvquery" -> devTvQuery(req.optString("table", "watch_next"), req.optString("pkg"), req.optInt("limit", 10))
         "dev_kill" -> {
@@ -1647,7 +1707,7 @@ class GuardService : AccessibilityService() {
             JSONObject().put("ok", true)
         }
         "end_grace" -> {
-            if (graceUntil > 0) { graceUntil = System.currentTimeMillis() - 1; nextSeenSince = 0; silentSince = 0 }
+            if (graceUntil > 0) { graceUntil = nowMs() - 1; nextSeenSince = 0; silentSince = 0 }
             main.post { evaluate() }
             addDiag("grace", "Coupure demandée depuis le téléphone ($phoneName)")
             JSONObject().put("ok", true)
@@ -1655,7 +1715,7 @@ class GuardService : AccessibilityService() {
         "pin_pending" -> {
             val p = overlays.pendingPin
             JSONObject().put("ok", true).apply {
-                if (p != null) { put("pin", p.first); put("title", p.second) }
+                if (p != null) { put("pin", p.first); put("title", p.second); overlays.pinPadState()?.let { put("pad", it) } }
                 // Demande de programme en attente (si le lien permanent avec le téléphone était coupé)
                 progReqs.values.maxByOrNull { it.id }?.let { r ->
                     val prof = store.rules().profiles.firstOrNull { it.id == r.profile }
@@ -1682,7 +1742,7 @@ class GuardService : AccessibilityService() {
             JSONObject().put("ok", true).put("shown", shown)
         }
         "bonus" -> {
-            val now = System.currentTimeMillis()
+            val now = nowMs()
             val pkg = req.optString("pkg", "*").ifBlank { "*" }
             val minutes = req.optInt("minutes").coerceIn(1, 240)
             store.addBonus(Stats.startOfDay(now), pkg, minutes * 60_000L)
@@ -1703,7 +1763,7 @@ class GuardService : AccessibilityService() {
         }
         "prog_diag" -> {
             val min = req.optInt("minutes", 10).coerceIn(1, 30)
-            progDiagUntil = System.currentTimeMillis() + min * 60_000L
+            progDiagUntil = nowMs() + min * 60_000L
             getSharedPreferences("box_meta", MODE_PRIVATE).edit().putString("progdiag", "[]").apply()
             addDiag("progdiag", "Test des programmes lancé pour $min min ($phoneName)")
             main.post { evaluate() }
@@ -1716,7 +1776,7 @@ class GuardService : AccessibilityService() {
             .put("lines", runCatching { JSONArray(getSharedPreferences("box_meta", MODE_PRIVATE).getString("progdiag", "[]")) }.getOrDefault(JSONArray()))
         "programs" -> {
             val days = req.optInt("days", 7).coerceIn(1, 30)
-            val from = Stats.startOfDay(System.currentTimeMillis()) - (days - 1) * 86_400_000L
+            val from = Stats.startOfDay(nowMs()) - (days - 1) * 86_400_000L
             val allRules = store.rules()
             JSONObject().put("ok", true).put("programs", JSONArray(log.programs(from).map { p ->
                 JSONObject().put("pkg", p.pkg).put("label", label(p.pkg)).put("title", p.title).put("subtitle", p.subtitle)
@@ -1731,12 +1791,13 @@ class GuardService : AccessibilityService() {
     }
 
     private fun status(): JSONObject {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         val day = Stats.startOfDay(now)
         val totals = log.totals(day, now).filterKeys { it !in exempt }
         val pkg = current
         return JSONObject().put("ok", true)
             .put("errorsCaught", BoxLog.rattrapees)   // erreurs rattrapées sans arrêter la protection
+            .put("clock", JSONObject().put("offsetMs", clock.offsetMs).put("jumps", clockJumps).put("last", lastClockJump).put("auto", autoTime()))
             .put("pkg", pkg ?: "").put("label", pkg?.let { label(it) } ?: "")
             .put("interactive", (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive)
             .put("todayTotal", totals.values.sum())

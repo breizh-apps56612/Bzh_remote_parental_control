@@ -180,9 +180,31 @@ except Exception as e: print("journal illisible", e)' > "$OUT/journaux/pastille.
   apres=${b#*profil=}; apres=${apres%% |*}
   # Un code parental existe : passer d'un enfant à l'autre le demande (règle de sécurité), sinon le profil change tout de suite
   if [[ $b == *pin* ]]; then ok "Autre profil choisi depuis la TV" "code parental demandé (normal : un code existe)"; telecommande DPAD_LEFT; touche BACK
+    # Contournement : l'enfant renonce au code (Retour) → il reste sur son profil, pas sur celui qu'il visait
+    sleep 2; b3=$(pastille); reste=${b3#*profil=}; reste=${reste%% |*}
+    [[ $reste == "$avant" ]] && ok "Changement de profil sans le code : refusé" "toujours $avant" || ko "Changement de profil sans le code : refusé" "avant $avant, après $reste"
   elif [[ $b != *who* && $apres != aucun && $apres != "$avant" ]]; then ok "Autre profil choisi depuis la TV" "$avant → $apres"
   else ko "Autre profil choisi depuis la TV" "${b:0:160}"; fi
   cli set_rules '{"rules":{"enabled":false,"version":9002}}' >/dev/null; sleep 2; touche HOME
+
+  # Contournements par l'enfant : Paramètres par une entrée directe, heure changée, accessibilité coupée, arrêt forcé (Box 1.4.62)
+  sortie=$(TV=$TV OUT="$OUT" timeout 420 python3 -I "$HERE/test_contournement.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-contournement.txt"
+  while IFS='|' read -r etat nom detail; do
+    case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
+  done <<< "$sortie"
+  grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests de contournement" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+  for i in $(seq 1 20); do timeout 5 bash -c '</dev/tcp/127.0.0.1/7363' 2>/dev/null && break; sleep 3; done
+
+  # Stress : « Code refusé » affiché 10 fois sur 10 (il ratait une fois sur 4 avant Box 1.4.62)
+  if [ "${STRESS:-0}" = 1 ]; then
+    bons=0
+    for i in $(seq 1 10); do
+      s2=$(TV=$TV OUT="$OUT" timeout 240 python3 -I "$HERE/test_code_parent.py" 2>&1); echo "--- passage $i" >> "$OUT/journaux/test-code-parent-x10.txt"; echo "$s2" >> "$OUT/journaux/test-code-parent-x10.txt"
+      grep -q '^OK|Code faux sur la TV' <<< "$s2" && bons=$((bons+1))
+      timeout 20 adb -s $TV shell input keyevent KEYCODE_HOME; sleep 2
+    done
+    [ $bons = 10 ] && ok "« Code refusé » affiché 10 passages sur 10" || ko "« Code refusé » affiché 10 passages sur 10" "$bons/10 (voir journaux/test-code-parent-x10.txt)"
+  fi
 else
   ko "Appairage SPAKE2 avec le code affiché" "code illisible ou faux après 3 essais (voir captures 02-tv-code-appairage*.png) : tests appairés non faits"
 fi

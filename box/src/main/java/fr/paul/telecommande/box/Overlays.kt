@@ -168,6 +168,21 @@ class Overlays(private val ctx: Context) {
     private var pinApprove: (() -> Unit)? = null
     @Volatile private var pinTitle: String = ""
 
+    // État du pavé affiché, lu par le banc de test (commande pin_pending) : touche sélectionnée, chiffres tapés, refus.
+    // Jamais les chiffres eux-mêmes. Sert à piloter le pavé à la télécommande sans dépendre de délais.
+    @Volatile private var pinKeys: List<Pair<String, View>> = emptyList()
+    @Volatile private var pinEntered = 0
+    @Volatile private var pinRefusedCount = 0
+    @Volatile private var pinRefusedShown = false
+    @Volatile private var pinMessage = ""
+
+    fun pinPadState(): org.json.JSONObject? {
+        if (pin == null) return null
+        val focus = pinKeys.firstOrNull { it.second.isFocused }?.first ?: ""
+        return org.json.JSONObject().put("focus", focus).put("entered", pinEntered).put("refusedCount", pinRefusedCount)
+            .put("refusedShown", pinRefusedShown).put("message", pinMessage)
+    }
+
     /** Demande de code affichée en ce moment (id, titre), pour un téléphone qui se (re)connecte. */
     val pendingPin: Pair<String, String>? get() { val id = pinId; return if (id != null && pin != null) id to pinTitle else null }
 
@@ -237,6 +252,7 @@ class Overlays(private val ctx: Context) {
         left.addView(msg)
         fun close() { if (pinId == id) { remove(pin); pin = null; pinId = null; pinApprove = null; pinRefused = null; onPinClosed?.invoke(id) } }
         pinId = id; pinTitle = title
+        pinEntered = 0; pinRefusedCount = 0; pinRefusedShown = false; pinMessage = hint
         pinApprove = { close(); onSuccess() }
         synchronized(approvals) {
             approvals[id] = Approval(android.os.SystemClock.elapsedRealtime() + 10 * 60_000L, title) { close(); onSuccess() }
@@ -246,13 +262,14 @@ class Overlays(private val ctx: Context) {
         c.addView(left, LinearLayout.LayoutParams(dp(360), -2))
         // à droite : pavé numérique compact
         val grid = GridLayout(ctx).apply { columnCount = 3 }
-        fun refresh() { dots.text = "●".repeat(entered.length).ifEmpty { "○ ○ ○ ○" } }
+        fun refresh() { dots.text = "●".repeat(entered.length).ifEmpty { "○ ○ ○ ○" }; if (pinId == id) pinEntered = entered.length }
         // Code refusé : bandeau rouge + message + secousse de la fenêtre, puis retour à l'état normal (le message reste)
-        val restore = Runnable { if (pinId == id) { refused.visibility = View.GONE; dots.setTextColor(BoxUi.ACCENT); refresh() } }
+        val restore = Runnable { if (pinId == id) { refused.visibility = View.GONE; pinRefusedShown = false; dots.setTextColor(BoxUi.ACCENT); refresh() } }
         fun showRefused(text: String) {
             entered.clear()
             refused.visibility = View.VISIBLE
             msg.text = text; msg.setTextColor(BoxUi.DANGER)
+            if (pinId == id) { pinRefusedCount++; pinRefusedShown = true; pinMessage = text; pinEntered = 0 }
             dots.setTextColor(BoxUi.DANGER); dots.text = "✕ ✕ ✕ ✕"
             c.animate().cancel(); c.translationX = 0f
             android.animation.ObjectAnimator.ofFloat(c, "translationX", 0f, -22f, 22f, -16f, 16f, -8f, 8f, 0f).setDuration(480).start()
@@ -261,12 +278,13 @@ class Overlays(private val ctx: Context) {
         pinRefused = { t -> showRefused(t) }
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK")
         var firstBtn: View? = null
+        val keyViews = mutableListOf<Pair<String, View>>()
         keys.forEach { k ->
             val b = button(k, k == "OK") {
                 when (k) {
                     "⌫" -> if (entered.isNotEmpty()) entered.setLength(entered.length - 1)
                     "OK" -> { val error = check(entered.toString()); if (error == null) { forgetApproval(id); close(); onSuccess() } else { showRefused(error); return@button } }
-                    else -> { if (entered.length < 8) entered.append(k); if (refused.visibility == View.VISIBLE) { main.removeCallbacks(restore); refused.visibility = View.GONE; dots.setTextColor(BoxUi.ACCENT) } }
+                    else -> { if (entered.length < 8) entered.append(k); if (refused.visibility == View.VISIBLE) { main.removeCallbacks(restore); refused.visibility = View.GONE; pinRefusedShown = false; dots.setTextColor(BoxUi.ACCENT) } }
                 }
                 refresh()
             }
@@ -274,6 +292,7 @@ class Overlays(private val ctx: Context) {
             b.minHeight = 0; b.minimumHeight = 0; b.setPadding(0, 0, 0, 0)
             grid.addView(b, GridLayout.LayoutParams().apply { width = dp(88); height = dp(56); setMargins(dp(6), dp(6), dp(6), dp(6)) })
             if (k == "1") firstBtn = b
+            keyViews += k to b
         }
         c.addView(grid, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(28) })
         root.addView(c)
@@ -288,14 +307,15 @@ class Overlays(private val ctx: Context) {
             else {
                 val n = if (code >= KeyEvent.KEYCODE_NUMPAD_0) code - KeyEvent.KEYCODE_NUMPAD_0 else code - KeyEvent.KEYCODE_0
                 if (entered.length < 8) entered.append(n)
-                if (refused.visibility == View.VISIBLE) { main.removeCallbacks(restore); refused.visibility = View.GONE; dots.setTextColor(BoxUi.ACCENT) }
+                if (refused.visibility == View.VISIBLE) { main.removeCallbacks(restore); refused.visibility = View.GONE; pinRefusedShown = false; dots.setTextColor(BoxUi.ACCENT) }
                 refresh()
             }
             true
         }
         root.setOnKeyListener(keys2)
         for (i in 0 until grid.childCount) grid.getChildAt(i).setOnKeyListener(keys2)
-        left.getChildAt(left.childCount - 1)?.setOnKeyListener(keys2)   // « Annuler »
+        left.getChildAt(left.childCount - 1)?.let { annuler -> annuler.setOnKeyListener(keys2); keyViews += "Annuler" to annuler }   // « Annuler »
+        pinKeys = keyViews
         add(root, params(focusable = true, fullscreen = true), "pavé du code parent")
         pin = root
         refresh()

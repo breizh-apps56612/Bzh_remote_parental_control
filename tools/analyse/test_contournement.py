@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Banc : contournements par l'enfant (Box 1.4.62).
+
+Prérequis : téléphone de test appairé (boxcli.py pair), TV = emulator-5556, OUT = dossier des résultats.
+Une ligne par vérification : « OK|nom|détail », « KO|nom|détail » ou « INFO|nom|détail ».
+
+ 1. Entrées directes des Paramètres (date et heure, accessibilité, fiche de l'appli Box, liste des applis) : code parent demandé.
+ 2. Heure de la TV changée : la Box s'en aperçoit et garde la vraie heure (si l'émulateur accepte de changer l'heure ;
+    sinon c'est ClockGuardTest, dans le build, qui le vérifie avec une horloge simulée).
+ 3. Accessibilité désactivée (ce que ferait un enfant qui a eu accès aux Paramètres) : le téléphone du parent est prévenu,
+    et au retour de la protection la coupure est signalée.
+ 4. Arrêt forcé de l'appli Box : la protection doit revenir seule.
+À la fin, la protection est toujours remise en route (les tests suivants du banc en ont besoin).
+"""
+import hashlib, json, os, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import boxcli  # noqa: E402
+
+TV = os.environ.get("TV", "emulator-5556")
+OUT = os.environ.get("OUT", ".")
+PKG = "fr.paul.telecommande.box"
+SERVICE = PKG + "/.GuardService"
+HERE = os.path.dirname(os.path.abspath(__file__))
+boxcli.ensure_id()
+
+def adb(*a, t=30):
+    try: return subprocess.run(["adb", "-s", TV, *a], capture_output=True, timeout=t).stdout.decode(errors="replace").strip()
+    except subprocess.TimeoutExpired: return ""
+
+def ligne(etat, nom, detail=""): print("%s|%s|%s" % (etat, nom, str(detail).replace("|", "/").replace("\n", " ")[:170]), flush=True)
+
+def appel(cmd, **p):
+    try: return boxcli.call(cmd, **p)
+    except Exception as e: return {"ok": False, "erreur": str(e)[:100]}
+
+def box_joignable():
+    return appel("status").get("ok") is True
+
+def attendre_box(delai):
+    t0 = time.time()
+    while time.time() - t0 < delai:
+        if box_joignable(): return time.time() - t0
+        time.sleep(2)
+    return None
+
+def protection_on():
+    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", SERVICE)
+    adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
+
+def remettre_protection():
+    """Filet de sécurité : protection réactivée (comme le parent), Box joignable."""
+    if box_joignable(): return True
+    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", '""'); time.sleep(2); protection_on()
+    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60)
+    return attendre_box(60) is not None
+
+def diag_kinds(depuis):
+    ev = appel("diag").get("events") or []
+    return [e for e in ev if isinstance(e, dict) and e.get("at", 0) >= depuis]
+
+def ecoute(secondes, fichier):
+    """Téléphone du parent abonné aux alertes de la Box, en tâche de fond."""
+    return subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "boxcli.py"), "ecoute", str(secondes)],
+                            stdout=open(fichier, "w"), stderr=subprocess.DEVNULL, env=os.environ.copy())
+
+regles = appel("get_rules").get("rules") or {}
+sauvegarde = json.loads(json.dumps(regles))
+regles.update({"enabled": True, "protectSettings": True, "pinHash": hashlib.sha256(b"telecommande-pin:1234").hexdigest()})
+if not appel("set_rules", rules=regles).get("ok"): ligne("KO", "Contournements : règles de test posées", "set_rules refusé"); sys.exit(0)
+
+try:
+    # ---------- 1. Entrées directes des Paramètres ----------
+    ecrans = [("Date et heure", ["-a", "android.settings.DATE_SETTINGS"]),
+              ("Accessibilité", ["-a", "android.settings.ACCESSIBILITY_SETTINGS"]),
+              ("Fiche de l'appli Box", ["-a", "android.settings.APPLICATION_DETAILS_SETTINGS", "-d", "package:" + PKG]),
+              ("Liste des applis", ["-a", "android.settings.MANAGE_APPLICATIONS_SETTINGS"])]
+    for nom, intent in ecrans:
+        adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(2)
+        r = adb("shell", "am", "start", *intent)
+        if "Error" in r or "unable to resolve" in r.lower():
+            ligne("INFO", "Paramètres « %s » : code parent demandé" % nom, "écran absent de cet émulateur"); continue
+        pad = None
+        for _ in range(24):
+            p = appel("pin_pending")
+            if p.get("pin"): pad = p; break
+            time.sleep(0.5)
+        subprocess.run(["adb", "-s", TV, "exec-out", "screencap", "-p"], stdout=open(os.path.join(OUT, "captures", "10-tv-parametres-%s.png" % nom.split()[0].lower().replace("'", "")), "wb"), timeout=30)
+        ligne("OK" if pad else "KO", "Paramètres « %s » : code parent demandé" % nom, pad.get("title", "") if pad else "aucun pavé en 12 s")
+        if pad: adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
+    adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(2)
+
+    # ---------- 2. Heure de la TV changée ----------
+    avant = int(adb("shell", "date", "+%s") or 0)
+    adb("shell", "settings", "put", "global", "auto_time", "0")
+    cible = avant - 3 * 3600   # l'enfant recule l'heure de 3 h (sortir du couvre-feu)
+    essais = [["shell", "date", "@%d" % cible], ["shell", "cmd", "alarm", "set-time", str(cible * 1000)],
+              ["shell", "cmd", "time_detector", "suggest_manual_time", "--elapsed_realtime", "0", "--unix_epoch_time", str(cible * 1000)]]
+    change = False
+    for e in essais:
+        adb(*e); time.sleep(1)
+        maint = int(adb("shell", "date", "+%s") or 0)
+        if abs(maint - cible) < 120: change = True; break
+    if change:
+        time.sleep(10)   # la Box mesure l'heure toutes les 4 s
+        c = appel("status").get("clock") or {}
+        ok = c.get("jumps", 0) >= 1 and abs(c.get("offsetMs", 0) + 3 * 3600_000) < 180_000
+        ligne("OK" if ok else "KO", "Heure de la TV reculée de 3 h : la Box garde la vraie heure", c)
+        ok = any(e.get("kind") == "clock" for e in diag_kinds(0))
+        ligne("OK" if ok else "KO", "Heure changée : le parent est prévenu", "" if ok else "aucune alerte « clock »")
+        # Remise à l'heure : retour à l'heure du réseau
+        adb("shell", "settings", "put", "global", "auto_time", "1")
+        for e in essais: adb(*[x.replace(str(cible * 1000), str(int(time.time() * 1000))).replace("@%d" % cible, "@%d" % int(time.time())) for x in e])
+    else:
+        adb("shell", "settings", "put", "global", "auto_time", "1")
+        ligne("INFO", "Heure de la TV changée", "l'émulateur refuse de changer l'heure : vérifié par ClockGuardTest (build, horloge simulée)")
+
+    # ---------- 3. Accessibilité désactivée ----------
+    debut = int(appel("status").get("now", 0) or time.time() * 1000)
+    f = os.path.join(OUT, "journaux", "alertes-parent.txt")
+    ec = ecoute(20, f); time.sleep(3)
+    t0 = time.time()
+    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", '""')
+    try: ec.wait(timeout=30)
+    except subprocess.TimeoutExpired: ec.kill()
+    alertes = open(f).read()
+    ok = '"protection_off"' in alertes
+    ligne("OK" if ok else "KO", "Accessibilité désactivée : le téléphone du parent est prévenu", "alerte reçue" if ok else alertes[-160:])
+    coupee = not box_joignable()
+    ligne("INFO", "Accessibilité désactivée : protection arrêtée", "oui (normal : Android coupe le service)" if coupee else "Box encore joignable")
+    time.sleep(max(0, 66 - (time.time() - t0)))   # coupure de plus d'une minute
+    protection_on()
+    d = attendre_box(60)
+    ligne("OK" if d is not None else "KO", "Accessibilité réactivée : protection de retour", "%.0f s" % d if d is not None else "Box injoignable après 60 s")
+    if d is not None:
+        time.sleep(3)
+        ok = any(e.get("kind") == "protection" for e in diag_kinds(0))
+        ligne("OK" if ok else "KO", "Retour de la protection : coupure signalée au parent", "" if ok else "aucune alerte « protection »")
+
+    # ---------- 4. Arrêt forcé de l'appli Box ----------
+    if box_joignable():
+        pid1 = adb("shell", "pidof", PKG)
+        adb("shell", "am", "force-stop", PKG)
+        d = attendre_box(90)
+        pid2 = adb("shell", "pidof", PKG)
+        if d is not None and pid2 and pid2 != pid1: ligne("OK", "Arrêt forcé de l'appli Box : la protection revient seule", "en %.0f s" % d)
+        else:
+            svc = adb("shell", "dumpsys", "accessibility")
+            lie = SERVICE.split("/")[0] in svc and "Bound services" in svc
+            ligne("KO", "Arrêt forcé de l'appli Box : la protection revient seule",
+                  "toujours arrêtée après 90 s (pid avant %s, après %s, service lié : %s)" % (pid1 or "-", pid2 or "-", "oui" if lie else "non"))
+    else:
+        ligne("KO", "Arrêt forcé de l'appli Box : la protection revient seule", "Box injoignable avant le test")
+finally:
+    ok = remettre_protection()
+    if not ok: ligne("KO", "Contournements : protection remise en route à la fin", "Box injoignable")
+    appel("set_rules", rules=sauvegarde)
+    adb("shell", "settings", "put", "global", "auto_time", "1")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")

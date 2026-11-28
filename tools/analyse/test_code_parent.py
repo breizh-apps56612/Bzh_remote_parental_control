@@ -43,6 +43,35 @@ def pad_ouvert():
     try: return boxcli.call("pin_pending")
     except Exception as e: return {"erreur": str(e)}
 
+# Pavé de la TV (Box 1.4.62) : 1 2 3 / 4 5 6 / 7 8 9 / ⌫ 0 OK, « Annuler » à gauche.
+# On lit la touche sélectionnée dans l'état du pavé et on avance d'une flèche à la fois, en attendant que la
+# sélection ait bougé : plus de délai fixe (avant : le test ratait une fois sur 4 quand la machine était chargée).
+GRILLE = {k: (i // 3, i % 3) for i, k in enumerate(["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"])}
+
+def etat_pave():
+    return (pad_ouvert().get("pad") or {})
+
+def attendre(cond, delai=5.0):
+    fin = time.time() + delai
+    while time.time() < fin:
+        e = etat_pave()
+        if cond(e): return e
+        time.sleep(0.25)
+    return etat_pave()
+
+def aller(cible):
+    """Sélectionne la touche [cible] du pavé avec les flèches. Renvoie True si elle est sélectionnée."""
+    for _ in range(14):
+        f = etat_pave().get("focus", "")
+        if f == cible: return True
+        if f == "Annuler" or f not in GRILLE: k = "DPAD_RIGHT"
+        else:
+            (l, c), (l2, c2) = GRILLE[f], GRILLE[cible]
+            k = "DPAD_DOWN" if l2 > l else "DPAD_UP" if l2 < l else "DPAD_RIGHT" if c2 > c else "DPAD_LEFT"
+        adb("shell", "input", "keyevent", "KEYCODE_" + k)
+        attendre(lambda e: e.get("focus", "") != f, 3.0)
+    return etat_pave().get("focus") == cible
+
 regles = boxcli.call("get_rules").get("rules") or {}
 avant = (regles.get("protectSettings", True), regles.get("enabled", False))
 regles["pinHash"] = hashlib.sha256(b"telecommande-pin:1234").hexdigest()
@@ -61,15 +90,22 @@ try:
     ligne("OK", "Pavé du code parent ouvert (réglages protégés)", p.get("title", ""))
     pid = p["pin"]
 
-    # 1) Code faux tapé avec les chiffres de la télécommande (focus sur la touche « 1 » du pavé), puis OK du pavé
-    touches("9", "9", "9", "9"); time.sleep(0.5)
+    if "pad" not in p: ligne("KO", "État du pavé lisible par le banc", p); sys.exit(0)
+    # 1) Code faux tapé avec les chiffres de la télécommande, puis OK du pavé
+    touches("9", "9", "9", "9")
+    e = attendre(lambda e: e.get("entered") == 4)
     t = textes_ecran()
-    ligne("OK" if "●●●●" in t else "KO", "Chiffres de la télécommande pris en compte", "" if "●●●●" in t else t[:120])
-    touches("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_CENTER")
-    time.sleep(0.8)
-    t = textes_ecran(capture("05-tv-code-faux"))
-    ok = ("Code refusé" in t or "Code refuse" in t) and "incorrect" in t
-    ligne("OK" if ok else "KO", "Code faux sur la TV : « Code refusé » affiché", "bandeau + « Code incorrect »" if ok else t[:120])
+    ok = e.get("entered") == 4 and "●●●●" in t
+    ligne("OK" if ok else "KO", "Chiffres de la télécommande pris en compte", "" if ok else "%s %s" % (e, t[:100]))
+    avant_refus = e.get("refusedCount", 0)
+    if not aller("OK"): ligne("KO", "Touche OK du pavé atteinte aux flèches", etat_pave())
+    adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
+    e = attendre(lambda e: e.get("refusedCount", 0) > avant_refus)
+    t = textes_ecran()
+    if "Code refusé" not in t: t = textes_ecran(capture("05-tv-code-faux"))
+    else: capture("05-tv-code-faux")
+    ok = e.get("refusedCount", 0) > avant_refus and ("Code refusé" in t or "Code refuse" in t) and "incorrect" in t
+    ligne("OK" if ok else "KO", "Code faux sur la TV : « Code refusé » affiché", "bandeau + « Code incorrect »" if ok else "%s %s" % (e, t[:100]))
 
     # 2) Code faux tapé sur le téléphone du parent pour cette demande
     r = boxcli.call("pin_failed", id=pid); time.sleep(1)
@@ -83,12 +119,17 @@ try:
     ok = r.get("ok") is False and ("Validation du téléphone refusée" in t or "Validation du" in t)
     ligne("OK" if ok else "KO", "Validation du téléphone refusée : affiché sur la TV", r)
 
-    # 4) Le bon code, tapé sur le pavé à l'écran (focus sur OK) : 1 2 3 puis 4, puis OK
-    touches("DPAD_UP", "DPAD_UP", "DPAD_UP", "DPAD_LEFT", "DPAD_LEFT", "DPAD_CENTER",   # 1
-            "DPAD_RIGHT", "DPAD_CENTER", "DPAD_RIGHT", "DPAD_CENTER",                   # 2, 3
-            "DPAD_DOWN", "DPAD_LEFT", "DPAD_LEFT", "DPAD_CENTER",                       # 4
-            "DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_CENTER")       # OK
-    time.sleep(1.5)
+    # 4) Le bon code, tapé touche par touche sur le pavé à l'écran avec les flèches, puis OK
+    time.sleep(2.8)   # le bandeau rouge du refus précédent s'efface
+    tape = 0
+    for chiffre in "1234":
+        if aller(chiffre):
+            adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
+            if attendre(lambda e, n=tape + 1: e.get("entered", 0) >= n, 3.0).get("entered", 0) >= tape + 1: tape += 1
+    if tape != 4: ligne("KO", "Bon code tapé aux flèches sur le pavé", "%d chiffre(s) pris sur 4 : %s" % (tape, etat_pave()))
+    if aller("OK"): adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
+    fin = time.time() + 5
+    while time.time() < fin and pad_ouvert().get("pin"): time.sleep(0.25)
     p = pad_ouvert()
     ligne("OK" if not p.get("pin") else "KO", "Bon code après refus : pavé fermé", "" if not p.get("pin") else p)
 

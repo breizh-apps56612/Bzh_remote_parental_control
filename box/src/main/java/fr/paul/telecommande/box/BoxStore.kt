@@ -176,6 +176,14 @@ class BoxStore private constructor(context: Context) {
     @Synchronized fun lastProfile(): String? = prefs.getString("lastProfile", null)
 
     /** Démarrage de la box : vrai une seule fois par démarrage (l'heure du démarrage est mémorisée). */
+    /** Correction de l'heure de la TV changée à la main (voir ClockGuard), gardée d'un démarrage à l'autre. */
+    @Synchronized fun clockOffset(): Long = prefs.getLong("clockOffset", 0L)
+    @Synchronized fun setClockOffset(ms: Long) { if (prefs.getLong("clockOffset", 0L) != ms) prefs.edit().putLong("clockOffset", ms).apply() }
+
+    /** Dernier signe de vie de la protection (heure de confiance), pour signaler une coupure au retour. */
+    @Synchronized fun aliveAt(): Long = prefs.getLong("aliveAt", 0L)
+    @Synchronized fun setAliveAt(t: Long) = prefs.edit().putLong("aliveAt", t).apply()
+
     @Synchronized fun isNewBoot(bootAt: Long): Boolean {
         val old = prefs.getLong("bootAt", 0L)
         if (kotlin.math.abs(old - bootAt) < 60_000L) return false

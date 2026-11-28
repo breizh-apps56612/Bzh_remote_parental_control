@@ -7,6 +7,7 @@
   python3 boxcli.py nocert                 → vérifie que la box refuse une connexion sans certificat
   python3 boxcli.py flood 12               → ouvre N connexions muettes puis tente « status » (test de blocage)
   python3 boxcli.py profond 5000           → envoie un JSON imbriqué N fois (la Box doit refuser sans planter)
+  python3 boxcli.py ecoute 30              → reste abonné 30 s et affiche les événements de la Box (alertes au parent)
 Stress test (résultat en JSON sur une ligne) :
   python3 boxcli.py rafale 300             → N « status » d'affilée sur une connexion (réponses, temps médian / p95)
   python3 boxcli.py parallele 6 50         → C téléphones appairés en même temps, N commandes chacun
@@ -196,6 +197,21 @@ if __name__ == "__main__":
     elif cmd in ("rafale", "parallele", "poubelle", "fuzz_rules", "pair_spam"):
         a = [int(x) for x in sys.argv[2:]]
         print(json.dumps({"rafale": rafale, "parallele": parallele, "poubelle": poubelle, "fuzz_rules": fuzz_rules, "pair_spam": pair_spam}[cmd](*a), ensure_ascii=False))
+    elif cmd == "ecoute":  # ecoute N : reste abonné N secondes et affiche chaque événement poussé par la Box (une ligne JSON)
+        import select
+        n = float(sys.argv[2]) if len(sys.argv) > 2 else 30
+        fin = time.time() + n; buf = b""
+        try:
+            s, _ = conn(); s.sendall(b'{"id":"1","cmd":"subscribe"}\n')
+            while time.time() < fin:
+                if not s.pending() and not select.select([s], [], [], 1.0)[0]: continue
+                d = s.recv(65536)
+                if not d: print('{"fin": "connexion fermée par la Box"}', flush=True); break
+                buf += d
+                while b"\n" in buf:
+                    l, buf = buf.split(b"\n", 1)
+                    print(l.decode(errors="replace").strip(), flush=True)
+        except Exception as e: print(json.dumps({"fin": "erreur : %s" % e}), flush=True)
     elif cmd == "profond":  # message JSON très imbriqué : la Box doit refuser sans planter
         n = int(sys.argv[2]) if len(sys.argv) > 2 else 5000
         s, _ = conn(); f = s.makefile("rwb")
