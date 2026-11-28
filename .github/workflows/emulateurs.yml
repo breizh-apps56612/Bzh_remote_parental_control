@@ -26,7 +26,7 @@ on:
       api_phone:
         description: "Version Android du téléphone (API)"
         type: choice
-        options: [ "30", "29", "33", "34" ]
+        options: [ "30", "28", "29", "33", "34" ]
         default: "30"
       stress:
         description: "Stress test complet (≈ 25 min de plus)"
@@ -80,11 +80,20 @@ jobs:
         env:
           APK_PHONE: app/build/outputs/apk/release/app-release.apk
           APK_BOX: box/build/outputs/apk/release/box-release.apk
-          API_TV: ${{ inputs.api_tv || '30' }}
-          API_PHONE: ${{ inputs.api_phone || '30' }}
+          IN_API_TV: ${{ inputs.api_tv || '' }}
+          IN_API_PHONE: ${{ inputs.api_phone || '' }}
+          REF_NAME: ${{ github.ref_name }}
           OUT: ${{ runner.temp }}/emu-resultats
           STRESS: ${{ (inputs.stress == 'oui' || startsWith(github.ref_name, 'stress/') || contains(github.event.head_commit.message, '[stress]')) && '1' || '0' }}
-        run: bash tools/analyse/ci-emulateurs.sh
+        # Versions Android : choix manuel, sinon nom de branche « …/api-<TV>-<téléphone> » (ex. stress/api-28-28), sinon 30.
+        # Liste fermée : toute autre valeur est ignorée (pas d'injection par le nom de branche).
+        run: |
+          API_TV=${IN_API_TV:-30}; API_PHONE=${IN_API_PHONE:-30}
+          if [[ -z "$IN_API_TV" && "$REF_NAME" =~ api-(28|29|30|33|34)-(28|29|30|33|34)($|[^0-9]) ]]; then
+            API_TV=${BASH_REMATCH[1]}; API_PHONE=${BASH_REMATCH[2]}
+          fi
+          export API_TV API_PHONE
+          bash tools/analyse/ci-emulateurs.sh
 
       - name: Résumé
         if: always()
