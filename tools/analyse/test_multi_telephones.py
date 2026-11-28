@@ -88,20 +88,19 @@ def appairer_b():
         ligne("INFO", "Code de B mal lu, nouvel essai", "essai %d (lu : %s)" % (essai, code))
     return False
 
-def abonne(ident, evenements, stop):
-    """Lien permanent d'un téléphone (comme BoxLink) : garde les événements reçus de la TV."""
+def abonne(ident, evenements, prise):
+    """Lien permanent d'un téléphone (comme BoxLink) : garde les événements reçus de la TV.
+    Lecture sans délai d'attente (un délai rendrait le fichier illisible) : on s'arrête en fermant la prise."""
     tel(ident)
     try:
-        s, _ = boxcli.conn(); f = s.makefile("rwb")
-        boxcli.send(f, "subscribe"); s.settimeout(1)
-        while not stop.is_set():
-            try: l = f.readline()
-            except Exception: continue
+        s, _ = boxcli.conn(); prise.append(s); f = s.makefile("rwb")
+        boxcli.send(f, "subscribe"); s.settimeout(None)
+        while True:
+            l = f.readline()
             if not l: break
             try: evenements.append(json.loads(l))
             except Exception: pass
-        s.close()
-    except Exception as e: evenements.append({"erreur": str(e)})
+    except Exception as e: evenements.append({"erreur": str(e)[:80]})
 
 try:
     # ---------- 1. Code parent de A rangé à part, règles partagées sans code ----------
@@ -143,13 +142,19 @@ try:
         time.sleep(1); touches("BACK")
 
     # ---------- 4. Une seule version des règles, partagée ----------
-    ev, stop = [], threading.Event()
-    t = threading.Thread(target=abonne, args=(ID_A, ev, stop), daemon=True); t.start(); time.sleep(2)
+    ev, prise = [], []
+    t = threading.Thread(target=abonne, args=(ID_A, ev, prise), daemon=True); t.start(); time.sleep(3)
     v0 = regles_b.get("version", 0)
     nouv = dict(regles_b); nouv["enabled"] = False; nouv["dailyTotalMin"] = 75; nouv["version"] = int(time.time() * 1000)
     r = appel(ID_B, "set_rules", rules=nouv, base=v0); v1 = r.get("version", 0)
     verif(r.get("ok") is True and not r.get("conflict") and v1 > v0, "Changement fait sur B accepté par la TV", "v%s → v%s" % (v0, v1))
-    time.sleep(3); stop.set(); t.join(5)
+    for _ in range(20):
+        if any(e.get("event") == "rules" for e in ev): break
+        time.sleep(0.5)
+    for x in prise:
+        try: x.close()
+        except Exception: pass
+    t.join(5)
     recu = [e for e in ev if e.get("event") == "rules"]
     verif(any(e.get("version") == v1 for e in recu), "Changement de B signalé tout de suite à A", "%d événement(s)" % len(recu))
     g = appel(ID_A, "get_rules"); ra = g.get("rules") or {}
