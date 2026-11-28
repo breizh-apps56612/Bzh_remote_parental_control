@@ -80,6 +80,10 @@ def serveur(dossier):
 
 
 def main():
+    # Console de Windows (cp1252) : ✅ et ❌ s'écrivent en UTF-8
+    for flux in (sys.stdout, sys.stderr):
+        try: flux.reconfigure(encoding="utf-8", errors="replace")
+        except Exception: pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--systeme", required=True, choices=sorted(COMBINAISONS))
     ap.add_argument("--site", default="site")
@@ -118,9 +122,16 @@ def main():
             page = ctx.new_page()
             erreurs = []
             page.on("pageerror", lambda e: erreurs.append("script : " + str(e)[:120]))
-            page.on("console", lambda m: erreurs.append("console : " + m.text[:120]) if m.type == "error" and "favicon" not in m.text else None)
+            def console(m):   # erreur de la console, avec l'adresse en cause (le texte de Chrome ne la donne pas)
+                if m.type != "error": return
+                ou = (m.location or {}).get("url", "") if isinstance(m.location, dict) else ""
+                if re.search(r"\.apk$|version\.json", ou): return
+                erreurs.append("console : %s%s" % (m.text[:100], (" (" + ou[-60:] + ")") if ou else ""))
+            page.on("console", console)
+            # Réponses en erreur (404…) : adresse exacte
+            page.on("response", lambda r: erreurs.append("réponse %d : %s" % (r.status, r.url[-80:])) if r.status >= 400 and not re.search(r"\.apk$|version\.json", r.url) else None)
             # APK et version.json ne sont pas dans le dépôt (publiés à part) : leurs liens sont vérifiés, pas leur téléchargement
-            page.on("requestfailed", lambda r: erreurs.append("chargement raté : " + r.url[-80:]) if not re.search(r"\.apk$|version\.json|favicon", r.url) else None)
+            page.on("requestfailed", lambda r: erreurs.append("chargement raté : " + r.url[-80:]) if not re.search(r"\.apk$|version\.json", r.url) else None)
             try:
                 rep = page.goto(url, wait_until="load", timeout=60_000)
                 # Descente jusqu'en bas (images chargées à la demande), puis retour en haut
@@ -155,7 +166,7 @@ def main():
         f.write("# Site sur %s\n\n| | Navigateur · écran | Détail |\n|---|---|---|\n" % nom_sys)
         f.write("\n".join(lignes) + "\n\n")
         f.write("**Tout est vert.**\n" if not echecs else "**%d combinaison(s) en échec.**\n" % echecs)
-    json.dump(resultats, open(os.path.join(a.out, "site.json"), "w"), ensure_ascii=False, indent=1)
+    json.dump(resultats, open(os.path.join(a.out, "site.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     sys.exit(1 if echecs else 0)
 
 
