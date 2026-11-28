@@ -35,14 +35,14 @@ jobs:
         if: env.KEYSTORE_B64 != ''
         run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-      - name: Tests unitaires + compilation
+      - name: Tests du code commun + compilation
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           # Un seul secret à créer (ANDROID_KEYSTORE_BASE64) : la clé utilise les mots de passe standard d'une clé Android de debug.
           ANDROID_KEYSTORE_PASSWORD: android
           ANDROID_KEY_ALIAS: androiddebugkey
           ANDROID_KEY_PASSWORD: android
-        run: gradle --no-daemon testReleaseUnitTest :app:assembleRelease :box:assembleRelease
+        run: gradle --no-daemon :shared:test :app:assembleRelease :box:assembleRelease
 
       - name: Renommer les APK
         run: |

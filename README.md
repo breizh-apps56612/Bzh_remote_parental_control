@@ -57,7 +57,7 @@ Il faut le SDK Android 34 (`ANDROID_HOME`). Les APK officiels sont signés avec 
 
 Les APK officiels sont compilés, testés et signés par GitHub Actions à chaque envoi sur `main` (onglet **Actions** › dernier run › **Artifacts**). La clé de signature y est un secret du dépôt, invisible et inaccessible aux copies du dépôt. Les numéros de version sont fixés dans `app/build.gradle.kts` et `box/build.gradle.kts`.
 
-Chaque envoi passe par le build Android (APK signés et tests Robolectric).
+Chaque envoi passe par le build Android (APK signés et tests du code commun).
 
 ## Revenir en arrière (refonte 2.5)
 

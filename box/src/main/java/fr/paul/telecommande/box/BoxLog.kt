@@ -55,7 +55,6 @@ object BoxLog {
      * puis la boucle repart, au lieu d'arrêter l'appli et donc la protection.
      */
     private fun gardeFilPrincipal() {
-        if (Build.FINGERPRINT == "robolectric") return   // tests sur ordinateur : la boucle est pilotée par le test
         val main = android.os.Looper.getMainLooper()
         android.os.Handler(main).post {
             while (true) {

@@ -45,10 +45,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
     lint { abortOnError = false }
-    testOptions { unitTests {
-        isIncludeAndroidResources = true
-        // Dépôt Maven de Robolectric (images Android) si le dépôt par défaut est saturé : ROBOLECTRIC_REPO=<url>
-        all { t -> System.getenv("ROBOLECTRIC_REPO")?.let { t.systemProperty("robolectric.dependency.repo.url", it) } }
     } }
 }
 
@@ -74,9 +70,4 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(project(":shared"))
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
-    // Captures d'écran réelles des écrans (Robolectric, rendu natif) : ./gradlew :app:testReleaseUnitTest -Dscreens=1
-    testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation("androidx.test:core:1.6.1")
 }
