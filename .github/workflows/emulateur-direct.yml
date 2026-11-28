@@ -47,16 +47,49 @@ jobs:
           gradle-version: "8.7"
           cache-read-only: true
 
-      # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
-      - name: Compiler les APK (clé de debug jetable)
-        run: gradle --no-daemon :app:assembleRelease :box:assembleRelease
+      # Mêmes émulateurs « fantômes » que le banc (cache de main) : réveil en quelques secondes au lieu de 80 s à froid.
+      - name: Versions Android
+        run: '{ echo "API_TV=30"; echo "API_PHONE=30"; } >> "$GITHUB_ENV"'
 
-      - name: Activer KVM (accélération des émulateurs)
+      # Outils de la page en direct (écrans virtuels, VNC, Caddy, tunnel) installés EN FOND pendant le reste.
+      - name: Activer KVM + outils en fond
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null
+          nohup bash tools/analyse/direct.sh outils > "$RUNNER_TEMP/outils.log" 2>&1 &
+
+      # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
+      - name: Compiler les APK en fond (clé de debug jetable)
+        run: |
+          nohup bash -c 'gradle --no-daemon :app:assembleRelease :box:assembleRelease > "$RUNNER_TEMP/gradle.log" 2>&1; echo $? > "$RUNNER_TEMP/gradle.rc"' >/dev/null 2>&1 &
+
+      - name: Version de l'émulateur
+        run: |
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "emulator" "platform-tools" >/dev/null
+          rev=$(grep -oP '<major>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<minor>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1).$(grep -oP '<micro>\K[0-9]+' "$ANDROID_HOME/emulator/package.xml" | head -1)
+          { echo "EMU_REV=$rev"; echo "SDK=$ANDROID_HOME"; echo "ANDROID_AVD_HOME=$RUNNER_TEMP/avd"; } >> "$GITHUB_ENV"
+
+      # Lecture seule : les fantômes sont créés et tenus à jour par le banc normal (même clé que emulateurs.yml).
+      - name: Récupérer les émulateurs figés (cache)
+        id: fantomes
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ env.SDK }}/system-images/android-${{ env.API_PHONE }}/default
+            ${{ env.SDK }}/system-images/android-${{ env.API_TV }}/android-tv
+            ${{ runner.temp }}/avd
+            ~/.android/adbkey
+            ~/.android/adbkey.pub
+          key: fantomes-v3-emu${{ env.EMU_REV }}-tel${{ env.API_PHONE }}-tv${{ env.API_TV }}-${{ hashFiles('tools/analyse/emu-lib.sh') }}
+
+      - name: Attendre la compilation
+        run: |
+          for i in $(seq 1 600); do [ -f "$RUNNER_TEMP/gradle.rc" ] && break; sleep 1; done
+          tail -n 25 "$RUNNER_TEMP/gradle.log"
+          [ "$(cat "$RUNNER_TEMP/gradle.rc" 2>/dev/null)" = 0 ]
 
       - name: Ouvrir (lien dans le résumé)
         timeout-minutes: 20
@@ -65,6 +98,7 @@ jobs:
           APK_PHONE: app/build/outputs/apk/release/app-release.apk
           APK_BOX: box/build/outputs/apk/release/box-release.apk
           OUT: ${{ runner.temp }}/direct
+          EMU_MODE: ${{ steps.fantomes.outputs.cache-hit == 'true' && 'instantane' || 'froid' }}
         run: bash tools/analyse/direct.sh ouvrir
 
       - name: Session en direct

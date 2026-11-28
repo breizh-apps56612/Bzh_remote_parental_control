@@ -14,16 +14,27 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$PWD/direct}; mkdir -p "$OUT/journaux" "$OUT/page"
 source "$HERE/emu-lib.sh"
 
+# --- Outils : écrans virtuels, VNC, noVNC (paquets Ubuntu), OCR ; cloudflared depuis le dépôt signé de Cloudflare ---
+# « direct.sh outils » les installe seuls (lancé en fond par le workflow pendant la compilation) ; « ouvrir » attend la fin.
+APT=(sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq)
+outils() {
+  sudo apt-get -o DPkg::Lock::Timeout=300 update -qq
+  "${APT[@]}" xvfb x11vnc novnc websockify caddy tesseract-ocr >/dev/null
+  if ! command -v cloudflared >/dev/null; then
+    curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+    echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared $(lsb_release -cs) main" \
+      | sudo tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
+    sudo apt-get -o DPkg::Lock::Timeout=300 update -qq && "${APT[@]}" cloudflared >/dev/null
+  fi
+  touch "${RUNNER_TEMP:-/tmp}/outils-ok"
+}
+if [ "${1:-}" = outils ]; then outils; exit 0; fi
+
 [ -n "${MOT_DE_PASSE:-}" ] || { echo "::error::Créez d'abord le secret EMULATEUR_MOT_DE_PASSE (Settings › Secrets and variables › Actions)."; exit 1; }
 [ ${#MOT_DE_PASSE} -ge 12 ] || { echo "::error::Le mot de passe doit faire au moins 12 caractères."; exit 1; }
 
-# --- Outils : écrans virtuels, VNC, noVNC (paquets Ubuntu) ; cloudflared depuis le dépôt signé de Cloudflare ---
-sudo apt-get update -qq
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb x11vnc novnc websockify caddy >/dev/null
-curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared $(lsb_release -cs) main" \
-  | sudo tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
-sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cloudflared >/dev/null
+for i in $(seq 1 150); do [ -f "${RUNNER_TEMP:-/tmp}/outils-ok" ] && break; pgrep -f "direct.sh outils" >/dev/null || break; sleep 2; done
+[ -f "${RUNNER_TEMP:-/tmp}/outils-ok" ] || outils   # pas lancés en fond (ou ratés) : installation maintenant
 
 # --- Écrans virtuels : :1 téléphone (portrait), :2 TV (paysage) ---
 nohup Xvfb :1 -screen 0 1200x2160x24 -nolisten tcp > "$OUT/journaux/xvfb-tel.log" 2>&1 &
@@ -31,7 +42,10 @@ nohup Xvfb :2 -screen 0 1980x1160x24 -nolisten tcp > "$OUT/journaux/xvfb-tv.log"
 sleep 2
 
 # --- Émulateurs avec fenêtres, applis installées, protection Box activée ---
+# EMU_MODE=instantane (fantômes du cache) ou froid : fixé par le workflow ; si l'instantané est refusé, démarrage à froid
 EMU_FENETRE=1 DISPLAY_PH=:1 DISPLAY_TV=:2 emu_demarrer "$OUT/journaux" || { echo "::error::Les émulateurs n'ont pas démarré"; exit 1; }
+echo "Émulateurs prêts en $EMU_SECONDES s ($EMU_REVEIL)"
+echo "Émulateurs prêts en $EMU_SECONDES s ($([ "$EMU_REVEIL" = instantane ] && echo "réveil des fantômes" || echo "démarrage à froid"))." >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 emu_installer "$APK_PHONE" "$APK_BOX" || { echo "::error::Installation des applis impossible"; exit 1; }
 timeout 60 adb -s $TV shell monkey -p $PKG_TV -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1
 timeout 60 adb -s $PH shell monkey -p $PKG_PH -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
