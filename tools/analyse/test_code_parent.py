@@ -33,8 +33,11 @@ def textes_ecran(png=None):
             for n in w.get("nodes", []): t += [n.get("text", ""), n.get("desc", "")]
     except Exception as e: t.append("(dev_screen : %s)" % e)
     if png:
-        try: t.append(subprocess.run(["tesseract", png, "-", "-l", "eng"], capture_output=True, timeout=60).stdout.decode(errors="replace"))
-        except Exception: pass
+        # Deux lectures : le bandeau blanc sur rouge « Code refusé » n'est lu qu'en mode bloc (psm 6) ;
+        # sur Android 9 l'arbre d'accessibilité de nos fenêtres n'est pas rafraîchi, la capture fait foi
+        for psm in ("6", "11"):
+            try: t.append(subprocess.run(["tesseract", png, "-", "-l", "eng", "--psm", psm], capture_output=True, timeout=60).stdout.decode(errors="replace"))
+            except Exception: pass
     return " ".join(x for x in t if x)
 
 def ligne(etat, nom, detail=""): print("%s|%s|%s" % (etat, nom, str(detail).replace("|", "/").replace("\n", " ")[:160]), flush=True)
@@ -104,7 +107,7 @@ try:
     t = textes_ecran()
     if "Code refusé" not in t: t = textes_ecran(capture("05-tv-code-faux"))
     else: capture("05-tv-code-faux")
-    ok = e.get("refusedCount", 0) > avant_refus and ("Code refusé" in t or "Code refuse" in t) and "incorrect" in t
+    ok = e.get("refusedCount", 0) > avant_refus and "Code refus" in t and "incorrect" in t
     ligne("OK" if ok else "KO", "Code faux sur la TV : « Code refusé » affiché", "bandeau + « Code incorrect »" if ok else "%s %s" % (e, t[:100]))
 
     # 2) Code faux tapé sur le téléphone du parent pour cette demande
@@ -132,6 +135,17 @@ try:
     while time.time() < fin and pad_ouvert().get("pin"): time.sleep(0.25)
     p = pad_ouvert()
     ligne("OK" if not p.get("pin") else "KO", "Bon code après refus : pavé fermé", "" if not p.get("pin") else p)
+
+    # 4b) Paramètres quittés après le bon code : ils se reverrouillent tout de suite (Box 1.4.62)
+    adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(3)
+    adb("shell", "am", "start", "-a", "android.settings.SETTINGS")
+    fin = time.time() + 8; p = {}
+    while time.time() < fin:
+        p = pad_ouvert()
+        if p.get("pin"): break
+        time.sleep(0.5)
+    ligne("OK" if p.get("pin") else "KO", "Paramètres quittés puis rouverts : code redemandé", "" if p.get("pin") else "Paramètres ouverts sans code")
+    if p.get("pin"): adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
 
     # 5) Journal : le refus est noté, jamais les chiffres
     j = json.dumps(boxcli.call("diag"), ensure_ascii=False)

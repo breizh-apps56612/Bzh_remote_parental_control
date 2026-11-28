@@ -9,19 +9,19 @@ package fr.paul.telecommande.shared
  * Classe pure (sans Android) : testée avec une horloge simulée.
  */
 class OutageWatch(private val alertAfterMs: Long = 120_000L) {
-    private var since = 0L
+    private var since = -1L      // début des refus, -1 = aucun refus en cours
     private var alerted = false
 
     /** Échec de connexion. [refused] = la TV a refusé la connexion. Renvoie true s'il faut prévenir le parent maintenant. */
     @Synchronized fun failure(refused: Boolean, now: Long): Boolean {
-        if (!refused) { if (!alerted) since = 0L; return false }   // TV éteinte, en veille profonde ou hors du Wi-Fi
-        if (since == 0L) since = now
+        if (!refused) { if (!alerted) since = -1L; return false }   // TV éteinte, en veille profonde ou hors du Wi-Fi
+        if (since < 0L) since = now
         if (!alerted && now - since >= alertAfterMs) { alerted = true; return true }
         return false
     }
 
     /** Connexion réussie. Renvoie true si une alerte avait été envoyée (la protection est de retour). */
-    @Synchronized fun success(): Boolean { val was = alerted; since = 0L; alerted = false; return was }
+    @Synchronized fun success(): Boolean { val was = alerted; since = -1L; alerted = false; return was }
 
     companion object {
         /** « Connexion refusée » dans la chaîne des causes d'une erreur réseau. */

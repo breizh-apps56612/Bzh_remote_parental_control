@@ -17,7 +17,10 @@ box_pss()   { timeout 30 adb -s $TV shell dumpsys meminfo $PKG_TV 2>/dev/null | 
 # Plantages de la TV lus avant les plantages forcés (S10) et avant le redémarrage (S15), qui effacent ou faussent le journal
 plantages_tv() { # plantages_tv <nom du fichier> <libellé>
   timeout 30 adb -s $TV logcat -d -b crash > "$OUT/journaux/$1" 2>/dev/null
-  if grep -qE "FATAL EXCEPTION|Process: fr\.paul" "$OUT/journaux/$1"; then ko "$2" "voir journaux/$1"; else ok "$2"; fi
+  # Seules nos applis comptent (Android 9 : l'appli « Live Channels » de l'émulateur plante seule sur sa base de données)
+  local autres; autres=$(grep -oE "Process: [a-z0-9_.]+" "$OUT/journaux/$1" | grep -v "fr\.paul" | sort -u | cut -d' ' -f2 | tr '\n' ' ')
+  if grep -qE "Process: fr\.paul" "$OUT/journaux/$1"; then ko "$2" "voir journaux/$1"
+  else ok "$2" "$([ -n "$autres" ] && echo "(plantages hors de nos applis, dans l’émulateur : $autres)")"; fi
 }
 box_repond() { [[ $(cli status) == *'"ok": true'* ]]; }
 attendre_box() { # attendre_box <secondes max> → durée dans $ATTENTE ; 0 si la Box répond (appairée)
@@ -29,8 +32,11 @@ attendre_box() { # attendre_box <secondes max> → durée dans $ATTENTE ; 0 si l
 # (Android 11 : « Bound services » n'affiche que le libellé ; on exige donc : activé, au moins un service lié, absent des plantés)
 service_lie() {
   local d; d=$(timeout 30 adb -s $TV shell dumpsys accessibility 2>/dev/null | tr -d '\r')
-  grep -iE "enabled services" <<< "$d" | grep -q "GuardService" && grep -qiE "bound services:\{ *Service" <<< "$d" \
-    && ! grep -iE "crashed services" <<< "$d" | grep -q "GuardService"
+  echo "$d" > "$OUT/journaux/dumpsys-accessibilite.txt"
+  # Android 9 n'écrit pas la liste « Bound services » comme Android 11 : à défaut, la Box doit répondre (son serveur
+  # ne démarre qu'une fois le service de protection lié)
+  grep -iE "enabled services" <<< "$d" | grep -q "GuardService" && ! grep -iE "crashed services" <<< "$d" | grep -q "GuardService" \
+    && { grep -qiE "bound services:\{ *Service" <<< "$d" || box_repond; }
 }
 remettre_ports() {
   timeout 20 adb -s $TV forward tcp:7363 tcp:7363 >/dev/null 2>&1

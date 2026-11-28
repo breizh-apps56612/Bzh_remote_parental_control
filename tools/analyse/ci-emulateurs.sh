@@ -240,7 +240,9 @@ for d in $PH $TV; do
   timeout 30 adb -s $d logcat -d -b crash > "$OUT/journaux/plantages-$n.txt" 2>/dev/null
   # Journal limité aux applis testées (les émulateurs ne contiennent aucune donnée personnelle)
   timeout 30 adb -s $d logcat -d -v time 2>/dev/null | grep -iE "telecommande|AndroidRuntime" | tail -n 2000 > "$OUT/journaux/logcat-$n.txt"
-  if grep -qE "FATAL EXCEPTION.*|Process: fr\.paul" "$OUT/journaux/plantages-$n.txt"; then ko "Aucun plantage ($n)" "voir journaux/plantages-$n.txt"; else ok "Aucun plantage ($n)"; fi
+  autres=$(grep -oE "Process: [a-z0-9_.]+" "$OUT/journaux/plantages-$n.txt" | grep -v "fr\.paul" | sort -u | cut -d' ' -f2 | tr '\n' ' ')
+  if grep -qE "Process: fr\.paul" "$OUT/journaux/plantages-$n.txt"; then ko "Aucun plantage ($n)" "voir journaux/plantages-$n.txt"
+  else ok "Aucun plantage ($n)" "$([ -n "$autres" ] && echo "(plantages hors de nos applis, dans l’émulateur : $autres)")"; fi
 done
 
 rm -rf "$ID"   # la clé du téléphone de test ne quitte jamais le runner

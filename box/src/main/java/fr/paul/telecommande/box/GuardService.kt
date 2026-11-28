@@ -241,7 +241,11 @@ class GuardService : AccessibilityService() {
                 BoxLog.change("VU", "${label(ePkg)} · ${AccessibilityEvent.eventTypeToString(event.eventType)} : " +
                     (if (said.isBlank()) "rien" else if (fr.paul.telecommande.shared.RatingReader.isPlayerCue(said) || fr.paul.telecommande.shared.PlayButtons.isPlay(said)) "« ${said.take(80)} »" else "${said.length} car. (masqué)"))
             }
-            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            // Événement de nos propres écrans (assistant, pavé du code…) : jamais de lecture de l'élément source.
+            // Cette lecture interroge la fenêtre… sur notre propre fil principal, déjà occupé ici : il attend la fin du délai
+            // d'Android (plusieurs secondes) et l'écran ne répond plus (ANR vu sur Android 9 au banc, appuis au hasard).
+            val own = event.packageName?.toString() == packageName
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && !own) {
                 val label = listOf(event.text?.joinToString(" ").orEmpty(), (event.contentDescription ?: "").toString(),
                     runCatching { event.source?.let { nodeLabel(it) } }.getOrNull().orEmpty()).filter { it.isNotBlank() }.joinToString(" | ")
                 event.packageName?.toString()?.let { rememberChoice(it, label) }
@@ -252,7 +256,7 @@ class GuardService : AccessibilityService() {
                 if (play) main.post { playClicked(pkg!!) }
             }
             // Une zone de texte vient d'être sélectionnée : le téléphone peut ouvrir son clavier
-            if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && runCatching { event.source?.isEditable }.getOrNull() == true) {
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && !own && runCatching { event.source?.isEditable }.getOrNull() == true) {
                 val now = nowMs()
                 if (now - lastFieldPush > 2_000) {
                     lastFieldPush = now
@@ -274,6 +278,12 @@ class GuardService : AccessibilityService() {
         if (pkg == current) return
         current?.let { exitReport(it, pkg) }
         current = pkg
+        // Paramètres déverrouillés par le code parent : ils se reverrouillent dès qu'on en sort
+        // (avant : 5 minutes de libre accès, même après être revenu à l'accueil — l'enfant pouvait en profiter)
+        if (settingsUnlockedUntil > 0L && !ProtectedApps.isSettings(pkg) && !ProtectedApps.isInstaller(pkg)) {
+            settingsUnlockedUntil = 0L
+            BoxLog.log("CODE", "Paramètres quittés (${label(pkg)}) : de nouveau protégés")
+        }
         scheduleBadge(600)
         if (fr.paul.telecommande.shared.FilmApps.isFilmApp(pkg) && !progWatch) { progWatch = true; refreshEvents() }
         BoxLog.log("APPLI", "${label(pkg)} ($pkg)" + (className?.let { " · $it" } ?: ""))

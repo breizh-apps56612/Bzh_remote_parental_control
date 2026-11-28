@@ -93,7 +93,13 @@ try:
             if p.get("pin"): pad = p; break
             time.sleep(0.5)
         subprocess.run(["adb", "-s", TV, "exec-out", "screencap", "-p"], stdout=open(os.path.join(OUT, "captures", "10-tv-parametres-%s.png" % nom.split()[0].lower().replace("'", "")), "wb"), timeout=30)
-        ligne("OK" if pad else "KO", "Paramètres « %s » : code parent demandé" % nom, pad.get("title", "") if pad else "aucun pavé en 12 s")
+        if not pad:
+            # Pas de pavé : l'écran des Paramètres est-il vraiment à l'écran (contournement) ou ne s'est-il pas ouvert ?
+            act = adb("shell", "dumpsys", "activity", "activities")
+            reprise = next((l.strip() for l in act.splitlines() if "mResumedActivity" in l or "ResumedActivity:" in l), "")
+            if "settings" not in reprise.lower():
+                ligne("INFO", "Paramètres « %s » : code parent demandé" % nom, "écran non ouvert sur cet émulateur (%s)" % reprise[-60:]); continue
+        ligne("OK" if pad else "KO", "Paramètres « %s » : code parent demandé" % nom, pad.get("title", "") if pad else "écran ouvert sans code : %s" % reprise[-70:])
         if pad: adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
     adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(2)
 
