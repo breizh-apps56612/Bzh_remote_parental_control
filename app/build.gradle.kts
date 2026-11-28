@@ -45,7 +45,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
     lint { abortOnError = false }
-    } }
 }
 
 // L'appli Box est embarquée dans l'appli téléphone pour être installée sur la TV depuis le téléphone.

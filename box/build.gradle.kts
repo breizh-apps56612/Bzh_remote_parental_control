@@ -4,7 +4,6 @@ plugins {
 }
 
 android {
-    } }
     namespace = "fr.paul.telecommande.box"
     compileSdk = 34
 
