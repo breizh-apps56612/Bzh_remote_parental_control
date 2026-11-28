@@ -70,11 +70,6 @@ ul.ticks b{color:var(--ink)}
 ol{margin:0 0 6px;padding-left:1.25em;color:var(--soft)}li{margin:7px 0}
 code{background:#0b0b12;border:1px solid var(--stroke);border-radius:10px;padding:3px 10px;font-size:1.02em;color:#fff;white-space:nowrap}
 .compat{color:var(--muted);font-size:.95rem;margin-top:16px}
-.nfx{background:var(--surface);border:1px solid var(--stroke);border-radius:20px;padding:22px 26px;margin:40px 0 0}
-.nfx p{color:var(--soft)}
-.nfx ol{margin:14px 0 0;padding-left:22px;color:var(--soft)}
-.nfx ol li{margin:0 0 10px}
-.nfx ol b{color:var(--ink)}
 details{background:var(--surface);border:1px solid var(--stroke);border-radius:16px;padding:14px 18px;margin:10px 0}
 summary{cursor:pointer;font-weight:600}
 details p{color:var(--soft);margin:.6em 0 0}
@@ -133,7 +128,7 @@ small{color:var(--muted)}
       <h3>Appli par appli, des règles sur mesure</h3>
       <p>Chaque appli de la TV a ses propres règles, en plus du temps total. Vous choisissez pour chacune :</p>
       <ul class="ticks">
-        <li><b>Une limite par jour</b> : 45 min de YouTube, 1 h de Netflix…</li>
+        <li><b>Une limite par jour</b> : 45 min de YouTube, 1 h de Disney+…</li>
         <li><b>Des jours autorisés</b> : Disney+ seulement le week-end.</li>
         <li><b>Des horaires</b> : de 14 h à 18 h, pas avant l'école ni après le dîner.</li>
         <li><b>Un blocage complet</b> : Twitch interdite, sans possibilité de demander.</li>
@@ -142,7 +137,7 @@ small{color:var(--muted)}
       <p class="compat">Le temps se compte par enfant : avec deux profils, chacun a ses 45 min de YouTube. Le profil Parents n'a aucune limite.</p>
     </div>
     <div class="perapp-shots">
-      <figure><img src="applis.webp" width="420" height="427" loading="lazy" alt="Liste des applis de la TV avec leurs règles : Disney+ le week-end de 14 h à 18 h, Netflix 1 h par jour, Twitch bloquée, YouTube 45 min par jour, france.tv sans règle."><figcaption>Toutes les applis de la TV, chacune avec sa règle</figcaption></figure>
+      <figure><img src="applis.webp" width="420" height="355" loading="lazy" alt="Liste des applis de la TV avec leurs règles : Disney+ le week-end de 14 h à 18 h, Twitch bloquée, YouTube 45 min par jour, france.tv sans règle."><figcaption>Toutes les applis de la TV, chacune avec sa règle</figcaption></figure>
       <figure><img src="regle-appli.webp" width="420" height="776" loading="lazy" alt="Réglage de Disney+ : limite par jour, jours autorisés samedi et dimanche, horaires de 14 h à 18 h, bouton Bloquer cette appli."><figcaption>Disney+ : le week-end, de 14 h à 18 h</figcaption></figure>
     </div>
   </div>
@@ -165,18 +160,6 @@ small{color:var(--muted)}
   </div>
 
 
-  <div class="nfx" id="netflix">
-    <h3 style="margin-top:0">Netflix : l'âge se règle dans Netflix</h3>
-    <p>Sur Netflix, Contrat parental applique le temps d'écran, les horaires et le couvre-feu, mais <b>ne peut pas filtrer les programmes par âge</b>. Netflix dessine son écran d'une façon que les autres applis ne peuvent pas lire, même en mode accessibilité, et il ne publie pas ce qui est en cours de lecture. Sur Freebox, l'autre moyen de connaître le titre est masqué. Pour l'âge, on utilise donc le contrôle parental de Netflix, qui connaît la classification de chaque titre. À faire une fois, depuis l'appli Netflix du téléphone ou sur netflix.com : la limite d'âge ne se change pas depuis la TV.</p>
-    <ol>
-      <li><b>Créer le profil de l'enfant</b> : Mon Netflix › votre profil › Gérer les profils › Ajouter un profil, et cochez « Profil Enfant ». Sur la TV : écran de choix du profil › Ajouter un profil.</li>
-      <li><b>Choisir la limite d'âge</b> : sur netflix.com, Compte › Profils › Ajuster le contrôle parental › choisissez le profil de l'enfant. Netflix vérifie que c'est vous (mot de passe, ou code reçu par e-mail ou SMS). Choisissez le niveau de classification, puis Enregistrer. Vous pouvez aussi y bloquer des titres précis.</li>
-      <li><b>Verrouiller les profils adultes</b> : Gérer les profils › profil adulte › Verrouillage du profil › créez un code à 4 chiffres. Faites-le pour chaque profil adulte, sinon l'enfant n'a qu'à changer de profil.</li>
-      <li><b>Empêcher la création d'un nouveau profil</b> : dans le verrouillage du profil, activez l'option qui exige le code pour ajouter un profil.</li>
-      <li><b>Facultatif</b> : désactivez la lecture automatique des bandes-annonces dans les réglages du profil de l'enfant.</li>
-    </ol>
-    <p class="compat">Les noms des menus peuvent varier selon la version de Netflix. Aide officielle : <a href="https://help.netflix.com/fr/node/264">le contrôle parental sur Netflix</a>.</p>
-  </div>
 
   <h3 style="margin-top:56px">Et sur la TV, des écrans clairs pour les enfants</h3>
   <div class="gallery">
@@ -296,7 +279,6 @@ small{color:var(--muted)}
   <details><summary>C'est vraiment gratuit ?</summary><p>Oui. C'est un projet personnel, sans publicité ni abonnement, et le code est libre.</p></details>
   <details><summary>Pourquoi l'appli n'est-elle pas sur le Play Store ?</summary><p>Pour l'instant, elle se télécharge depuis ce site. Android demande donc d'autoriser l'installation : c'est normal pour une appli hors Play Store.</p></details>
   <details><summary>Et si l'enfant éteint le téléphone du parent ?</summary><p>Les règles sont sur la TV : elle les applique même quand le téléphone est éteint ou absent.</p></details>
-  <details><summary>Pourquoi Netflix n'est-il pas filtré par âge ?</summary><p>Netflix ne laisse aucune autre appli lire son écran ni savoir ce qui passe. Contrat parental y applique le temps et les horaires ; pour l'âge, réglez le contrôle parental de Netflix : <a href="#netflix">le guide est ici</a>.</p></details>
   <details><summary>Ma TV est-elle compatible ?</summary><p>Le contrôle parental fonctionne sur les box et TV Android TV / Google TV (Android 6 et plus). Il est testé sur Freebox Pop. La télécommande seule fonctionne avec beaucoup plus d'appareils.</p></details>
   <details><summary>Je trouve un bug, je fais comment ?</summary><p>Ouvrez un ticket sur <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control/issues">GitHub</a>, idéalement avec le journal de l'appli (menu ⋮ › Journal de diagnostic).</p></details>
 </section>
@@ -359,7 +341,7 @@ small{color:var(--muted)}
         <li><b>Transparent pour l'enfant</b> : la TV montre qui regarde, le temps qu'il reste et pourquoi c'est bloqué. Il peut demander du temps plutôt que contourner. Aucune caméra, aucun micro, aucune image de l'écran enregistrée côté TV.</li>
         <li><b>Contre la triche</b> : 5 codes faux imposent une pause sur la TV comme sur le téléphone, une empreinte ajoutée après coup n'est pas acceptée, les Paramètres de la TV sont protégés.</li>
         <li><b>Chaîne de build ouverte</b> : les APK sont compilés et signés par GitHub Actions à partir du code public (GPL-3.0).</li>
-        <li><b>Limites assumées</b> : une remise à zéro de la TV efface l'appli Box ; Netflix ne laisse pas lire son écran, donc pas de filtre par âge dedans ; le réseau local doit rester le vôtre (Wi-Fi protégé).</li>
+        <li><b>Limites assumées</b> : une remise à zéro de la TV efface l'appli Box ; le réseau local doit rester le vôtre (Wi-Fi protégé).</li>
       </ul></div>
   </div>
 </section>
