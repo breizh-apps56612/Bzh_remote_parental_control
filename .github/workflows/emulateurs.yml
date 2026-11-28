@@ -1,6 +1,6 @@
 name: Émulateurs (téléphone + TV)
 
-# Banc d'essai permanent : à chaque envoi sur n'importe quelle branche (ou à la main, onglet Actions), compile les deux applis,
+# Banc d'essai permanent (émulateurs figés en cache, réveil en quelques secondes) : à chaque envoi sur n'importe quelle branche (ou à la main, onglet Actions), compile les deux applis,
 # démarre un émulateur téléphone et un émulateur Android TV, et vérifie fonctionnement + sécurité.
 # Script : tools/analyse/ci-emulateurs.sh — résultats : résumé du run + artefact « emulateurs-resultats ».
 #
