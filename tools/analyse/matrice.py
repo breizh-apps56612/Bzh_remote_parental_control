@@ -168,3 +168,4 @@ if __name__ == "__main__":
         sys.stdout.write(resume(sys.argv[2]))
     else:
         raise SystemExit(__doc__)
+# Branche remplacée par matrice/box-1.4.67 (28/11/2026) : ce passage arrête l'ancienne matrice.
