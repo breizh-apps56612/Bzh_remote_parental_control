@@ -39,7 +39,9 @@ permissions:
 
 concurrency:
   group: emulateurs-${{ github.ref }}
-  cancel-in-progress: false   # le run en cours va au bout ; seul le dernier envoi en attente est gardé
+  # Hors main : un nouvel envoi sur la même branche annule le passage en cours (seul le dernier commit compte, plus de file d'attente).
+  # Sur main : le passage en cours va au bout.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   emulateurs:
@@ -63,16 +65,43 @@ jobs:
           gradle-version: "8.7"
           cache-read-only: true
 
-      # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
-      - name: Compiler les APK (clé de debug jetable)
-        run: gradle --no-daemon :app:assembleRelease :box:assembleRelease
+      # Versions Android : choix manuel, sinon nom de branche « …/api-<TV>-<téléphone> » (ex. stress/api-28-28), sinon 30.
+      # Liste fermée : toute autre valeur est ignorée (pas d'injection par le nom de branche).
+      - name: Versions Android et stress
+        env:
+          IN_API_TV: ${{ inputs.api_tv || '' }}
+          IN_API_PHONE: ${{ inputs.api_phone || '' }}
+          REF_NAME: ${{ github.ref_name }}
+          STRESS: ${{ (inputs.stress == 'oui' || startsWith(github.ref_name, 'stress/') || contains(github.event.head_commit.message, '[stress]')) && '1' || '0' }}
+        run: |
+          API_TV=${IN_API_TV:-30}; API_PHONE=${IN_API_PHONE:-30}
+          if [[ -z "$IN_API_TV" && "$REF_NAME" =~ api-(28|29|30|33|34)-(28|29|30|33|34)($|[^0-9]) ]]; then
+            API_TV=${BASH_REMATCH[1]}; API_PHONE=${BASH_REMATCH[2]}
+          fi
+          { echo "API_TV=$API_TV"; echo "API_PHONE=$API_PHONE"; echo "STRESS=$STRESS"; } >> "$GITHUB_ENV"
 
       - name: Activer KVM (accélération des émulateurs)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null
+
+      # Gain de temps : téléchargement des images Android et démarrage des émulateurs EN FOND, pendant la compilation.
+      # Le banc attend ensuite le fichier « pret » (ou « echec ») écrit par cette étape.
+      - name: Démarrer les émulateurs (en fond)
+        env:
+          OUT: ${{ runner.temp }}/emu-resultats
+          EMU_ETAT: ${{ runner.temp }}/emu-etat
+        run: |
+          mkdir -p "$OUT/journaux" "$EMU_ETAT"
+          nohup bash -c 'source tools/analyse/emu-lib.sh
+            if emu_demarrer "$OUT/journaux"; then echo "$EMU_SECONDES" > "$EMU_ETAT/pret"; else echo KO > "$EMU_ETAT/echec"; fi' \
+            > "$OUT/journaux/demarrage-emulateurs.txt" 2>&1 &
+          (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null) &
+
+      # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
+      - name: Compiler les APK (clé de debug jetable)
+        run: gradle --no-daemon :app:assembleRelease :box:assembleRelease
 
       # Stress test : « Run workflow » avec stress = oui, branche stress/…, ou [stress] dans le message du commit
       - name: Banc d'essai
@@ -80,20 +109,11 @@ jobs:
         env:
           APK_PHONE: app/build/outputs/apk/release/app-release.apk
           APK_BOX: box/build/outputs/apk/release/box-release.apk
-          IN_API_TV: ${{ inputs.api_tv || '' }}
-          IN_API_PHONE: ${{ inputs.api_phone || '' }}
-          REF_NAME: ${{ github.ref_name }}
           OUT: ${{ runner.temp }}/emu-resultats
-          STRESS: ${{ (inputs.stress == 'oui' || startsWith(github.ref_name, 'stress/') || contains(github.event.head_commit.message, '[stress]')) && '1' || '0' }}
-        # Versions Android : choix manuel, sinon nom de branche « …/api-<TV>-<téléphone> » (ex. stress/api-28-28), sinon 30.
-        # Liste fermée : toute autre valeur est ignorée (pas d'injection par le nom de branche).
+          EMU_ETAT: ${{ runner.temp }}/emu-etat
         run: |
-          API_TV=${IN_API_TV:-30}; API_PHONE=${IN_API_PHONE:-30}
-          if [[ -z "$IN_API_TV" && "$REF_NAME" =~ api-(28|29|30|33|34)-(28|29|30|33|34)($|[^0-9]) ]]; then
-            API_TV=${BASH_REMATCH[1]}; API_PHONE=${BASH_REMATCH[2]}
-          fi
-          export API_TV API_PHONE
-          bash tools/analyse/ci-emulateurs.sh
+          for i in $(seq 1 90); do command -v tesseract >/dev/null && break; sleep 2; done   # OCR du code d'appairage
+          EMU_FOND=1 bash tools/analyse/ci-emulateurs.sh
 
       - name: Résumé
         if: always()
