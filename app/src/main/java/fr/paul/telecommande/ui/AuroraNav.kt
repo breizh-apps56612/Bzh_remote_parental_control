@@ -8,7 +8,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -18,9 +17,9 @@ import fr.paul.telecommande.core.DeviceStore
 
 /**
  * Navigation de l'appli (2.5) partagée par les écrans principaux :
- * une barre flottante en pilule (Maison · Enfants · Activité · Réglages ; l'Aide est dans Réglages), l'onglet en cours sur une pastille indigo,
- * et au centre la touche « Télécommande » : un carré nuit (comme la télécommande, toujours sombre) avec son nom
- * écrit dessous. Volontairement, rien ici ne ressemble aux touches de la TV (Retour TV, Accueil TV, micro rond).
+ * une barre flottante en pilule (Maison · Enfants · Activité · Réglages ; l'Aide est dans Réglages), l'onglet en cours sur une pastille indigo.
+ * La télécommande s'ouvre depuis l'accueil (bouton « Télécommande » de la carte de la TV) : plus de touche au centre
+ * de la barre (retirée à la demande de Paul, téléphone 2.7.7).
  * La barre se range quand on fait défiler vers le bas et revient dès qu'on remonte.
  */
 object AuroraNav {
@@ -32,7 +31,7 @@ object AuroraNav {
     private const val KEY_KIDS = "kids_device"
 
     /** Hauteur réservée en bas du contenu pour ne pas passer sous la barre. */
-    fun bottomSpace(c: Context) = Ui.dp(c, 128)
+    fun bottomSpace(c: Context) = Ui.dp(c, 104)
 
     /**
      * TV « principale » : la dernière dont on a ouvert la télécommande, sinon la première box équipée, sinon le premier écran.
@@ -73,7 +72,7 @@ object AuroraNav {
         val root = FrameLayout(a).apply { setBackgroundResource(R.drawable.bg_screen) }
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
         val bar = bar(a, selected)
-        root.addView(bar, FrameLayout.LayoutParams(-1, Ui.dp(a, 112), Gravity.BOTTOM))
+        root.addView(bar, FrameLayout.LayoutParams(-1, Ui.dp(a, 88), Gravity.BOTTOM))
         (content as? android.widget.ScrollView)?.let { Motion.attach(it, bar) }
         return root
     }
@@ -115,39 +114,12 @@ object AuroraNav {
         }
         pill.addView(item(Tab.HOME, R.drawable.ic_house, "Maison"), LinearLayout.LayoutParams(0, -1, 1f))
         pill.addView(item(Tab.KIDS, R.drawable.ic_shield, "Enfants"), LinearLayout.LayoutParams(0, -1, 1f))
-        // Emplacement central : le nom de la touche Télécommande, écrit sous elle
-        pill.addView(TextView(c).apply {
-            text = "Télécommande"; textSize = 10.5f; typeface = Ui.bold; maxLines = 1
-            setTextColor(Ui.color(c, R.color.ink)); gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
-            setPadding(0, 0, 0, Ui.dp(c, 11))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(Ui.dp(c, 92), -1))
         pill.addView(item(Tab.ACTIVITY, R.drawable.ic_stats, "Activité"), LinearLayout.LayoutParams(0, -1, 1f))
         pill.addView(item(Tab.SETTINGS, R.drawable.ic_settings, "Réglages"), LinearLayout.LayoutParams(0, -1, 1f))
         frame.addView(pill, FrameLayout.LayoutParams(-1, Ui.dp(c, 72), Gravity.BOTTOM).apply {
             setMargins(Ui.dp(c, 14), 0, Ui.dp(c, 14), Ui.dp(c, 14))
         })
-        // Touche Télécommande : carré nuit à liseré menthe, icône de télécommande (le micro rond, lui, n'existe que sur la télécommande)
-        frame.addView(ImageButton(c).apply {
-            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x5534F5C5),
-                android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = Ui.dp(c, 22).toFloat(); setColor(Ui.color(c, R.color.hero_bg))
-                    setStroke(Ui.dp(c, 2), 0x6634F5C5)
-                }, null)
-            setImageResource(R.drawable.ic_remote); imageTintList = ColorStateList.valueOf(Ui.color(c, R.color.mint))
-            elevation = Ui.dp(c, 16).toFloat()
-            contentDescription = "Télécommande : ouvrir la télécommande de la TV"
-            setOnClickListener { openRemote(a) }
-            Motion.pressable(this, 0.92f)
-        }, FrameLayout.LayoutParams(Ui.dp(c, 64), Ui.dp(c, 64), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Ui.dp(c, 2) })
         return frame
-    }
-
-    /** Ouvre la télécommande de la TV principale (ou propose d'ajouter un appareil). */
-    fun openRemote(a: Activity) {
-        val d = primary(a)
-        if (d == null) { a.startActivity(Intent(a, MainActivity::class.java).putExtra(MainActivity.EXTRA_ADD, true).top()); return }
-        a.startActivity(Intent(a, RemoteActivity::class.java).putExtra(RemoteActivity.EXTRA_ID, d.id))
     }
 
     private fun Intent.top() = addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

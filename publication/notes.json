@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 213,
-    "notes": "Les boutons de volume du téléphone règlent le son de la TV seulement sur l'écran télécommande. Ailleurs, ils règlent à nouveau le son du téléphone."
+    "versionCode": 214,
+    "notes": "La barre du bas est plus simple : Maison, Enfants, Activité, Réglages. La télécommande s'ouvre depuis l'accueil, avec le bouton « Télécommande » de la carte de votre TV."
   },
   "box": {
     "versionCode": 183,
