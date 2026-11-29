@@ -431,6 +431,15 @@ while IFS='|' read -r etat nom detail; do
 done <<< "$sortie"
 grep -qE '^(OK|KO|INFO)\|' <<< "$sortie" || ko "Tests de la famille" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
 cap $TV 05-tv-famille
+if [[ ${GITHUB_REF_NAME:-} == vitrine/* ]]; then   # branche vitrine/… : captures du site (captures/vitrine-tv, vitrine-tablette)
+  sortie=$(ADB_TV=$TV ID_TV="$ID" ID_ENFANT="$ID_ENFANT" TV=127.0.0.1:7363 ENFANT=127.0.0.1:7365 PH=$PH CAPTURES="$OUT/captures" \
+    timeout 420 python3 -I "$HERE/test_famille.py" vitrine 2>&1)
+  echo "$sortie" > "$OUT/journaux/vitrine.txt"
+  while IFS='|' read -r etat nom detail; do
+    case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
+  done <<< "$sortie"
+  grep -qE '^(OK|KO|INFO)\|' <<< "$sortie" || ko "Vitrine du site" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+fi
 fi
 
 
