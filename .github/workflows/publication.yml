@@ -37,7 +37,6 @@ jobs:
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       SITE_ID: 3cdb5a0a-7c9f-4501-8c57-66c0c59d6cf9
       URL: https://telecommande-box.netlify.app
-      DIST: ${{ runner.temp }}/site-pret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,6 +47,7 @@ jobs:
       - name: Encore le dernier envoi de main ?
         id: dernier
         run: |
+          echo "DIST=$RUNNER_TEMP/site-pret" >> "$GITHUB_ENV"
           tete=$(gh api "repos/$REPO/commits/main" --jq .sha)
           if [ "$tete" != "$SHA" ]; then
             echo "suite=0" >> "$GITHUB_OUTPUT"
@@ -102,10 +102,9 @@ jobs:
 
       - name: Publier
         if: steps.utile.outputs.publier == '1'
-        working-directory: ${{ env.DIST }}
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-        run: npx -y netlify-cli@27.20.1 deploy --prod --no-build --dir . --site "$SITE_ID" --message "commit $SHA"
+        run: cd "$DIST" && npx -y netlify-cli@27.20.1 deploy --prod --no-build --dir . --site "$SITE_ID" --message "commit $SHA"
 
       - name: Contrôle en ligne
         if: steps.utile.outputs.publier == '1'
