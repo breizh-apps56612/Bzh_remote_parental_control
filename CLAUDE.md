@@ -41,4 +41,7 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - **Famille** (`shared/FamilySync.kt`) : la TV et les appareils des enfants partagent entre eux, sur le Wi-Fi, le temps du jour
   et le contrat de chaque enfant (liste donnée par le téléphone du parent, « set_family » ; échanges « family_sync »).
   Testée par la zone `famille` (`tools/analyse/test_famille.py`, TV + appli enfant via les redirections 7364 / 7366).
+- **Vitrine du site** (la famille) : envoi sur une branche `vitrine/…` → `test_famille.py vitrine` prend les vraies captures
+  `captures/vitrine-tv.png` (« Qui regarde ? ») et `captures/vitrine-tablette.png` (« Mon contrat », format tablette) de l'artefact
+  « tests-cibles », avec le même temps restant des deux côtés. Pour le site : `famille-tv.webp` 1280×720, `famille-tablette.webp` 600 px de large.
 - Rien de propre à Apple (ni appli iPhone/iPad, ni Mac, ni test Safari) : décision du 28/11/2026, Apple trop cher.
