@@ -7,7 +7,7 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 ### 1. Tests ciblés, à chaque envoi (`.github/workflows/tests.yml`, « Tests ciblés »)
 - Se lancent seuls sur toute branche et pull request du dépôt. On ne teste **que ce que la modification touche** :
   la carte `tools/analyse/zones.py` relie chaque fichier à ses zones (code-parent, multi, accueil, protection, activite,
-  menus, theme, appuis, site). Le **socle** (installation, démarrage, sécurité et appairage, plantages) passe toujours
+  menus, theme, appuis, enfant, site). Le **socle** (installation, démarrage, sécurité et appairage, plantages) passe toujours
   pour la partie testée (téléphone et/ou TV). Un fichier de l'appli **hors carte** lance tous les tests de son appli.
   Documentation seule : rien ne tourne.
 - Émulateurs « fantômes » (figés en cache, réveillés en quelques secondes ; ne pas modifier `tools/analyse/emu-lib.sh`
@@ -34,5 +34,8 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - Ne jamais monter d'émulateur local. Règles du banc : `timeout` sur chaque commande adb, aucun secret, aucune donnée personnelle.
 - Ce qui ne peut être vérifié qu'avec une vraie TV (Freebox, Oqee, télécommande Free) est signalé à part, à chaque fois.
 - Ce qui n'est pas testable sur une version d'Android (outil absent de l'émulateur) est noté « non testable », pas en échec.
-- Workflow **Build Android APK** (`build-android.yml`) : APK officiels signés + tests JUnit du code commun (`shared`).
+- Workflow **Build Android APK** (`build-android.yml`) : APK officiels signés (téléphone, Box, enfant) + tests JUnit du code commun (`shared`).
+- **Appli enfant** (module `enfant`, « Contrat parental Enfant », téléphones et tablettes Android 6+) : même protocole que la Box.
+  Testée sur l'émulateur téléphone après l'appli du parent (`tools/analyse/test_enfant.py`, zone `enfant`) ; ses écrans se lisent
+  par le protocole (`status` → `overlays`), jamais avec uiautomator (il suspend son service d'accessibilité).
 - Rien de propre à Apple (ni appli iPhone/iPad, ni Mac, ni test Safari) : décision du 28/11/2026, Apple trop cher.

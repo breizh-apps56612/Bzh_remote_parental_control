@@ -7,8 +7,11 @@ Gratuite, open source (GPL-3.0), sans compte, sans serveur, sans publicité.
 
 - **Site et téléchargement** : https://telecommande-box.netlify.app
 - **Téléphone** : Android 5.0 ou plus récent · **TV** : box ou téléviseur sous Android TV / Google TV (testé sur Freebox Player POP)
+- **Téléphone ou tablette d'un enfant** : Android 6.0 ou plus récent, avec l'appli « Contrat parental Enfant »
 
 ## Ce que fait l'appli
+
+- **Aussi sur le téléphone et la tablette des enfants** (téléphone 2.7.0 / appli enfant 1.0.0) : nouvelle appli « Contrat parental Enfant » pour Android 6 et plus. Les mêmes règles que sur la TV (temps d'écran par jour, couvre-feu, applis limitées ou bloquées, contrat, demandes de temps, code parent), réglées depuis le téléphone du parent avec les mêmes écrans. Le téléphone du parent la trouve seul sur le Wi-Fi et demande « À qui est cet appareil ? » : le contrat de l'enfant réglé pour la TV s'y applique tout de suite. Appeler, répondre, les SMS et le réveil restent toujours possibles, rien ne les recouvre. Tablette partagée : chacun choisit son prénom en la déverrouillant. Le temps se compte appareil par appareil.
 
 - **Interface « Aurora »** (téléphone 2.4.38) : barre de navigation Maison · Parental · Activité · Réglages avec la télécommande au centre ; accueil « en direct » de la TV principale et demandes de temps à accepter d'un geste ; écran Parental organisé par profil (temps par jour de chaque enfant réglable en un geste).
 - **Activité par profil** (téléphone 2.4.48 / TV 1.4.47) : l'écran Activité montre le temps, les applis et la semaine de l'enfant choisi (pastilles de profil), avec ses propres limites ; le profil parent n'a jamais de limite affichée.
@@ -50,12 +53,12 @@ Les données restent à la maison : sur la TV et les téléphones appairés, éc
 ## Compiler
 
 ```
-gradle :shared:testReleaseUnitTest :app:assembleRelease :box:assembleRelease
+gradle :shared:testReleaseUnitTest :app:assembleRelease :box:assembleRelease :enfant:assembleRelease
 ```
 
 Il faut le SDK Android 34 (`ANDROID_HOME`). Les APK officiels sont signés avec une clé qui **n'est pas** dans ce dépôt : un APK que vous compilez vous-même ne peut pas mettre à jour la version installée depuis le site (Android refuse une signature différente). C'est voulu, pour que personne ne puisse publier une fausse mise à jour.
 
-Les APK officiels sont compilés, testés et signés par GitHub Actions à chaque envoi sur `main` (onglet **Actions** › dernier run › **Artifacts**). La clé de signature y est un secret du dépôt, invisible et inaccessible aux copies du dépôt. Les numéros de version sont fixés dans `app/build.gradle.kts` et `box/build.gradle.kts`.
+Les APK officiels sont compilés, testés et signés par GitHub Actions à chaque envoi sur `main` (onglet **Actions** › dernier run › **Artifacts**). La clé de signature y est un secret du dépôt, invisible et inaccessible aux copies du dépôt. Les numéros de version sont fixés dans `app/build.gradle.kts`, `box/build.gradle.kts` et `enfant/build.gradle.kts`.
 
 Chaque envoi passe par le build Android (APK signés et tests du code commun) et par des **tests ciblés** sur émulateurs (workflow « Tests ciblés ») : seulement ce que la modification touche, d'après la carte `tools/analyse/zones.py`, plus un socle toujours vérifié (installation, démarrage, sécurité de l'appairage, plantages). Le test lent et profond (tous les Android, stress test, vidéos, tour des écrans, site) tourne seul la nuit (workflow « Veille de nuit ») et dépose son rapport dans un ticket « Veille de nuit » des Issues, ouvert seulement quand quelque chose casse. Aucun secret : les APK testés sont signés avec une clé jetable.
 

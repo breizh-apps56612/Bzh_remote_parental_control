@@ -361,7 +361,8 @@ class EnfantOverlays(private val ctx: Context) {
         who.show(onBack = if (cancelable) ({ who.close() }) else null) {
             column(Gravity.START) {
                 add(EnfantUi.label(ctx, java.text.SimpleDateFormat("EEEE · HH:mm", java.util.Locale.FRANCE).format(java.util.Date())))
-                add(EnfantUi.title(ctx, "Qui utilise la tablette ?", 28f), 6)
+                // « la tablette » sur un grand écran, « le téléphone » sur un téléphone partagé
+                add(EnfantUi.title(ctx, if (ctx.resources.configuration.smallestScreenWidthDp >= 600) "Qui utilise la tablette ?" else "Qui utilise le téléphone ?", 28f), 6)
                 var first: View? = null
                 profiles.forEach { p ->
                     val lock = needsPin(p)

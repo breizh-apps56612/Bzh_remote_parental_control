@@ -270,7 +270,7 @@ class HomeActivity : Activity() {
     }.getOrDefault(false)
 
     companion object {
-        private const val PAIR_HELP = "Dans l'appli Contrat parental du parent : Enfants › Ajouter le téléphone ou la tablette d'un enfant. " +
+        private const val PAIR_HELP = "Dans l'appli Contrat parental du parent : Ajouter un écran › Téléphone ou tablette d'un enfant. " +
             "Cet appareil apparaît tout seul (même Wi-Fi) et un code à 6 chiffres s'affiche ici."
     }
 }
