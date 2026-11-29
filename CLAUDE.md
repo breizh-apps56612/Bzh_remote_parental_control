@@ -23,6 +23,15 @@
   `CERTIFICAT` dans le script). Message « pas signé avec la clé officielle » = le secret `ANDROID_KEYSTORE_BASE64` manque
   ou est abîmé (Gradle a signé en silence avec une clé de debug jetable) : Paul le remet sur github.com › Settings › Secrets.
 
+## Recette : même porte, site à part
+- Branches `recette/…` (aujourd'hui `recette/simple`) : APK construits avec `-Precette` (paquets `.recette`, icône orange,
+  mises à jour lues sur le site de recette). Tests ciblés + build verts sur la branche → « Publication » publie sur
+  https://contrat-parental-recette.netlify.app (site 4ec04b33-0bf6-4488-bf56-f2000531b299), contrôle en ligne compris.
+- Directement en **stable** (pas de canal d'essai ni de veille de nuit pour la recette) : `build_site.py recette`,
+  toujours pris sur `main`, avec `site/` et `publication/notes.json` de la branche. Liens du site réécrits vers la recette.
+- Mêmes règles : `versionCode` plus grand que sur le site de recette + ses notes dans `publication/notes.json` de la branche.
+  Claude ne publie jamais la recette à la main non plus.
+
 ## Revenir en arrière après une mauvaise version
 Android refuse d'installer un `versionCode` plus petit, et `build_site.py` aussi : **on ne revient jamais à un ancien numéro,
 on publie la correction avec un numéro plus grand.**

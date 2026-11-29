@@ -8,19 +8,22 @@ name: Publication
 # Rien n'est publié si un test ou le build est rouge, si un envoi plus récent est arrivé sur main (il publiera),
 # ou si rien n'a changé (ni site/, ni numéro de version) depuis la dernière publication.
 # Secret nécessaire : NETLIFY_AUTH_TOKEN (jeton personnel Netlify).
+# Branches recette/… : même porte, vers le site de recette (contrat-parental-recette.netlify.app). Les applis de la
+# branche y vont directement en stable (pas de canal d'essai ni de veille), avec tools/build_site.py de main (mode recette)
+# et les notes publication/notes.json de la branche. Les liens du site sont réécrits vers le site de recette.
 on:
   workflow_run:
     workflows: ["Tests ciblés"]
     types: [completed]
-    branches: [main]
-  workflow_dispatch:   # à la main : publie le dernier commit de main (même règles : build vert)
+    branches: [main, "recette/**"]
+  workflow_dispatch:   # à la main : publie le dernier commit de la branche choisie (même règles : build vert)
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: publication
+  group: publication-${{ github.event.workflow_run.head_branch || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -36,8 +39,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-      SITE_ID: 3cdb5a0a-7c9f-4501-8c57-66c0c59d6cf9
-      URL: https://telecommande-box.netlify.app
+      BRANCHE: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+      RECETTE: ${{ startsWith(github.event.workflow_run.head_branch || github.ref_name, 'recette/') && '1' || '' }}
+      SITE_ID: ${{ startsWith(github.event.workflow_run.head_branch || github.ref_name, 'recette/') && '4ec04b33-0bf6-4488-bf56-f2000531b299' || '3cdb5a0a-7c9f-4501-8c57-66c0c59d6cf9' }}
+      URL: ${{ startsWith(github.event.workflow_run.head_branch || github.ref_name, 'recette/') && 'https://contrat-parental-recette.netlify.app' || 'https://telecommande-box.netlify.app' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,14 +50,14 @@ jobs:
           ref: ${{ env.SHA }}
           fetch-depth: 0
 
-      - name: Encore le dernier envoi de main ?
+      - name: Encore le dernier envoi de la branche ?
         id: dernier
         run: |
           echo "DIST=$RUNNER_TEMP/site-pret" >> "$GITHUB_ENV"
-          tete=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          tete=$(gh api "repos/$REPO/branches/$BRANCHE" --jq .commit.sha)
           if [ "$tete" != "$SHA" ]; then
             echo "suite=0" >> "$GITHUB_OUTPUT"
-            echo "Envoi plus récent sur main (${tete:0:7}) : c'est lui qui publiera." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Envoi plus récent sur $BRANCHE (${tete:0:7}) : c'est lui qui publiera." | tee -a "$GITHUB_STEP_SUMMARY"
           else echo "suite=1" >> "$GITHUB_OUTPUT"; fi
 
       - name: Jeton et dernière publication
@@ -92,8 +97,17 @@ jobs:
         id: prep
         if: steps.dernier.outputs.suite == '1'
         run: |
-          python3 -I tools/build_site.py publier "$RUNNER_TEMP/apk" "$DIST" | tee "$RUNNER_TEMP/prep.txt"
-          rc=${PIPESTATUS[0]}
+          if [ -n "$RECETTE" ]; then
+            # Recette : le script de main (canaux, signature) sur le site et les notes de la branche
+            git show origin/main:tools/build_site.py > "$RUNNER_TEMP/build_site.py"
+            SOURCE="$PWD" SITE_URL="$URL" python3 -I "$RUNNER_TEMP/build_site.py" recette "$RUNNER_TEMP/apk" "$DIST" | tee "$RUNNER_TEMP/prep.txt"
+            rc=${PIPESTATUS[0]}
+            # Liens du site (raccourcis affichés, téléchargements) vers le site de recette
+            find "$DIST" -name '*.html' -exec sed -i 's#telecommande-box\.netlify\.app#contrat-parental-recette.netlify.app#g' {} +
+          else
+            python3 -I tools/build_site.py publier "$RUNNER_TEMP/apk" "$DIST" | tee "$RUNNER_TEMP/prep.txt"
+            rc=${PIPESTATUS[0]}
+          fi
           { echo "### Préparation"; cat "$RUNNER_TEMP/prep.txt"; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
 

@@ -6,11 +6,15 @@
 
     python3 -I tools/build_site.py publier <dossier des APK du build> <sortie>    (workflow « Publication », le jour)
     python3 -I tools/build_site.py promouvoir <sortie>                            (veille de nuit verte)
+    python3 -I tools/build_site.py recette <dossier des APK du build> <sortie>    (branche recette/…, site de recette)
 
 publier : une appli dont le versionCode du build dépasse celui en ligne (stable et essai) part en ESSAI, avec ses notes
   (publication/notes.json, à écrire avec le numéro) et le commit ($SHA) ; le stable ne bouge pas.
 promouvoir : chaque version d'essai plus récente que le stable devient le stable (même fichier, même empreinte).
-Dans les deux cas, tout ce qui ne change pas est repris à l'identique depuis le site en ligne (Netlify remplace tout le
+recette : comme publier, mais directement dans les entrées stables (pas de canal d'essai ni de veille pour la recette).
+Variables : SITE_URL (site visé, prod par défaut) ; SOURCE (dossier du commit publié : site/ et publication/notes.json,
+  ce dépôt par défaut ; la recette lance ce script de main sur le dossier de sa branche).
+Dans tous les cas, tout ce qui ne change pas est repris à l'identique depuis le site en ligne (Netlify remplace tout le
 site à chaque publication). Écrit version.json (accents échappés), affiche ce qui change et « applis=… » dans $GITHUB_OUTPUT.
 Sortie : 0 = prêt ; 1 = erreur (notes manquantes, version plus petite qu'en ligne, APK pas signé avec la clé officielle,
   APK en ligne abîmé…).
@@ -28,7 +32,8 @@ import time
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BASE = "https://telecommande-box.netlify.app"
+SOURCE = pathlib.Path(os.environ.get("SOURCE") or ROOT)
+BASE = os.environ.get("SITE_URL") or "https://telecommande-box.netlify.app"
 # clé de version.json, motif de l'APK du build (artefact « Telecommande-apk »), fichier stable, fichier d'essai, nom lisible
 APPLIS = [
     ("box", "Telecommande-Box-TV-*.apk", "TelecommandeBox.apk", "TelecommandeBoxEssai.apk", "Box"),
@@ -96,15 +101,16 @@ def teste_cette_nuit(essai):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
-    if mode not in ("publier", "promouvoir"):
+    if mode not in ("publier", "promouvoir", "recette"):
         raise SystemExit(__doc__)
-    apks = pathlib.Path(sys.argv[2]) if mode == "publier" else None
+    apks = pathlib.Path(sys.argv[2]) if mode != "promouvoir" else None
     sortie = pathlib.Path(sys.argv[-1])
     if sortie.exists():
         shutil.rmtree(sortie)
-    shutil.copytree(ROOT / "site", sortie)
+    shutil.copytree(SOURCE / "site", sortie)
     en_ligne = json.loads(telecharger(f"{BASE}/version.json"))
-    notes = json.loads((ROOT / "publication/notes.json").read_text(encoding="utf-8"))
+    notes_json = SOURCE / "publication/notes.json"
+    notes = json.loads(notes_json.read_text(encoding="utf-8")) if notes_json.exists() else {}
     donnees, changes, erreurs = {}, [], []
     for cle, motif, nom, nom_essai, lisible in APPLIS:
         stable, essai = en_ligne.get(cle), en_ligne.get(cle + "_essai")
@@ -127,13 +133,19 @@ def main():
             elif stable and reprendre(stable, nom, sortie, erreurs, lisible):
                 donnees[cle] = stable
             continue
-        # ---- publier (le jour) : nouvelle version en essai ----
+        # ---- publier (le jour) : nouvelle version en essai ; recette : directement en stable ----
+        if mode == "recette":
+            essai, cible, fichier = None, cle, nom
+        else:
+            cible, fichier = cle + "_essai", nom_essai
         trouves = sorted(apks.glob(motif))
         if len(trouves) != 1:
             erreurs.append(f"{lisible} : APK du build introuvable ({motif})"); continue
         code, vname = version_apk(trouves[0])
         ref = max(stable["versionCode"] if stable else -1, essai["versionCode"] if essai else -1)
-        if stable and reprendre(stable, nom, sortie, erreurs, lisible):
+        if code <= ref and stable and reprendre(stable, nom, sortie, erreurs, lisible):
+            donnees[cle] = stable
+        elif code > ref and mode == "publier" and stable and reprendre(stable, nom, sortie, erreurs, lisible):
             donnees[cle] = stable
         if code > ref:
             signes = certificats(trouves[0])
@@ -145,12 +157,13 @@ def main():
             if note.get("versionCode") != code or not note.get("notes", "").strip():
                 erreurs.append(f"{lisible} {vname} ({code}) : notes à écrire dans publication/notes.json "
                                f"(\"{cle}\": {{\"versionCode\": {code}, \"notes\": \"…\"}})"); continue
-            shutil.copy(trouves[0], sortie / nom_essai)
-            donnees[cle + "_essai"] = {"versionCode": code, "versionName": vname, "url": f"{BASE}/{nom_essai}",
-                                       "sha256": hashlib.sha256((sortie / nom_essai).read_bytes()).hexdigest(),
-                                       "notes": note["notes"].strip(), "commit": os.environ.get("SHA", "")}
-            changes.append(cle + "_essai")
-            print(f"{lisible} {vname} ({code}) : publiée en essai (stable : {stable['versionName'] if stable else 'rien'})")
+            shutil.copy(trouves[0], sortie / fichier)
+            donnees[cible] = {"versionCode": code, "versionName": vname, "url": f"{BASE}/{fichier}",
+                              "sha256": hashlib.sha256((sortie / fichier).read_bytes()).hexdigest(),
+                              "notes": note["notes"].strip(), "commit": os.environ.get("SHA", "")}
+            changes.append(cible)
+            print(f"{lisible} {vname} ({code}) : publiée " + ("en recette" if mode == "recette" else
+                  f"en essai (stable : {stable['versionName'] if stable else 'rien'})"))
         elif code < ref:
             erreurs.append(f"{lisible} : le build ({vname}, {code}) est plus ancien qu'en ligne ({ref}) — augmenter versionCode")
         elif essai and reprendre(essai, nom_essai, sortie, erreurs, lisible + " (essai)"):
