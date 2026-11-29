@@ -29,7 +29,7 @@ data class Found(val host: String, val type: DeviceType, val name: String, val f
 class Discovery(private val context: Context) {
     companion object {
         /** Service annoncé par l'appli Contrat parental Enfant (même valeur que EnfantServer.SERVICE_TYPE). */
-        const val CHILD_SERVICE = "_contratenfant._tcp."
+        val CHILD_SERVICE = fr.paul.telecommande.shared.BoxProtocol.CHILD_SERVICE
     }
 
 

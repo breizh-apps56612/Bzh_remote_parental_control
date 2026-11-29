@@ -46,7 +46,7 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
     companion object {
         const val EXTRA_ID = "device_id"
         const val DOWNLOADER = "com.esaba.downloader"
-        const val BOX = "fr.paul.telecommande.box"
+        val BOX = "fr.paul.telecommande.box" + fr.paul.telecommande.shared.BoxProtocol.PACKAGE_SUFFIX
         val STORE = setOf("com.android.vending")
     }
 

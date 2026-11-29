@@ -9,6 +9,10 @@ android {
 
     defaultConfig {
         applicationId = "fr.paul.telecommande"
+        // Recette (gradle -Precette) : paquet et nom à part, installable à côté de la prod
+        val recette = providers.gradleProperty("recette").isPresent
+        if (recette) applicationIdSuffix = ".recette"
+        manifestPlaceholders["appLabel"] = if (recette) "Contrat parental (recette)" else "@string/app_name"
         minSdk = 21          // Android 5.0 : ~99 % des appareils en circulation
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
