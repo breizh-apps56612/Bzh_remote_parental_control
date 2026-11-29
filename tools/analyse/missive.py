@@ -8,6 +8,9 @@ Le dossier contient les artefacts téléchargés par .github/workflows/veille.ym
   banc/                 banc complet + stress sur Android 11 (resume.md, relance.txt si relancé)
   site/site-windows/, site/site-linux/   site dans les navigateurs (resume.md)
   tour/                 tour des écrans (telephone/ecrans.json, tv/ecrans.json, journaux/plantages-*.txt)
+  groupes/<groupe-…>/   un dossier par groupe d'appareils synchronisés (resume.md, meta.json, relance.txt si relancé)
+GROUPES_BLOQUANTS=1 : un groupe rouge rend la nuit rouge. Sinon (défaut, groupes en rodage depuis le 30/11/2026) : ses
+problèmes sont écrits à part, dans « Groupes en rodage », sans bloquer le passage des versions d'essai en stable.
 Variables : RESULTATS (résultat de chaque job, JSON de « needs »), RUN_URL, SHA, ESSAI (1 = essai réduit),
 VERSION_TEL, VERSION_BOX. Écrit « etat=vert » ou « etat=rouge » dans le fichier de sortie GitHub.
 Le rapport finit par un repère caché « veille-sha » : la veille suivante ne repasse pas si main n'a pas bougé.
@@ -49,7 +52,7 @@ def main():
     resultats = json.loads(os.environ.get("RESULTATS") or "{}")
     essai = os.environ.get("ESSAI") == "1"
     sha = os.environ.get("SHA", "")
-    lignes, casse, instable = [], [], []
+    lignes, casse, instable, rodage = [], [], [], []
 
     # --- 1. Tous les Android ---
     n0 = len(casse)
@@ -141,6 +144,37 @@ def main():
         casse.append("**Tour des écrans** : aucun écran relevé (job « %s »)" % res)
     arret(resultats, "tour", "Tour des écrans", casse, n0)
 
+    # --- 5. Groupes d'appareils synchronisés ---
+    bloquants = os.environ.get("GROUPES_BLOQUANTS") == "1"
+    cible = casse if bloquants else rodage
+    n0 = len(cible)
+    dg = os.path.join(racine, "groupes")
+    groupes = []
+    if os.path.isdir(dg):
+        for d in sorted(os.listdir(dg)):
+            p = os.path.join(dg, d)
+            if os.path.isdir(p):
+                r = lire_resume(p)
+                try: r["nom"] = json.load(open(os.path.join(p, "meta.json"), encoding="utf-8")).get("nom") or d
+                except (OSError, ValueError): r["nom"] = d.replace("groupe-", "")
+                groupes.append(r)
+    titre_g = "Groupes synchronisés" + ("" if bloquants else " (en rodage, pas compté)")
+    if groupes:
+        verts = sum(1 for r in groupes if r["resume"] and not r["ko"])
+        lignes.append("| %s | %s %d/%d groupes tout verts | TV, tablette, téléphones des enfants, un ou deux parents |" % (
+            titre_g, "✅" if verts == len(groupes) else "❌", verts, len(groupes)))
+        for r in groupes:
+            cible += ["**Groupe %s** : %s — %s" % (r["nom"], n, dd[:180]) for n, dd in r["ko"]]
+            if not r["resume"]:
+                cible.append("**Groupe %s** : pas de résultat (émulateurs pas démarrés ou passage arrêté)" % r["nom"])
+            elif r["relance"] and not r["ko"]:
+                (instable if bloquants else rodage).append("**Groupe %s** : rouge au premier passage, vert à la relance (%s)" % (r["nom"], r["relance"][:200]))
+    else:
+        res = job(resultats, "groupes")
+        lignes.append("| %s | ❌ aucun résultat | job : %s |" % (titre_g, res))
+        cible.append("**Groupes synchronisés** : aucun résultat (job « %s »)" % res)
+    arret(resultats, "groupes", "Groupes synchronisés", cible, n0)
+
     vert = not casse and not instable   # instable : pas d'échec compté, mais les versions d'essai ne passent pas en stable
     etat = "vert" if vert else ("rouge" if casse else "instable")
     jour = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=1))).strftime("%d/%m/%Y")
@@ -157,6 +191,8 @@ def main():
         if len(casse) > 60:
             out.append("- … et %d autre(s) : voir le passage complet." % (len(casse) - 60))
         out.append("")
+    if rodage:
+        out += ["### Groupes en rodage (problèmes écrits, nuit pas bloquée)", ""] + ["- " + c.replace("|", "/") for c in rodage[:40]] + [""]
     if instable:
         out += ["### Instable (rouge puis vert à la relance : pas d'essai → stable cette nuit)", ""] + ["- " + i.replace("|", "/") for i in instable[:30]] + [""]
     out.append("À vérifier de toute façon sur la vraie Freebox : Oqee et la télécommande Free (aucun émulateur ne les a).")
