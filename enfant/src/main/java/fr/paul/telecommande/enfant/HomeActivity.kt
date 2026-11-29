@@ -186,8 +186,9 @@ class HomeActivity : Activity() {
             c.addView(ring, LinearLayout.LayoutParams(dp(132), dp(132)))
             val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             t.addView(EnfantUi.heading(this, if (left == 0L) "C'est fini pour aujourd'hui" else if (left > 0) "Encore ${RulesEngine.fmt(left)}" else "Pas de limite de temps", 18f))
-            t.addView(EnfantUi.body(this, if (limit > 0) "${RulesEngine.fmt(used)} utilisées sur ${RulesEngine.fmt(limit)}. Tu seras prévenu 5 min avant la fin."
-                else "${RulesEngine.fmt(used)} d'écran aujourd'hui.", 14f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            val usedText = RulesEngine.fmtUsed(used)   // « 5 min utilisées » + « Encore 55 min » = 1 h
+            t.addView(EnfantUi.body(this, if (limit > 0) "$usedText utilisées sur ${RulesEngine.fmt(limit)}. Tu seras prévenu 5 min avant la fin."
+                else "$usedText d'écran aujourd'hui.", 14f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             c.addView(t, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(16) })
             root.add(c, 16)
             val lines = s.optJSONArray("lines")

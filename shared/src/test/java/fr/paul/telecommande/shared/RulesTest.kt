@@ -11,6 +11,14 @@ class RulesTest {
     private fun ctx(minute: Int = 15 * 60, day: Int = 2, used: Long = 0, total: Long = 0, bonus: Long = 0, totalBonus: Long = 0) =
         UsageContext(minute, day, used, total, bonus, totalBonus)
 
+    @Test fun usedAndLeftAddUpToTheLimit() {
+        val used = 5 * min + 2_000   // 5 min 02 s sur 1 h
+        assertEquals("5 min", RulesEngine.fmtUsed(used))
+        assertEquals("55 min", RulesEngine.fmt(60 * min - used))
+        assertEquals("0 min", RulesEngine.fmtUsed(40_000))
+        assertEquals("1 h 05", RulesEngine.fmtUsed(65 * min + 59_000))
+    }
+
     @Test fun disabledAllowsEverything() {
         val r = BoxRules(enabled = false, apps = mutableMapOf("yt" to AppRule(blocked = true)))
         assertEquals(Verdict.Allowed, RulesEngine.evaluate(r, "YouTube", r.apps["yt"], ctx()))
