@@ -60,6 +60,13 @@ object BoxLink {
                 var backoff = 5_000L
                 var misses = 0
                 val outage = fr.paul.telecommande.shared.OutageWatch()
+                // Historique : récupéré toutes les 15 min tant que le lien vit (et à chaque ouverture du lien, plus bas)
+                launch {
+                    while (isActive) {
+                        delay(15 * 60_000L)
+                        DeviceStore(ctx).get(d.id)?.let { dev -> runCatching { HistoryStore.collect(ctx, dev) } }
+                    }
+                }
                 while (isActive) {
                     val dev = DeviceStore(ctx).get(d.id) ?: break
                     if (!dev.hasBoxApp) break
@@ -67,6 +74,7 @@ object BoxLink {
                         syncRules(ctx, dev)
                         syncFamily(ctx, dev)
                         syncChannel(ctx, dev)
+                        launch { runCatching { HistoryStore.collect(ctx, dev) } }
                         withContext(Dispatchers.IO) {
                             val w = dev.words
                             DiagLog.log("BOX", "Lien avec ${dev.name} ouvert (alertes ${w.de})")
@@ -78,6 +86,7 @@ object BoxLink {
                                 when (ev.optString("event")) {
                                     "request" -> notifyRequest(ctx, dev, ev)
                                     "minutes" -> LiveMinutes.receive(ctx, dev, ev)
+                                    "history_request" -> DriverHub.scope.launch { answerHistory(ctx, dev, ev) }
                                     "rules" -> {
                                         // Règles changées depuis un autre téléphone : copie locale mise à jour
                                         val v = ev.optLong("version"); val ps = ParentalStore(ctx)
@@ -232,6 +241,27 @@ object BoxLink {
      * autres, pour partager directement entre eux le temps du jour et le contrat de chaque enfant, même ce téléphone
      * éteint ou absent. Envoyée seulement quand elle change (appareil ajouté, retiré, renommé, nouvelle adresse).
      */
+    /**
+     * L'appareil d'un enfant demande son historique (« Ma semaine ») : calculé ici, sur tous les écrans de la maison,
+     * et renvoyé à l'appareil. Seulement le temps de cet enfant, jamais celui des autres.
+     */
+    private suspend fun answerHistory(ctx: Context, d: Device, ev: JSONObject) {
+        val profile = ev.optString("profile").take(64)
+        val rules = ParentalStore(ctx).boxRules(d.id)
+        if (profile.isBlank() || rules.profiles.none { it.id == profile }) return
+        val now = System.currentTimeMillis()
+        val to = ev.optLong("to", now).coerceIn(0, now)
+        val from = ev.optLong("from").coerceIn(fr.paul.telecommande.shared.HistoryReport.keepFrom(now), to)
+        // Les séances du jour encore sur les écrans : récupérées d'abord, pour un total juste
+        kotlinx.coroutines.withTimeoutOrNull(4_000) {
+            DeviceStore(ctx).all().filter { it.hasBoxApp }.forEach { s -> runCatching { HistoryStore.collect(ctx, s) } }
+        }
+        val report = HistoryStore.childReport(ctx, profile, from, to).apply { remove("sessions") }
+        withContext(Dispatchers.IO) {
+            runCatching { BoxClient.of(ctx, d).call("history_reply", JSONObject().put("rid", ev.optString("rid")).put("report", report)) }
+        }
+    }
+
     /** Canal de mise à jour du téléphone (stable ou essai) transmis à l'écran ; ancienne appli : ignoré. */
     suspend fun syncChannel(ctx: Context, d: Device) {
         val essai = fr.paul.telecommande.shared.Updater.trial(ctx)

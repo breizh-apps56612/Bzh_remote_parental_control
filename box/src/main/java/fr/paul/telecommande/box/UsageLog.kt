@@ -68,6 +68,39 @@ class UsageLog private constructor(context: Context) : SQLiteOpenHelper(context,
         if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
     }
 
+    // ---------- Historique sur le téléphone parent : séances numérotées, envoyées puis effacées après réception ----------
+
+    /** Séances après le numéro [after], dans l'ordre, sauf [openId] (en cours). Étiquette posée par l'appelant. */
+    @Synchronized fun after(after: Long, max: Int, openId: Long): List<fr.paul.telecommande.shared.HistSession> {
+        val out = mutableListOf<fr.paul.telecommande.shared.HistSession>()
+        readableDatabase.rawQuery("SELECT id,pkg,start,end,profile FROM s WHERE id>? AND id<>? AND end>start ORDER BY id LIMIT ?",
+            arrayOf(after.toString(), openId.toString(), max.toString())).use { c ->
+            while (c.moveToNext()) out += fr.paul.telecommande.shared.HistSession(c.getLong(0), c.getString(1), "", c.getLong(2), c.getLong(3), c.getString(4) ?: "")
+        }
+        return out
+    }
+
+    @Synchronized fun byId(id: Long): fr.paul.telecommande.shared.HistSession? =
+        readableDatabase.rawQuery("SELECT id,pkg,start,end,profile FROM s WHERE id=?", arrayOf(id.toString())).use { c ->
+            if (c.moveToFirst()) fr.paul.telecommande.shared.HistSession(c.getLong(0), c.getString(1), "", c.getLong(2), c.getLong(3), c.getString(4) ?: "") else null
+        }
+
+    /** Séances finies avant [t] (candidates à l'effacement). */
+    @Synchronized fun endedBefore(t: Long): List<fr.paul.telecommande.shared.HistSession> {
+        val out = mutableListOf<fr.paul.telecommande.shared.HistSession>()
+        readableDatabase.rawQuery("SELECT id,pkg,start,end,profile FROM s WHERE end<? ORDER BY id", arrayOf(t.toString())).use { c ->
+            while (c.moveToNext()) out += fr.paul.telecommande.shared.HistSession(c.getLong(0), c.getString(1), "", c.getLong(2), c.getLong(3), c.getString(4) ?: "")
+        }
+        return out
+    }
+
+    @Synchronized fun deleteIds(ids: List<Long>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try { ids.chunked(400).forEach { part -> db.delete("s", "id IN (" + part.joinToString(",") + ")", null) }; db.setTransactionSuccessful() }
+        finally { db.endTransaction() }
+    }
+
     @Synchronized fun purgeBefore(t: Long) { writableDatabase.delete("s", "end<?", arrayOf(t.toString())) }
 
     fun totals(from: Long, to: Long): Map<String, Long> = Stats.totals(sessions(from, to), from, to)

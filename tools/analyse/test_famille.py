@@ -262,6 +262,19 @@ if ev:
 ev = minutes_poussees("enfant", 15, lambda e: (e.get("usage") or {}).get(LEO) is not None)
 verdict(ev is not None, "Direct : la tablette pousse ses minutes dès l'abonnement", "", "aucun événement « minutes »")
 
+# ---------- 3c. Historique : séances depuis le curseur, accusé de réception, rien d'envoyé deux fois ----------
+for qui, nom in (("tv", "la TV"), ("enfant", "la tablette")):
+    h = appel(qui, "history", after=0)
+    seances = h.get("sessions") or []
+    verdict(h.get("ok") and isinstance(h.get("sessions"), list), "Historique : %s donne ses séances au téléphone" % nom,
+            "%d séance(s) finie(s)%s" % (len(seances), " + 1 en cours" if h.get("open") else ""), json.dumps(h)[:120])
+    if seances:
+        upto = max(x[0] for x in seances)
+        appel(qui, "history_ack", upto=upto)
+        h2 = appel(qui, "history", after=upto)
+        verdict(h2.get("acked") == upto and all(x[0] > upto for x in h2.get("sessions") or []),
+                "Historique : %s garde l'accusé, rien de renvoyé deux fois" % nom, "jusqu'à la séance %d" % upto, json.dumps(h2)[:120])
+
 # ---------- 4. Sécurité : un appareil hors famille ne s'invite pas ----------
 vers("tv")   # téléphone de test de la TV : inconnu de l'appli enfant
 hote, port = APPAREILS["enfant"][0].split(":"); boxcli.HOST, boxcli.PORT = hote, int(port)

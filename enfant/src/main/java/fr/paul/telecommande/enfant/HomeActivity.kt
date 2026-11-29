@@ -24,6 +24,7 @@ import fr.paul.telecommande.enfant.EnfantUi.Style
 import fr.paul.telecommande.shared.PhonePins
 import fr.paul.telecommande.shared.PinThrottle
 import fr.paul.telecommande.shared.RulesEngine
+import org.json.JSONObject
 
 /**
  * L'écran de l'appli sur l'appareil de l'enfant.
@@ -214,11 +215,56 @@ class HomeActivity : Activity() {
             root.add(EnfantUi.button(this, if (pending) "Demande envoyée, en attente…" else "Demander du temps", Style.NIGHT) {
                 Toast.makeText(this, svc.requestFromHome(), Toast.LENGTH_LONG).show(); render()
             }.apply { isEnabled = !pending }, 20)
+            week(svc, s.optString("id"))
             root.add(EnfantUi.button(this, "Lire mon contrat", Style.TEXT) { svc.showContractNow() }, 8)
             if (s.optBoolean("shared")) root.add(EnfantUi.button(this, "Changer d'utilisateur", Style.SOFT) { svc.askWhoUses() }, 4)
         }
         root.add(EnfantUi.body(this, "Tes parents ont choisi ces règles. Si tu n'es pas d'accord, parle-en avec eux.", 13f, center = true), 18)
         root.add(EnfantUi.button(this, "Espace parent", Style.TEXT) { withPin { parentSpace() } }, 12)
+    }
+
+    // ---------- « Ma semaine » : l'historique est gardé sur le téléphone des parents, demandé à la demande ----------
+
+    /** Dernière réponse du téléphone des parents (profil, heure, rapport ou null s'il n'a pas répondu). */
+    private var weekAsked: Triple<String, Long, JSONObject?>? = null
+
+    private fun week(svc: EnfantService, profile: String) {
+        if (profile.isBlank()) return
+        val card = EnfantUi.card(this)
+        card.addView(EnfantUi.label(this, "Ma semaine", EnfantUi.MUTED))
+        val w = weekAsked?.takeIf { it.first == profile }
+        val report = w?.third
+        when {
+            w == null -> card.addView(EnfantUi.body(this, "Je demande au téléphone de tes parents…", 14f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            report == null -> card.addView(EnfantUi.body(this, "Ton historique s'affiche quand le téléphone de tes parents est à la maison.", 14f),
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            else -> {
+                val daily = report.optJSONArray("daily")
+                val from = report.optLong("from")
+                val days = java.text.SimpleDateFormat("EEE", java.util.Locale.FRANCE)
+                var total = 0L
+                if (daily != null) for (i in 0 until daily.length()) {
+                    val ms = daily.optLong(i); total += ms
+                    val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                    row.addView(EnfantUi.body(this, days.format(java.util.Date(fr.paul.telecommande.shared.HistoryReport.addDays(from, i))).replaceFirstChar { it.uppercase() }, 14f),
+                        LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(EnfantUi.heading(this, if (ms < 60_000) "—" else RulesEngine.fmt(ms), 14f))
+                    card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                }
+                card.addView(EnfantUi.heading(this, "En tout : ${RulesEngine.fmt(total)}", 16f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            }
+        }
+        root.add(card, 14)
+        // Une demande par ouverture de l'écran (le téléphone calcule la semaine sur tous les écrans de la maison)
+        if (w == null || System.currentTimeMillis() - w.second > 10 * 60_000L) {
+            val now = System.currentTimeMillis()
+            val from = fr.paul.telecommande.shared.HistoryReport.addDays(fr.paul.telecommande.shared.HistoryReport.startOfDay(now), -6)
+            weekAsked = Triple(profile, now, w?.third)
+            svc.askHistory(profile, from, now) { r ->
+                weekAsked = Triple(profile, System.currentTimeMillis(), r?.put("from", from) ?: w?.third)
+                if (!isFinishing) render()
+            }
+        }
     }
 
     // ---------- Espace parent (code parent) ----------

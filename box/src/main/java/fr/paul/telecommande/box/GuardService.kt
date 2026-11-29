@@ -56,7 +56,7 @@ class GuardService : AccessibilityService() {
     private var exempt: Set<String> = emptySet()
 
     private val tick = object : Runnable {
-        override fun run() { watchClock(); verifyForeground(); evaluate(); maybeOfferUpdate(); heartbeat(); familyTick(); liveTick(); main.postDelayed(this, 4_000) }
+        override fun run() { watchClock(); verifyForeground(); evaluate(); maybeOfferUpdate(); heartbeat(); familyTick(); liveTick(); historyTick(); main.postDelayed(this, 4_000) }
     }
 
     // ---------- Famille : téléphones et tablettes des enfants, temps et contrat partagés sur le Wi-Fi ----------
@@ -91,6 +91,69 @@ class GuardService : AccessibilityService() {
         }
         override fun countersChanged() { main.post { evaluate() } }
         override fun log(msg: String) = BoxLog.log("FAMILLE", msg)
+    }
+
+    // ---------- Historique sur le téléphone parent (fiche du 29/11/2026) ----------
+
+    private val ledger by lazy { fr.paul.telecommande.shared.HistoryLedger(store.family(K_LEDGER)) }
+    @Volatile private var lastPurge = 0L
+
+    /** Séances depuis le curseur du téléphone, la séance en cours à part (elle s'allonge encore). */
+    private fun history(after: Long, phoneFp: String): JSONObject {
+        val page = fr.paul.telecommande.shared.HistoryLedger.PAGE
+        val list = log.after(after.coerceAtLeast(0), page + 1, sessionId).filter { it.pkg !in exempt }
+        val open = sessionId.takeIf { it >= 0 }?.let { log.byId(it) }
+        return JSONObject().put("ok", true)
+            .put("sessions", JSONArray().apply { list.take(page).forEach { put(it.copy(label = label(it.pkg)).toJson()) } })
+            .put("more", list.size > page)
+            .put("open", open?.takeIf { it.pkg !in exempt }?.let { it.copy(label = label(it.pkg)).toJson() } ?: JSONObject.NULL)
+            .put("lost", ledger.lost)
+            .put("acked", ledger.acked(phoneFp))
+            .put("since", log.first() ?: JSONObject.NULL)
+    }
+
+    private fun historyAck(phoneFp: String, upto: Long) {
+        ledger.ack(phoneFp, upto, nowMs())
+        store.setFamily(K_LEDGER, ledger.toJson())
+    }
+
+    /** Toutes les heures : séances reçues par tous les téléphones depuis 24 h (ou vieilles de 7 jours) effacées. */
+    private fun historyTick() {
+        val t = SystemClock.elapsedRealtime()
+        if (t - lastPurge < 3_600_000L) return
+        lastPurge = t
+        Thread { runCatching { purgeHistory() } }.apply { isDaemon = true }.start()
+    }
+
+    @Synchronized
+    private fun purgeHistory() {
+        val now = nowMs()
+        lastPurge = SystemClock.elapsedRealtime()
+        val phones = store.phones().keys
+        ledger.keepOnly(phones)
+        val safe = ledger.safeId(phones, now)
+        val (gone, lost) = fr.paul.telecommande.shared.HistoryReport.purgeable(log.endedBefore(fr.paul.telecommande.shared.HistoryReport.startOfDay(now)), safe, now)
+        if (gone.isEmpty()) return
+        lost.maxOfOrNull { it.end }?.let { ledger.noteLost(it) }
+        log.deleteIds(gone.map { it.id })
+        store.setFamily(K_LEDGER, ledger.toJson())
+        BoxLog.log("HISTORIQUE", "${gone.size} séance(s) effacée(s) : reçues par le téléphone" + if (lost.isNotEmpty()) " (${lost.size} jamais reçue(s), plus de 7 jours)" else "")
+    }
+
+    /** Historique de l'enfant demandé au téléphone du parent (réponse « history_reply »), ou null s'il ne répond pas. */
+    private val historyWaiting = java.util.concurrent.ConcurrentHashMap<String, (JSONObject?) -> Unit>()
+
+    fun askHistory(profile: String, from: Long, to: Long, onResult: (JSONObject?) -> Unit) {
+        if (!::server.isInitialized || server.subscriberCount() == 0) { main.post { onResult(null) }; return }
+        val rid = java.util.UUID.randomUUID().toString().take(12)
+        historyWaiting[rid] = onResult
+        server.push(JSONObject().put("event", "history_request").put("rid", rid).put("profile", profile).put("from", from).put("to", to))
+        main.postDelayed({ historyWaiting.remove(rid)?.invoke(null) }, 8_000)
+    }
+
+    private fun historyReply(req: JSONObject) {
+        val cb = historyWaiting.remove(req.optString("rid")) ?: return
+        main.post { cb(req.optJSONObject("report")) }
     }
 
     // ---------- Le temps d'écran en direct : événement « minutes » poussé au téléphone du parent ----------
@@ -296,7 +359,7 @@ class GuardService : AccessibilityService() {
                 log.importHistory(this, exempt + SETTINGS)
                 getSharedPreferences("box", MODE_PRIVATE).edit().putBoolean("imported", true).apply()
             } }
-            log.purgeBefore(nowMs() - 90L * 24 * 3600_000)
+            purgeHistory()
         }.start()
         BoxLog.log("SERVICE", "Protection prête en ${SystemClock.elapsedRealtime() - t0} ms (stockage chiffré : $tStore ms)")
         main.removeCallbacks(tick)
@@ -1843,6 +1906,9 @@ class GuardService : AccessibilityService() {
         "status" -> status()
         "media_control" -> mediaControl(req.optString("action"), req.optLong("by", 10))
         "usage" -> usage(req.optLong("from"), req.optLong("to", nowMs()), req.optString("profile").take(64).ifBlank { null })
+        "history" -> history(req.optLong("after"), phoneFp)
+        "history_ack" -> { historyAck(phoneFp, req.optLong("upto")); JSONObject().put("ok", true) }
+        "history_reply" -> { historyReply(req); JSONObject().put("ok", true) }
         "apps" -> JSONObject().put("ok", true).put("apps", JSONArray().apply {
             val icons = req.optBoolean("icons")
             tvApps().forEach { (p, l) -> put(JSONObject().put("pkg", p).put("label", l).apply { if (icons) iconB64(p)?.let { put("icon", it) } }) }
@@ -2141,7 +2207,8 @@ class GuardService : AccessibilityService() {
             private set
 
         /** Commandes de lecture ou très fréquentes (souris) : pas notées une par une dans le journal. */
-        val QUIET_COMMANDS = setOf("status", "usage", "apps", "pointer", "pointer_scroll", "diag", "dev_screen", "dev_events",
+        private const val K_LEDGER = "history_ledger"
+        val QUIET_COMMANDS = setOf("status", "usage", "history", "history_ack", "history_reply", "apps", "pointer", "pointer_scroll", "diag", "dev_screen", "dev_events",
             "dev_probe", "dev_tvquery", "box_log", "get_rules", "pin_pending", "programs", "requests", "prog_diag_result", "prog_report")
 
         val SETTINGS = ProtectedApps.SETTINGS + ProtectedApps.INSTALLERS

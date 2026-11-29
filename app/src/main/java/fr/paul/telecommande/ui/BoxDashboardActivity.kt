@@ -82,14 +82,23 @@ class BoxDashboardActivity : AppCompatActivity() {
         val from = Usage.addDays(Usage.startOfDay(now), -6)
         runCatching {
             status = c.call("status")
-            // Activité : les chiffres du profil choisi (le total de la TV n'a d'intérêt que sans profils)
-            val sel = activityProfile(ParentalStore(this).boxRules(device.id))
-            val q = { a: Long, b: Long -> JSONObject().put("from", a).put("to", b).apply { if (sel != null) put("profile", sel.id) } }
-            week = c.call("usage", q(from, now))
-            today = if (sel != null) c.call("usage", q(Usage.startOfDay(now), now)) else null
             error = null
             if (fr.paul.telecommande.core.AppIcons.stale(this, device.id)) fr.paul.telecommande.core.AppIcons.refresh(this, device)
             if (!device.isChildDevice) logProgramReport(c)
+        }.onFailure { error = it.message }
+        // Activité : les chiffres du profil choisi (le total de la TV n'a d'intérêt que sans profils)
+        val sel = activityProfile(ParentalStore(this).boxRules(device.id))
+        // Historique gardé sur ce téléphone : récupéré d'abord auprès de l'écran s'il répond, lu ici même s'il ne répond pas
+        val H = fr.paul.telecommande.core.HistoryStore
+        val got = if (error == null) runCatching { H.collect(this, device) }.getOrNull() else null
+        if (got != null || H.has(this, device.id)) {
+            week = H.usage(this, device.id, from, now, sel?.id, got?.open)
+            today = if (sel != null) H.usage(this, device.id, Usage.startOfDay(now), now, sel.id, got?.open) else null
+        } else if (error == null) runCatching {
+            // Ancienne appli sur l'écran : chiffres demandés à l'écran, comme avant
+            val q = { a: Long, b: Long -> JSONObject().put("from", a).put("to", b).apply { if (sel != null) put("profile", sel.id) } }
+            week = c.call("usage", q(from, now))
+            today = if (sel != null) c.call("usage", q(Usage.startOfDay(now), now)) else null
         }.onFailure { error = it.message }
         render()
     }
