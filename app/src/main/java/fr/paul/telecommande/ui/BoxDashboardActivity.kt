@@ -706,7 +706,7 @@ class BoxDashboardActivity : AppCompatActivity() {
             }
             fun stepBtn(label: String, desc: String, primary: Boolean, delta: Int) = android.widget.TextView(c).apply {
                 text = label; gravity = Gravity.CENTER; textSize = 22f; contentDescription = desc
-                setTextColor(if (primary) android.graphics.Color.WHITE else Ui.color(c, R.color.ink))
+                setTextColor(Ui.color(c, if (primary) R.color.on_primary else R.color.ink))
                 background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Ui.color(c, if (primary) R.color.primary else R.color.surface))
                 }
@@ -780,7 +780,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         }
         card.addView(round(R.drawable.ic_close, "Refuser", Ui.color(c, R.color.surface), Ui.color(c, R.color.ink)) { respond(r, false) },
             LinearLayout.LayoutParams(Ui.dp(c, 46), Ui.dp(c, 46)).apply { marginEnd = Ui.dp(c, 8) })
-        card.addView(round(R.drawable.ic_ok, "Accepter", Ui.color(c, R.color.primary), android.graphics.Color.WHITE) { respond(r, true) },
+        card.addView(round(R.drawable.ic_ok, "Accepter", Ui.color(c, R.color.primary), Ui.color(c, R.color.on_primary)) { respond(r, true) },
             LinearLayout.LayoutParams(Ui.dp(c, 46), Ui.dp(c, 46)))
         return card
     }

@@ -45,7 +45,7 @@ class ActivityChartView(context: Context) : View(context) {
     private val muted = col(R.color.muted)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11 * d; color = muted }
-    private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1 * d; color = 0xFFEEEFF6.toInt() }
+    private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1 * d; color = 0x1FFFFFFF }
     private val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeWidth = 1.5f * d; color = col(R.color.danger); style = Paint.Style.STROKE
         pathEffect = DashPathEffect(floatArrayOf(5 * d, 4 * d), 0f)
@@ -113,7 +113,7 @@ class ActivityChartView(context: Context) : View(context) {
             text.textAlign = Paint.Align.LEFT; text.color = ink
             c.drawText(ellipsize(groupNames.getOrElse(g) { "" }, left - 10 * d), 0f, y + laneH / 2 + 4 * d, text)
             text.color = muted
-            p.color = 0xFFF3F4FA.toInt(); r.set(left, y, right, y + laneH); c.drawRoundRect(r, 6 * d, 6 * d, p)
+            p.color = 0x14FFFFFF; r.set(left, y, right, y + laneH); c.drawRoundRect(r, 6 * d, 6 * d, p)
             sessions.filter { it.group == g && it.end > a && it.start < b }.forEach { s ->
                 val x1 = left + (right - left) * (maxOf(s.start, a) - a) / span
                 val x2 = maxOf(left + (right - left) * (minOf(s.end, b) - a) / span, x1 + 3 * d)
@@ -140,7 +140,7 @@ class ActivityChartView(context: Context) : View(context) {
             val h = h0 + i
             val m = minutes(dayStart + h * HOUR, dayStart + (h + 1) * HOUR)
             val cx = left + slot * (i + 0.5f)
-            if (pick == h) { p.color = 0x144B48E0; r.set(cx - slot / 2, top, cx + slot / 2, bottom); c.drawRoundRect(r, 4 * d, 4 * d, p) }
+            if (pick == h) { p.color = 0x26FFFFFF; r.set(cx - slot / 2, top, cx + slot / 2, bottom); c.drawRoundRect(r, 4 * d, 4 * d, p) }
             stack(c, m, cx, barW, bottom, plotH / 60f)
             if (h % 3 == 0) c.drawText("$h h", cx, height - 6 * d, text)
             val parts = m.indices.filter { m[it] > 0 }.joinToString(" · ") { "${groupNames.getOrElse(it) { "" }} ${it.let { g -> m[g] }} min" }
@@ -167,7 +167,7 @@ class ActivityChartView(context: Context) : View(context) {
         val barW = minOf(slot * 0.56f, 26 * d)
         days.forEachIndexed { i, m ->
             val cx = left + slot * (i + 0.5f)
-            if (pick == i) { p.color = 0x144B48E0; r.set(cx - slot / 2, top - 16 * d, cx + slot / 2, bottom); c.drawRoundRect(r, 6 * d, 6 * d, p) }
+            if (pick == i) { p.color = 0x26FFFFFF; r.set(cx - slot / 2, top - 16 * d, cx + slot / 2, bottom); c.drawRoundRect(r, 6 * d, 6 * d, p) }
             val h = stack(c, m, cx, barW, bottom, plotH / yMax)
             text.textAlign = Paint.Align.CENTER
             if (m.sum() > 0) { text.color = ink; c.drawText(fmtShort(m.sum()), cx, bottom - h - 4 * d, text); text.color = muted }
@@ -199,11 +199,11 @@ class ActivityChartView(context: Context) : View(context) {
         text.textAlign = Paint.Align.RIGHT
         ticks.forEach { v ->
             val y = bottom - (bottom - top) * v / max
-            grid.color = if (v == 0) 0xFFC9CADD.toInt() else 0xFFEEEFF6.toInt()
+            grid.color = if (v == 0) 0x4DFFFFFF else 0x1FFFFFFF
             c.drawLine(left, y, right, y, grid)
             c.drawText(label(v), left - 5 * d, y + 4 * d, text)
         }
-        grid.color = 0xFFEEEFF6.toInt()
+        grid.color = 0x1FFFFFFF
     }
 
     private fun outline(c: Canvas, rr: RectF, color: Int) {
@@ -251,7 +251,7 @@ class ActivityChartView(context: Context) : View(context) {
         const val HOUR = 3_600_000L
         const val DAY = 24 * HOUR
         /** Couleurs fixes des applis (1re, 2e, 3e, autres), vérifiées pour les daltoniens sur fond blanc. */
-        val COLORS = intArrayOf(0xFF4B48E0.toInt(), 0xFF0A9690.toInt(), 0xFFE8730C.toInt(), 0xFFB8338F.toInt())
+        val COLORS = intArrayOf(0xFF8FBBFF.toInt(), 0xFF5EE0B0.toInt(), 0xFFFFB547.toInt(), 0xFFF48FC6.toInt())
 
         fun fmt(min: Int) = if (min >= 60) "${min / 60} h %02d".format(min % 60) else "$min min"
         fun fmtShort(min: Int) = if (min >= 60) "${min / 60}h%02d".format(min % 60) else "$min"

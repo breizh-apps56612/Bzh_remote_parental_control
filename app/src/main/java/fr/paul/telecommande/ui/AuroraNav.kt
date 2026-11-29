@@ -18,7 +18,8 @@ import fr.paul.telecommande.core.DeviceStore
 
 /**
  * Navigation de l'appli (2.5) partagée par les écrans principaux :
- * une barre flottante en pilule (Maison · Enfants · Activité · Réglages ; l'Aide s'ouvre depuis Réglages), l'onglet en cours sur une pastille indigo,
+ * une capsule de verre flottante (Maison · Enfants · Activité · Réglages ; l'Aide s'ouvre depuis Réglages), l'onglet en cours sur une pastille claire,
+ * et à côté un bouton rond « + » pour ajouter un écran (recette « Verre »),
  * quatre onglets de même largeur (recette « contrôle parental pur » : plus de touche Télécommande).
  * La barre se range quand on fait défiler vers le bas et revient dès qu'on remonte.
  */
@@ -88,14 +89,14 @@ object AuroraNav {
         fun item(tab: Tab, icon: Int, label: String) = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             val on = tab == selected
-            val col = Ui.color(c, if (on) R.color.indigo_ink else R.color.muted)
-            // L'onglet en cours : son icône sur une pastille indigo (qui apparaît avec un petit rebond)
+            val col = Ui.color(c, if (on) R.color.ink else R.color.muted)
+            // L'onglet en cours : son icône sur une pastille de verre claire (qui apparaît avec un petit rebond)
             val chip = FrameLayout(c).apply {
                 if (on) background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = Ui.dp(c, 16).toFloat(); setColor(Ui.color(c, R.color.indigo_soft))
+                    cornerRadius = Ui.dp(c, 16).toFloat(); setColor(0x40FFFFFF)
                 }
                 addView(ImageView(c).apply {
-                    setImageResource(icon); imageTintList = ColorStateList.valueOf(Ui.color(c, if (on) R.color.accent else R.color.muted))
+                    setImageResource(icon); imageTintList = ColorStateList.valueOf(Ui.color(c, if (on) R.color.ink else R.color.muted))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, FrameLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22), Gravity.CENTER))
             }
@@ -117,8 +118,19 @@ object AuroraNav {
         pill.addView(item(Tab.KIDS, R.drawable.ic_shield, "Enfants"), LinearLayout.LayoutParams(0, -1, 1f))
         pill.addView(item(Tab.ACTIVITY, R.drawable.ic_stats, "Activité"), LinearLayout.LayoutParams(0, -1, 1f))
         pill.addView(item(Tab.SETTINGS, R.drawable.ic_settings, "Réglages"), LinearLayout.LayoutParams(0, -1, 1f))
-        frame.addView(pill, FrameLayout.LayoutParams(-1, Ui.dp(c, 72), Gravity.BOTTOM).apply {
-            setMargins(Ui.dp(c, 14), 0, Ui.dp(c, 14), Ui.dp(c, 14))
+        frame.addView(pill, FrameLayout.LayoutParams(-1, Ui.dp(c, 68), Gravity.BOTTOM).apply {
+            setMargins(Ui.dp(c, 14), 0, Ui.dp(c, 14 + 68 + 10), Ui.dp(c, 16))
+        })
+        // Ajouter un écran : bouton rond de verre à côté de la capsule
+        frame.addView(ImageButton(c).apply {
+            setImageResource(R.drawable.gl_add); imageTintList = ColorStateList.valueOf(Ui.color(c, R.color.ink))
+            setBackgroundResource(R.drawable.bg_nav)
+            elevation = Ui.dp(c, 12).toFloat()
+            contentDescription = "Ajouter un écran"
+            setOnClickListener { a.startActivity(Intent(a, MainActivity::class.java).putExtra(MainActivity.EXTRA_ADD, true).top()) }
+            Motion.pressable(this, 0.9f)
+        }, FrameLayout.LayoutParams(Ui.dp(c, 68), Ui.dp(c, 68), Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, Ui.dp(c, 14), Ui.dp(c, 16))
         })
         return frame
     }

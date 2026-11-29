@@ -22,7 +22,8 @@ object Premium {
     /** Fond du bandeau : nuit + deux halos (indigo en haut à droite, menthe en bas à gauche), coins du bas arrondis. */
     fun heroBackground(c: Context): android.graphics.drawable.Drawable {
         val r = dp(c, 36).toFloat()
-        val base = GradientDrawable().apply { setColor(col(c, R.color.hero_bg)); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
+        // Recette « Verre » : le bandeau est une fenêtre de verre posée sur la nuit
+        val base = GradientDrawable().apply { setColor(col(c, R.color.glass_strong)); setStroke(dp(c, 1), col(c, R.color.stroke)); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
         // chaque halo reprend l'arrondi du fond : rien ne déborde dans les coins
         fun glow(color: Int, x: Float, y: Float, radiusDp: Int) = GradientDrawable().apply {
             gradientType = GradientDrawable.RADIAL_GRADIENT; gradientRadius = dp(c, radiusDp).toFloat()
@@ -34,7 +35,7 @@ object Premium {
 
     /** Barre d'état de la couleur du bandeau nuit, icônes claires (écran qui commence par [hero]). */
     fun darkStatusBar(a: android.app.Activity) {
-        a.window.statusBarColor = col(a, R.color.hero_bg)
+        a.window.statusBarColor = col(a, R.color.bg_deep)
         androidx.core.view.WindowCompat.getInsetsController(a.window, a.window.decorView).isAppearanceLightStatusBars = false
     }
 

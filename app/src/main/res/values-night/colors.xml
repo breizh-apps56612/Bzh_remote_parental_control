@@ -1,52 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Aurora — variante sombre (thème sombre du téléphone) : nuit bleutée, halos indigo et sarcelle -->
-    <color name="bg">#0B0C1A</color>
-    <color name="bg_glow">#4D4B48E0</color>
-    <color name="bg_glow2">#330EA5A0</color>
-    <color name="surface">#15172B</color>
-    <color name="surface_hi">#1B1D35</color>
-    <color name="surface2">#20223B</color>
-    <color name="stroke">#1FFFFFFF</color>
-    <color name="pad">#15172B</color>
-    <color name="pad_dot">#2C2F4D</color>
-    <color name="rocker">#15172B</color>
-    <color name="line">#2A2D48</color>
-    <color name="track">#23253F</color>
-    <color name="bar">#2E3150</color>
-    <color name="ink">#F1F2FF</color>
-    <color name="muted">#9A9DC0</color>
-    <color name="accent">#8C89FF</color>
-    <color name="accent2">#2DD4BF</color>
-    <color name="accent_soft">#338C89FF</color>
-    <color name="primary">#5B58F0</color>
-    <color name="hero">#2A2880</color>
-    <color name="brand_a">#4B48E0</color>
-    <color name="brand_b">#0B8783</color>
-    <color name="aurora_a">#1E1F45</color>
-    <color name="aurora_b">#12303A</color>
-    <color name="notice_bg">#3A2C17</color>
-    <color name="notice_ink">#F3D9AE</color>
-    <color name="ok">#2DD4BF</color>
-    <color name="danger">#FF8A80</color>
-    <color name="power_bg">#3A1A26</color>
-    <color name="power">#FF8A9A</color>
-    <color name="key_pressed">#2A2B52</color>
-    <color name="hero_bg">#05061A</color>
-    <color name="hero_glow_a">#B35B54FF</color>
-    <color name="hero_glow_b">#6134F5C5</color>
+    <!-- Recette « Verre » (idée C) : nuit bleue profonde, fenêtres de verre translucides, texte blanc.
+         Même palette en thème clair et sombre (values-night en est la copie). -->
+    <color name="bg">#0B1526</color>
+    <color name="bg_deep">#070B14</color>
+    <color name="bg_mid">#122338</color>
+    <color name="bg_low">#2C5D7A</color>
+    <color name="bg_glow">#662C5D7A</color>
+    <color name="bg_glow2">#333B6FE0</color>
+    <color name="bg_dialog">#16243B</color>
+    <!-- Verre : blanc translucide sur la nuit -->
+    <color name="surface">#21FFFFFF</color>
+    <color name="surface_hi">#30FFFFFF</color>
+    <color name="surface2">#17FFFFFF</color>
+    <color name="glass_strong">#2EFFFFFF</color>
+    <color name="stroke">#47FFFFFF</color>
+    <color name="pad">#21FFFFFF</color>
+    <color name="pad_dot">#40FFFFFF</color>
+    <color name="rocker">#21FFFFFF</color>
+    <color name="line">#1FFFFFFF</color>
+    <color name="track">#29FFFFFF</color>
+    <color name="bar">#4DFFFFFF</color>
+    <color name="ink">#FFFFFF</color>
+    <color name="muted">#B9C3D4</color>
+    <color name="accent">#8FBBFF</color>
+    <color name="accent2">#5EE0B0</color>
+    <color name="accent_soft">#338FBBFF</color>
+    <!-- Boutons principaux : pilule blanche, texte nuit -->
+    <color name="primary">#FFFFFF</color>
+    <color name="on_primary">#0E1B30</color>
+    <!-- Texte des boutons blancs posés sur une fenêtre -->
+    <color name="hero">#0E1B30</color>
+    <color name="brand_a">#8FBBFF</color>
+    <color name="brand_b">#5EE0B0</color>
+    <color name="aurora_a">#1F2E48</color>
+    <color name="aurora_b">#183A44</color>
+    <color name="notice_bg">#38FFB547</color>
+    <color name="notice_ink">#FFE0AE</color>
+    <color name="ok">#34D399</color>
+    <color name="danger">#FF7B7B</color>
+    <color name="power_bg">#33FF6B6B</color>
+    <color name="power">#FF8A8A</color>
+    <color name="key_pressed">#33FFFFFF</color>
+    <color name="hero_bg">#122338</color>
+    <color name="hero_glow_a">#8C3B6FE0</color>
+    <color name="hero_glow_b">#662C9A8A</color>
     <color name="hero_ink">#FFFFFF</color>
-    <color name="hero_soft">#C7C8EE</color>
-    <color name="mint">#34F5C5</color>
-    <color name="amber">#FFB020</color>
-    <color name="amber_soft">#3A2C17</color>
-    <color name="amber_ink">#F3D9AE</color>
-    <color name="indigo_soft">#23224A</color>
-    <color name="indigo_ink">#DCDBFF</color>
-    <color name="tile">#15172B</color>
-    <!-- Télécommande « Perle » (thème sombre) : nuit bleutée, reflet très léger sur le pavé -->
-    <color name="remote_bg_mid">#0E1022</color>
-    <color name="remote_bg_end">#12142B</color>
-    <color name="pad_sheen">#14FFFFFF</color>
+    <color name="hero_soft">#C7D2E6</color>
+    <color name="mint">#5EE0B0</color>
+    <color name="amber">#FFB547</color>
+    <color name="amber_soft">#33FFB547</color>
+    <color name="amber_ink">#FFE0AE</color>
+    <color name="indigo_soft">#338FBBFF</color>
+    <color name="indigo_ink">#FFFFFF</color>
+    <color name="tile">#17FFFFFF</color>
+    <color name="remote_bg_mid">#122338</color>
+    <color name="remote_bg_end">#0B1526</color>
+    <color name="pad_sheen">#33FFFFFF</color>
     <color name="remote_shadow">#FF000000</color>
+    <!-- Couleur de chaque enfant (pastilles, temps) -->
+    <color name="kid_a">#FF8A5C</color>
+    <color name="kid_b">#7FB2FF</color>
 </resources>

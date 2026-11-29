@@ -381,7 +381,7 @@ class BoxRulesActivity : AppCompatActivity() {
                     val on = r.days and (1 shl i) != 0
                     days.addView(TextView(c).apply {
                         text = l; gravity = Gravity.CENTER; textSize = 14f
-                        setTextColor(if (on) android.graphics.Color.WHITE else Ui.color(c, R.color.ink))
+                        setTextColor(Ui.color(c, if (on) R.color.on_primary else R.color.ink))
                         setBackgroundResource(if (on) R.drawable.bg_chip_on else R.drawable.bg_chip)
                         contentDescription = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")[i] + if (on) ", autorisé" else ", interdit"
                         isClickable = true; isFocusable = true
