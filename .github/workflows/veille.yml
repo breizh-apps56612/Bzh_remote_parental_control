@@ -169,10 +169,10 @@ jobs:
           if-no-files-found: warn
 
   banc-complet:
-    name: Banc complet + stress (Android 11)
+    name: Banc complet + stress + scénarios (Android 11)
     needs: [ verifier, compiler ]
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 330
     env:
       API_TV: "30"
       API_PHONE: "30"
@@ -226,7 +226,7 @@ jobs:
             ~/.android/adbkey.pub
           key: ${{ steps.fantomes.outputs.cache-primary-key }}
       - name: Banc complet (relancé une fois si rouge)
-        timeout-minutes: 140
+        timeout-minutes: 320
         env:
           APK_PHONE: apk/app-release.apk
           APK_BOX: apk/box-release.apk
@@ -234,7 +234,9 @@ jobs:
           OUT: ${{ runner.temp }}/banc
         run: |
           for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done
-          if [ "$ESSAI" = 1 ]; then export STRESS=0 VIDEO=0 APPUIS=200; else export STRESS=1 VIDEO=1 APPUIS=600; fi
+          if [ "$ESSAI" = 1 ]; then export STRESS=0 VIDEO=0 APPUIS=200 SUITES=1 ACTIONS=12; else export STRESS=1 VIDEO=1 APPUIS=600 SUITES=3 ACTIONS=50; fi
+          # Scénarios tirés au sort : mêmes graines au second passage (rouge puis vert = instable, comme le reste)
+          export SCENARIOS=1 SCENARIOS_MAX_S=4200 GRAINE=$((GITHUB_RUN_ID % 1000000))
           EMU_MODE=instantane ZONES=tout bash tools/analyse/ci-emulateurs.sh && exit 0
           mv "$OUT" "$RUNNER_TEMP/premier-passage"; mkdir -p "$OUT"; mv "$RUNNER_TEMP/premier-passage" "$OUT/premier-passage"
           grep '| ❌ |' "$OUT/premier-passage/resume.md" > "$OUT/relance.txt" 2>/dev/null || echo "premier passage sans résumé" > "$OUT/relance.txt"

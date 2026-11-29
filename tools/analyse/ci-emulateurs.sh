@@ -18,6 +18,7 @@
 #   PARTIE_ENFANT        0 pour sauter la partie appli enfant
 #   APPUIS               nombre d'appuis au hasard sur le téléphone (défaut 600 ; 200 pour les tests ciblés)
 #   VIDEO, STRESS        vidéo du passage (défaut 1) ; stress test complet (défaut 0, veille de nuit seulement)
+#   SCENARIOS            1 : scénarios tirés au sort après la famille (SUITES × ACTIONS, veille de nuit seulement)
 # Code de sortie : 0 si tout est vert, 1 sinon.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -468,6 +469,19 @@ grep -qE '^(OK|KO|INFO)\|' <<< "$sortie" || ko "Tests de la famille" "le script 
 cap $TV 05-tv-famille
 fi
 
+
+# ---------- 4d. Scénarios tirés au sort (veille de nuit seulement, SCENARIOS=1) ----------
+# Une soirée de famille au hasard (contrats, bonus, profils, applis, messages, couvre-feu, appels, intrus, veille), les
+# règles qui doivent toujours tenir vérifiées après chaque action ; graine au journal pour rejouer (tools/analyse/scenarios.py).
+if [ "${SCENARIOS:-0}" = 1 ] && cote_tv && cote_enfant; then
+  sortie=$(ADB_TV=$TV ID_TV="$ID" ID_ENFANT="$ID_ENFANT" TV=127.0.0.1:7363 ENFANT=127.0.0.1:7365 PH=$PH \
+    SUITES="${SUITES:-3}" ACTIONS="${ACTIONS:-50}" timeout "${SCENARIOS_MAX_S:-5400}" python3 -I "$HERE/scenarios.py" 2>&1)
+  echo "$sortie" > "$OUT/journaux/scenarios.txt"
+  while IFS='|' read -r etat nom detail; do
+    case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
+  done <<< "$sortie"
+  grep -qE '^(OK|KO|INFO)\|' <<< "$sortie" || ko "Scénarios tirés au sort" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+fi
 
 # ---------- 5. TV : navigation à la télécommande ----------
 if cote_tv; then

@@ -81,7 +81,7 @@ def main():
     # --- 2. Banc complet + stress (Android 11) ---
     n0 = len(casse)
     db = os.path.join(racine, "banc")
-    titre = "Banc complet (Android 11)" + ("" if essai else " + stress test")
+    titre = "Banc complet (Android 11)" + ("" if essai else " + stress test") + " + scénarios tirés au sort"
     if os.path.exists(os.path.join(db, "resume.md")):
         r = lire_resume(db)
         etat = "✅" if not r["ko"] else "❌"
