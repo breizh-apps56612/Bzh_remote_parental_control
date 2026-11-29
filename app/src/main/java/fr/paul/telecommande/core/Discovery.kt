@@ -100,14 +100,33 @@ class Discovery(private val context: Context) {
             }.mapNotNull { it.await() }
             candidates += hits
         }
-        val found = candidates.map { ip -> async(Dispatchers.IO) { identifyVestel(ip, locations[ip]) } }.mapNotNull { it.await() }
+        val descs = candidates.map { ip -> async(Dispatchers.IO) { ip to locations[ip]?.let { runCatching { httpGet(it) }.getOrNull() }.orEmpty() } }
+            .map { it.await() }
+        val found = descs.map { (ip, desc) -> async(Dispatchers.IO) { identifyVestel(ip, desc) } }.mapNotNull { it.await() }
+        // Chaque appareil qui a répondu, avec son nom : un player (Canal+, Apple TV…) qui n'est pas une TV Vestel
+        // apparaît quand même au journal, au lieu d'un simple « 1 candidat(s), 0 TV ».
+        val names = descs.map { (ip, desc) -> async(Dispatchers.IO) { describe(ip, desc) } }.map { it.await() }
         DiagLog.log("RECHERCHE", "Vestel : réseau ${subnet ?: "?"}.0/24, ${locations.size} réponse(s) DIAL, " +
-            "${candidates.size} candidat(s), ${found.size} TV : ${found.joinToString { it.host }}")
+            "${candidates.size} candidat(s), ${found.size} TV : ${found.joinToString { it.host }}" +
+            (if (names.isEmpty()) "" else " · appareils : " + names.joinToString(" ; ")))
         found
     }
 
-    private fun identifyVestel(ip: String, location: String?): Found? {
-        val desc = location?.let { runCatching { httpGet(it) }.getOrNull() }.orEmpty()
+    /** « 192.168.1.20 · decodeur.home · CANAL+ UHD « Salon » » : nom DNS (demandé à la box) et fiche DIAL, s'ils existent. */
+    private suspend fun describe(ip: String, desc: String): String {
+        // Recherche inverse bloquante : lancée à part, on n'attend pas plus de 2,5 s
+        val lookup = DriverHub.scope.async(Dispatchers.IO) {
+            runCatching { InetAddress.getByName(ip).canonicalHostName }.getOrNull()?.takeIf { it != ip && it.isNotBlank() }
+        }
+        val dns = withTimeoutOrNull(2_500) { lookup.await() }
+        fun tag(t: String) = Regex("<$t>([^<]+)</$t>").find(desc)?.groupValues?.get(1)?.trim().orEmpty()
+        val model = listOf(tag("manufacturer"), tag("modelName")).filter { it.isNotBlank() }.distinct().joinToString(" ")
+        val friendly = tag("friendlyName").takeIf { it.isNotBlank() && it != model }?.let { "« $it »" }.orEmpty()
+        return listOf(ip, dns.orEmpty(), listOf(model, friendly).filter { it.isNotBlank() }.joinToString(" "))
+            .filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
+    private fun identifyVestel(ip: String, desc: String): Found? {
         val low = desc.lowercase()
         val smartCenter = runCatching { httpGet("http://$ip:${VestelDriver.DIAL_PORT}/apps/SmartCenter") }.isSuccess
         val tcp = VestelDriver.portOpen(ip, VestelDriver.TCP_PORT, 800)

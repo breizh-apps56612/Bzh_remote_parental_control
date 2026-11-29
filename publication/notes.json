@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 209,
-    "notes": "L'appli s'explique mieux : une visite guidée avec des schémas, « Comment ça marche » à la place de l'Aide, des mots simples partout et de vraies icônes. L'onglet Enfants et « Ajouter un écran » sont plus courts et plus clairs."
+    "versionCode": 210,
+    "notes": "Le journal de diagnostic donne le nom de chaque appareil trouvé sur le Wi-Fi (nom sur le réseau, marque et modèle), même s'il n'est pas une TV reconnue : un décodeur ou un autre player se repère tout de suite."
   },
   "box": {
     "versionCode": 181,
