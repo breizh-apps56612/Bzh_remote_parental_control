@@ -200,15 +200,16 @@ r=$(cli nocert); [[ $r == *"refusé"* ]] && ok "Connexion sans certificat refus�
 r=$(cli status); [[ $r == *'"ok": false'* || $r == *"non appairé"* ]] && ok "Téléphone inconnu refusé" "${r:0:120}" || ko "Téléphone inconnu refusé" "$r"
 
 r=$(cli pair_start); info "Demande d'appairage" "${r:0:120}"
-# Code lu sur l'écran TV (lecture automatique, parfois fausse ou illisible) : jusqu'à 3 codes affichés, 3 lectures.
-# Ne PAS lire l'écran avec uiautomator : il suspend le service d'accessibilité de la Box, qui referme alors sa fenêtre
-# d'appairage (vu le 28/11/2026 : code bien lu, appairage refusé).
+# Code lu sur l'écran TV : jusqu'à 3 codes affichés, 3 lectures (tools/analyse/lire_code.py : la ligne des 6 grands
+# chiffres est découpée et lue seule, en noir sur blanc ; avant le 29/11/2026, tesseract sur l'écran entier lisait
+# souvent les 5 comme des 9). Ne PAS lire l'écran avec uiautomator : il suspend le service d'accessibilité de la Box,
+# qui referme alors sa fenêtre d'appairage (vu le 28/11/2026 : code bien lu, appairage refusé).
 appaire=0; faux_fait=0; code=""
 for essai in 1 2 3; do
   [ $essai = 1 ] || { sleep 5; cli pair_start >/dev/null; }
   nom=02-tv-code-appairage; [ $essai = 1 ] || nom=$nom-$essai
   sleep 4; cap $TV $nom
-  code=""; command -v tesseract >/dev/null && code=$(tesseract "$OUT/captures/$nom.png" - --psm $([ $essai = 2 ] && echo 6 || echo 11) 2>/dev/null | grep -oE '[0-9]{3} *[0-9]{3}' | head -1 | tr -d ' ')
+  code=""; command -v tesseract >/dev/null && code=$(timeout 120 python3 -I "$HERE/lire_code.py" "$OUT/captures/$nom.png" 2>/dev/null)
   if [ ${#code} != 6 ]; then info "Code illisible, nouvel essai" "essai $essai"; continue; fi
   if [ $faux_fait = 0 ]; then
     faux=$(printf '%06d' $(( (10#$code + 1) % 1000000 ))); faux_fait=1
@@ -380,7 +381,11 @@ for d in $(cote_tel && echo $PH) $(cote_tv && echo $TV); do
   # Journal limité aux applis testées (les émulateurs ne contiennent aucune donnée personnelle)
   timeout 30 adb -s $d logcat -d -v time 2>/dev/null | grep -iE "telecommande|AndroidRuntime" | tail -n 2000 > "$OUT/journaux/logcat-$n.txt"
   autres=$(grep -oE "Process: [a-z0-9_.]+" "$OUT/journaux/plantages-$n.txt" | grep -v "fr\.paul" | sort -u | cut -d' ' -f2 | tr '\n' ' ')
+  # Plantage natif (signal, moteur graphique…) : Android l'écrit « >>> fr.paul… <<< », sans ligne « Process: ».
+  # Avant le 29/11/2026 il passait inaperçu (vu : Box arrêtée net par « EGL_BAD_CONTEXT » en fermant une fenêtre).
+  natif=$(grep -m1 -oE ">>> fr\.paul[a-z.]* <<<" "$OUT/journaux/plantages-$n.txt")
   if grep -qE "Process: fr\.paul" "$OUT/journaux/plantages-$n.txt"; then ko "Aucun plantage ($n)" "voir journaux/plantages-$n.txt"
+  elif [ -n "$natif" ]; then ko "Aucun plantage ($n)" "plantage natif ${natif//[<>]/} : $(grep -m1 -oE "Abort message: '[^']{0,140}" "$OUT/journaux/plantages-$n.txt" | cut -d"'" -f2) — voir journaux/plantages-$n.txt"
   else ok "Aucun plantage ($n)" "$([ -n "$autres" ] && echo "(plantages hors de nos applis, dans l’émulateur : $autres)")"; fi
 done
 

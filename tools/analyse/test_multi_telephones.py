@@ -9,9 +9,10 @@ Prérequis : téléphone de test A déjà appairé (ID), avec le code parent 123
 Crée deux téléphones de test de plus (B, C) dans des dossiers à côté de ID ; leurs clés sont effacées à la fin.
 Affiche une ligne par vérification : « OK|nom|détail », « KO|nom|détail » ou « INFO|nom|détail ».
 """
-import hashlib, json, os, re, shutil, subprocess, sys, threading, time
+import hashlib, json, os, shutil, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import boxcli  # noqa: E402  (outil du dépôt : téléphone de test)
+import lire_code  # noqa: E402  (lecture du code d'appairage sur une capture)
 
 TV = os.environ.get("TV", "emulator-5556")
 OUT = os.environ.get("OUT", ".")
@@ -45,14 +46,8 @@ def capture(nom):
     return p
 
 def code_tv(nom):
-    """Code d'appairage lu sur l'écran de la TV (OCR, deux réglages de lecture)."""
-    png = capture(nom)
-    for psm in ("11", "6"):
-        try: t = subprocess.run(["tesseract", png, "-", "--psm", psm], capture_output=True, timeout=60).stdout.decode(errors="replace")
-        except Exception: continue
-        m = re.search(r"\b(\d{3}) ?(\d{3})\b", t)
-        if m: return m.group(1) + m.group(2)
-    return ""
+    """Code d'appairage lu sur l'écran de la TV (lire_code.py : la ligne des 6 grands chiffres, lue seule)."""
+    return lire_code.lire(capture(nom))
 
 def pad():
     r = appel(ID_A, "pin_pending"); return r if r.get("pin") else None

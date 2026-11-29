@@ -98,7 +98,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           # Lecture du code d'appairage sur l'écran de la TV (OCR) : seulement si la partie TV est testée
-          if [ "$PARTIE_TV" = 1 ]; then (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null) & fi
+          if [ "$PARTIE_TV" = 1 ]; then (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr python3-pil python3-numpy >/dev/null; touch "$RUNNER_TEMP/ocr-pret") & fi
 
       # Compilation EN FOND pendant que le cache des émulateurs se télécharge. Seulement la Box si seule la TV est testée.
       # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
@@ -160,7 +160,7 @@ jobs:
           APK_BOX: box/build/outputs/apk/release/box-release.apk
           OUT: ${{ runner.temp }}/emu-resultats
         run: |
-          if [ "$PARTIE_TV" = 1 ]; then for i in $(seq 1 90); do command -v tesseract >/dev/null && break; sleep 2; done; fi
+          if [ "$PARTIE_TV" = 1 ]; then for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done; fi
           EMU_MODE=instantane VIDEO=0 STRESS=0 APPUIS=200 bash tools/analyse/ci-emulateurs.sh
 
       - name: Résumé

@@ -34,6 +34,7 @@ CARTE = [
     (r"tools/analyse/test_multi_telephones\.py$", {"multi"}),
     (r"tools/analyse/test_contournement\.py$", {"protection"}),
     (r"tools/analyse/boxcli\.py$", {"socle-tv", "code-parent", "multi", "activite"}),
+    (r"tools/analyse/lire_code\.py$", {"socle-tv", "multi"}),   # lecture du code d'appairage sur les captures
     (r"tools/analyse/site_navigateurs\.py$", {"site"}),
     # veille de nuit seulement (stress, tous les Android, tour des écrans, missive) : rien de ciblé
     (r"tools/analyse/(stress\.sh|matrice\.py|matrice-lib\.sh|tour\.py|tour\.sh|missive\.py)$", set()),
