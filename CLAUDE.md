@@ -7,7 +7,7 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 ### 1. Tests ciblés, à chaque envoi (`.github/workflows/tests.yml`, « Tests ciblés »)
 - Se lancent seuls sur toute branche et pull request du dépôt. On ne teste **que ce que la modification touche** :
   la carte `tools/analyse/zones.py` relie chaque fichier à ses zones (code-parent, multi, accueil, protection, activite,
-  menus, theme, appuis, enfant, site). Le **socle** (installation, démarrage, sécurité et appairage, plantages) passe toujours
+  menus, theme, appuis, enfant, famille, site). Le **socle** (installation, démarrage, sécurité et appairage, plantages) passe toujours
   pour la partie testée (téléphone et/ou TV). Un fichier de l'appli **hors carte** lance tous les tests de son appli.
   Documentation seule : rien ne tourne.
 - Émulateurs « fantômes » (figés en cache, réveillés en quelques secondes ; ne pas modifier `tools/analyse/emu-lib.sh`
@@ -38,4 +38,7 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - **Appli enfant** (module `enfant`, « Contrat parental Enfant », téléphones et tablettes Android 6+) : même protocole que la Box.
   Testée sur l'émulateur téléphone après l'appli du parent (`tools/analyse/test_enfant.py`, zone `enfant`) ; ses écrans se lisent
   par le protocole (`status` → `overlays`), jamais avec uiautomator (il suspend son service d'accessibilité).
+- **Famille** (`shared/FamilySync.kt`) : la TV et les appareils des enfants partagent entre eux, sur le Wi-Fi, le temps du jour
+  et le contrat de chaque enfant (liste donnée par le téléphone du parent, « set_family » ; échanges « family_sync »).
+  Testée par la zone `famille` (`tools/analyse/test_famille.py`, TV + appli enfant via les redirections 7364 / 7366).
 - Rien de propre à Apple (ni appli iPhone/iPad, ni Mac, ni test Safari) : décision du 28/11/2026, Apple trop cher.
