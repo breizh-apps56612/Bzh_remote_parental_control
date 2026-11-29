@@ -14,8 +14,8 @@ android {
         minSdk = 23          // Android 6.0+ : téléphones et tablettes
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.1.0"
     }
 
     val ksFile = System.getenv("ANDROID_KEYSTORE_PATH")
