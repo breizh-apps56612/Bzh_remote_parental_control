@@ -18,13 +18,13 @@ import fr.paul.telecommande.core.DeviceStore
 
 /**
  * Navigation de l'appli (2.5) partagée par les écrans principaux :
- * une barre flottante en pilule (Maison · Enfants · Activité · Réglages ; l'Aide est dans Réglages), l'onglet en cours sur une pastille indigo,
+ * une barre flottante en pilule (Maison · Enfants · Réglages ; l'Activité s'ouvre depuis Enfants, l'Aide depuis Réglages), l'onglet en cours sur une pastille indigo,
  * et au centre la touche « Télécommande » : un carré nuit (comme la télécommande, toujours sombre) avec son nom
  * écrit dessous. Volontairement, rien ici ne ressemble aux touches de la TV (Retour TV, Accueil TV, micro rond).
  * La barre se range quand on fait défiler vers le bas et revient dès qu'on remonte.
  */
 object AuroraNav {
-    /** Les onglets de la barre : Maison, Enfants (règles), Activité (ce qui a été regardé), Réglages. Aide s'ouvre depuis Réglages. */
+    /** Les onglets de la barre : Maison, Enfants (règles, et l'Activité ouverte depuis Enfants), Réglages. Aide s'ouvre depuis Réglages. */
     enum class Tab { HOME, KIDS, ACTIVITY, SETTINGS, HELP }
 
     private const val PREFS = "ui"
@@ -88,7 +88,8 @@ object AuroraNav {
         }
         fun item(tab: Tab, icon: Int, label: String) = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            val on = tab == selected
+            // L'Activité fait partie de l'onglet Enfants (version simplifiée : trois onglets)
+            val on = tab == selected || tab == Tab.KIDS && selected == Tab.ACTIVITY
             val col = Ui.color(c, if (on) R.color.indigo_ink else R.color.muted)
             // L'onglet en cours : son icône sur une pastille indigo (qui apparaît avec un petit rebond)
             val chip = FrameLayout(c).apply {
@@ -111,10 +112,13 @@ object AuroraNav {
             val tv = android.util.TypedValue()
             c.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
             setBackgroundResource(tv.resourceId)
-            setOnClickListener { if (!on) open(a, tab) }
+            setOnClickListener { if (tab != selected) open(a, tab) }
         }
-        pill.addView(item(Tab.HOME, R.drawable.ic_house, "Maison"), LinearLayout.LayoutParams(0, -1, 1f))
-        pill.addView(item(Tab.KIDS, R.drawable.ic_shield, "Enfants"), LinearLayout.LayoutParams(0, -1, 1f))
+        // Deux onglets à gauche, un à droite : chaque côté a la même largeur, la touche Télécommande reste au centre
+        val left = LinearLayout(c)
+        left.addView(item(Tab.HOME, R.drawable.ic_house, "Maison"), LinearLayout.LayoutParams(0, -1, 1f))
+        left.addView(item(Tab.KIDS, R.drawable.ic_shield, "Enfants"), LinearLayout.LayoutParams(0, -1, 1f))
+        pill.addView(left, LinearLayout.LayoutParams(0, -1, 1f))
         // Emplacement central : le nom de la touche Télécommande, écrit sous elle
         pill.addView(TextView(c).apply {
             text = "Télécommande"; textSize = 10.5f; typeface = Ui.bold; maxLines = 1
@@ -122,7 +126,6 @@ object AuroraNav {
             setPadding(0, 0, 0, Ui.dp(c, 11))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(Ui.dp(c, 92), -1))
-        pill.addView(item(Tab.ACTIVITY, R.drawable.ic_stats, "Activité"), LinearLayout.LayoutParams(0, -1, 1f))
         pill.addView(item(Tab.SETTINGS, R.drawable.ic_settings, "Réglages"), LinearLayout.LayoutParams(0, -1, 1f))
         frame.addView(pill, FrameLayout.LayoutParams(-1, Ui.dp(c, 72), Gravity.BOTTOM).apply {
             setMargins(Ui.dp(c, 14), 0, Ui.dp(c, 14), Ui.dp(c, 14))

@@ -551,6 +551,9 @@ class MainActivity : AppCompatActivity() {
         if (d.isSmartBox) tiles += TileSheet.Tile("🛡️", "Enfants", "Règles et temps de TV", TileSheet.INDIGO) {
             sheet.dismiss(); AuroraNav.setPrimary(this, d); AuroraNav.open(this, AuroraNav.Tab.KIDS)
         }
+        if (!d.isChildDevice && d.id != AuroraNav.primary(this)?.id) tiles += TileSheet.Tile("⭐", "En faire la TV principale", "Celle que la touche Télécommande ouvre", TileSheet.AMBER) {
+            sheet.dismiss(); AuroraNav.setPrimary(this, d); Ui.toast(this, "${d.name} est la TV principale"); refresh()
+        }
         if (d.type == DeviceType.VESTEL) tiles += TileSheet.Tile("🧪", "Tester la télécommande", "Vérifier les touches", TileSheet.SKY) { sheet.dismiss(); VestelSetup.start(this, d) { refresh() } }
         tiles += TileSheet.Tile("✏️", "Modifier", "Nom, marque, adresse", TileSheet.AMBER) { sheet.dismiss(); Ui.requirePin(this, "Modifier « ${d.name} » ?") { editDevice(d, null) } }
         tiles += TileSheet.Tile("🔁", "Relier à nouveau", "Si la TV ne répond plus", TileSheet.VIOLET) {

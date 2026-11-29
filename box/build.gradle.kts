@@ -13,7 +13,7 @@ android {
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
         versionCode = 180
-        versionName = "1.4.69"
+        versionName = "1.4.69-simple"
     }
 
     val ksFile = System.getenv("ANDROID_KEYSTORE_PATH")

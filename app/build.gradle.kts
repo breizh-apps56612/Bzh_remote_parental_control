@@ -13,7 +13,7 @@ android {
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
         versionCode = 209
-        versionName = "2.7.2"
+        versionName = "2.7.2-simple"
         vectorDrawables.useSupportLibrary = true
     }
 

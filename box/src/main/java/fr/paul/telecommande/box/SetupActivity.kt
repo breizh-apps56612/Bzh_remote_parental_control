@@ -99,16 +99,28 @@ class SetupActivity : Activity() {
             "Paramètres > Accessibilité > Contrat parental TV > Activer. Sert uniquement à savoir quelle appli est ouverte et à afficher l'écran « Temps écoulé ».",
             guard, if (guard) "Ouvrir" else "Activer") { openAccessibility() }
 
-        step("↻", "Mises à jour",
-            "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?")}. L'appli vérifie toute seule chaque jour et vous propose les nouvelles versions sur l'écran d'accueil.",
-            null, "Rechercher") { startActivity(Intent(this, UpdateActivity::class.java).putExtra(UpdateActivity.EXTRA_FORCE, true)) }
-
         val phones = store.phones()
         step("2", "Appairer le téléphone du parent",
             "Sur le téléphone : appli Contrat parental > onglet Enfants > « Déjà installée : appairer ». Un code s'affichera ici. Adresse de la box : ${ip() ?: "inconnue"}",
             phones.isNotEmpty(), null, null)
 
         whoWatchesCard(store)
+
+        // Version simplifiée : l'essentiel à l'écran (protection, téléphone, qui regarde), le reste rangé sous un seul bouton
+        if (!showMore) {
+            step("+", "Plus d'options",
+                "Mises à jour, historique, titre en cours, guide des programmes, désinstallation, téléphones reliés.",
+                null, "Afficher") { showMore = true; render() }
+            root.addView(text(
+                "Confidentialité : les données restent dans votre maison. Aucun compte, aucun serveur.",
+                13f, BoxUi.MUTED), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
+            focusStart(guard)
+            return
+        }
+
+        step("↻", "Mises à jour",
+            "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?")}. L'appli vérifie toute seule chaque jour et vous propose les nouvelles versions sur l'écran d'accueil.",
+            null, "Rechercher") { startActivity(Intent(this, UpdateActivity::class.java).putExtra(UpdateActivity.EXTRA_FORCE, true)) }
 
         val usageOk = usageAccess()
         val usageAvailable = specialScreen(Settings.ACTION_USAGE_ACCESS_SETTINGS, USAGE_WORDS) != null
@@ -158,8 +170,17 @@ class SetupActivity : Activity() {
             "Confidentialité : les données restent dans votre maison (sur cette box et le téléphone appairé). Aucun compte, aucun serveur. " +
                 if (store.encrypted) "Réglages chiffrés." else "Attention : le chiffrement matériel n'est pas disponible sur cette box.",
             13f, BoxUi.MUTED), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
-        // Focus de départ : « Changer de profil » quand la protection est active (le geste le plus courant),
-        // sinon le bouton de l'étape 1. Avant : toujours « Ouvrir » (Accessibilité), même protection validée.
+        focusStart(guard)
+    }
+
+    /** Options rangées sous « Plus d'options » : affichées une fois demandées, jusqu'à la fermeture de l'écran. */
+    private var showMore = false
+
+    /**
+     * Focus de départ : « Changer de profil » quand la protection est active (le geste le plus courant),
+     * sinon le bouton de l'étape 1. Avant : toujours « Ouvrir » (Accessibilité), même protection validée.
+     */
+    private fun focusStart(guard: Boolean) {
         val protectedNow = guard || GuardService.instance != null
         (changeProfileButton.takeIf { protectedNow } ?: (root.getChildAt(3) as? LinearLayout)?.getChildAt(2))?.requestFocus()
     }

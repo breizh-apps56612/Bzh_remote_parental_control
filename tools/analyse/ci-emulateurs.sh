@@ -120,9 +120,9 @@ for m in re.finditer(r"<node [^>]*>", x):
   [ -n "$b" ] && timeout 20 adb -s $PH shell input tap $b && sleep 2
 }
 x=$(ecran)
-# ---------- 2a. L'appli expliquée (Téléphone 2.7.2) : visite guidée en 6 écrans, puis « Comment ça marche » sur l'accueil vide ----------
+# ---------- 2a. L'appli expliquée (Téléphone 2.7.2) : visite guidée en 3 écrans (version simplifiée), puis « Comment ça marche » sur l'accueil vide ----------
 if zone menus; then
-  if [[ $x == *"Deux applis en une"* && $x == *"1 SUR 6"* ]]; then ok "Visite guidée : l'appli expliquée dès l'ouverture" "écran 1 sur 6, contrat parental d'abord"
+  if [[ $x == *"Deux applis en une"* && $x == *"1 SUR 3"* ]]; then ok "Visite guidée : l'appli expliquée dès l'ouverture" "écran 1 sur 3, contrat parental d'abord"
   else ko "Visite guidée : l'appli expliquée dès l'ouverture" "texte de la nouvelle visite absent"; fi
 fi
 # le schéma de l'écran 2 (« Vous réglez, les écrans appliquent »), en capture

@@ -15,7 +15,7 @@ import android.widget.TextView
 import fr.paul.telecommande.R
 
 /**
- * Visite guidée (2.7.2) : cinq écrans courts qui expliquent l'appli à quelqu'un qui ne l'a jamais vue,
+ * Visite guidée (version simplifiée) : trois écrans courts qui expliquent l'appli à quelqu'un qui ne l'a jamais vue,
  * le contrat parental d'abord, la télécommande ensuite. Chaque écran a son petit schéma (qui fait quoi).
  * À la première ouverture (et depuis Réglages ou l'Aide). Toujours « Passer » possible.
  */
@@ -31,16 +31,10 @@ object Tour {
         Step(listOf(R.drawable.gl_shield, R.drawable.gl_settings_remote), "Bienvenue",
             "Deux applis en une : des règles d'écran claires pour vos enfants, et la télécommande de votre TV dans votre poche."),
         Step(listOf(R.drawable.gl_mobile, R.drawable.gl_tv, R.drawable.gl_tablet_android), "Vous réglez, les écrans appliquent",
-            "Vous choisissez les règles ici, sur votre téléphone. La TV et la tablette des enfants les font respecter elles-mêmes, même quand votre téléphone est éteint ou loin de la maison.",
+            "Un contrat par enfant : un temps par jour, une heure pour le soir, des bonus. La TV et sa tablette le font respecter seules, même votre téléphone éteint. Il demande du temps en plus, vous répondez d'un geste.",
             arrow = true),
-        Step(listOf(R.drawable.gl_contract), "Un contrat par enfant",
-            "Un temps d'écran par jour, une heure pour éteindre le soir, des bonus si vous le souhaitez. Ce temps est partagé entre tous ses écrans : une heure, c'est une heure, TV et tablette comprises."),
-        Step(listOf(R.drawable.gl_front_hand, R.drawable.gl_check_circle), "Il demande, vous répondez",
-            "Quand le temps est fini, l'enfant peut demander du temps en plus depuis sa TV ou sa tablette. Vous recevez une notification : oui ou non, d'un geste."),
-        Step(listOf(R.drawable.gl_settings_remote), "La télécommande",
-            "Le bouton sombre, au milieu en bas, ouvre la télécommande. Glissez pour vous déplacer sur la TV, touchez pour valider. Pour revenir à l'appli : la flèche en haut à gauche."),
-        Step(listOf(R.drawable.gl_key, R.drawable.gl_lock), "Le code parent protège tout",
-            "Sans lui, un enfant ne peut ni changer les règles ni se donner du temps. Pas de compte, pas de serveur : tout reste chez vous, sur votre Wi-Fi.")
+        Step(listOf(R.drawable.gl_settings_remote, R.drawable.gl_lock), "Télécommande et code parent",
+            "Le bouton sombre, au milieu en bas, ouvre la télécommande. Le code parent protège les règles. Pas de compte, pas de serveur : tout reste chez vous.")
     )
 
     fun show(a: Activity, force: Boolean = false) {

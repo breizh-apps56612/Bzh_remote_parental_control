@@ -55,14 +55,11 @@ class SettingsActivity : AppCompatActivity() {
                 else -> listOfNotNull(d.type.label.substringBefore(" ("), if (d.hasBoxApp) "appli TV installée" else null).joinToString(" · ")
             }
             Ui.addRow(screens, Ui.row(c, if (d.isChildDevice) "📱" else "📺", d.name, sub, value = if (d.id == main?.id) "Principale" else null) {
-                if (d.isChildDevice) editDevice(d) else deviceMenu(d)
+                editDevice(d)
             })
         }
         Ui.addRow(screens, Ui.row(c, "➕", "Ajouter un écran", "Une TV, une box, ou l'appareil d'un enfant") {
             startActivity(Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_ADD, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        })
-        if (devices.count { it.isSmartBox } > 1) Ui.addRow(screens, Ui.row(c, "🏠", "Toutes mes TV en un coup d'œil", "Ce qui passe sur chaque écran") {
-            startActivity(Intent(c, HomeOverviewActivity::class.java))
         })
         body.addView(screens, Ui.lp(c, 10))
 
@@ -82,7 +79,7 @@ class SettingsActivity : AppCompatActivity() {
         val app = Ui.group(c)
         Ui.addRow(app, Ui.row(c, "⬇️", "Rechercher une mise à jour", null, value = BuildConfig.VERSION_NAME) { PhoneUpdate.checkAndOffer(c, force = true) })
         Ui.addRow(app, Ui.row(c, "❓", "Comment ça marche", "L'appli expliquée simplement, et les questions courantes") { AuroraNav.open(c, AuroraNav.Tab.HELP) })
-        Ui.addRow(app, Ui.row(c, "🧭", "Revoir la visite guidée", "L'essentiel en six écrans, en une minute") { Tour.show(c, force = true) })
+        Ui.addRow(app, Ui.row(c, "🧭", "Revoir la visite guidée", "L'essentiel en trois écrans") { Tour.show(c, force = true) })
         body.addView(app, Ui.lp(c, 10))
 
         if (AdminMenu.enabled(c)) {
@@ -96,28 +93,9 @@ class SettingsActivity : AppCompatActivity() {
         body.addView(AuroraNav.spacer(c))
     }
 
-    /** Un écran de la liste : en faire la TV principale, ouvrir sa télécommande, ou le modifier / supprimer. */
-    /** Volet « Modifier, réappairer ou supprimer » (celui de l'accueil, pour une TV comme pour l'appareil d'un enfant). */
+    /** Un seul volet par écran, celui de l'accueil : télécommande, TV principale, modifier, relier à nouveau, supprimer. */
     private fun editDevice(d: Device) {
         startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_EDIT, d.id)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-    }
-
-    private fun deviceMenu(d: Device) {
-        val items = listOf(
-            "Ouvrir sa télécommande" to {
-                AuroraNav.setPrimary(this, d)
-                startActivity(Intent(this, RemoteActivity::class.java).putExtra(RemoteActivity.EXTRA_ID, d.id))
-            },
-            "En faire la TV principale" to { AuroraNav.setPrimary(this, d); Ui.toast(this, "${d.name} est la TV principale"); render() },
-            "Modifier, relier à nouveau ou supprimer" to { editDevice(d) }
-        )
-        val icons = listOf("🎮" to TileSheet.MINT, "⭐" to TileSheet.AMBER, "✏️" to TileSheet.INDIGO)
-        val sheet = TileSheet(this)
-        sheet.show(TileSheet.Page("📺", d.name, d.type.label.substringBefore(" (")) { sh, col ->
-            sh.sections(col, TileSheet.Section(null, items.mapIndexed { i, (label, action) ->
-                TileSheet.Tile(icons[i].first, label, null, icons[i].second) { sheet.dismiss(); action() }
-            }))
-        })
     }
 }

@@ -45,7 +45,7 @@ class HelpActivity : AppCompatActivity() {
             Q("Qui regarde la TV ?",
                 "À l'allumage, la TV demande « Qui regarde ? ». Chaque enfant a ainsi son propre temps. Le profil Parents n'a aucune limite et demande le code parent.", "👀"),
             Q("Voir ce qu'il a regardé",
-                "Onglet Activité : sa journée appli par appli, les heures où il regarde, et sa semaine. Touchez un diagramme pour lire la valeur exacte.", "📊")
+                "Onglet Enfants, ligne Activité : sa journée appli par appli, les heures où il regarde, et sa semaine. Touchez un diagramme pour lire la valeur exacte.", "📊")
         )),
         Topic("La télécommande", listOf(
             Q("Comment ouvrir la télécommande ?",

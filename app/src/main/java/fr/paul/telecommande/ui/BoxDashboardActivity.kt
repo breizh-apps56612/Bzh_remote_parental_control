@@ -589,12 +589,11 @@ class BoxDashboardActivity : AppCompatActivity() {
         root.addView(entryList(listOf(screen)), Ui.lp(c, 22))
     }
 
-    /** L'onglet Activité, sur l'enfant choisi ici. */
+    /** L'Activité de l'enfant choisi ici (dans l'onglet Enfants : la touche Retour y revient). */
     private fun openActivity(p: fr.paul.telecommande.shared.Profile?) {
         AuroraNav.setKidsDevice(this, device)
         startActivity(Intent(this, BoxDashboardActivity::class.java).putExtra(EXTRA_ID, device.id).putExtra(EXTRA_MODE, MODE_ACTIVITY)
             .apply { if (p != null) putExtra(EXTRA_PROFILE, p.id) })
-        finish()
         overridePendingTransition(R.anim.tab_in, R.anim.tab_out)
     }
 

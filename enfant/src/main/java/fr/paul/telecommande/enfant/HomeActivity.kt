@@ -141,8 +141,15 @@ class HomeActivity : Activity() {
         root.add(row, 12)
     }
 
-    /** Les options conseillées, rangées sous « Facultatif » pour ne pas brouiller les deux étapes. */
+    /** Options rangées sous « Plus d'options » : affichées une fois demandées, jusqu'à la fermeture de l'écran. */
+    private var showMore = false
+
+    /** Les options conseillées, rangées sous un seul bouton (version simplifiée) pour ne pas brouiller les deux étapes. */
     private fun optionalSteps() {
+        if (!showMore) {
+            root.add(EnfantUi.button(this, "Plus d'options (facultatif)", Style.TEXT) { showMore = true; render() }, 20)
+            return
+        }
         val usage = usageAccess()
         root.add(EnfantUi.label(this, "Facultatif, conseillé", EnfantUi.MUTED), 24)
         step("+", "Historique et protection renforcée",
