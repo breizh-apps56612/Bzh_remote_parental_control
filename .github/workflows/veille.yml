@@ -292,6 +292,7 @@ jobs:
         env:
           GROUPE: ${{ matrix.cle }}
           ROLES: ${{ matrix.appareils }}
+          APK_PHONE: apk/app-release.apk
           APK_BOX: apk/box-release.apk
           APK_ENFANT: apk/enfant-release.apk
           OUT: ${{ runner.temp }}/groupe

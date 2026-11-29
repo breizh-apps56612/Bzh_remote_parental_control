@@ -90,7 +90,11 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   chacun des autres, contrat changé depuis chaque appareil, téléphone d'un enfant qui ne porte que lui, temps cumulé et
   quota global, quota épuisé + demande de temps accordée, récompense, deux enfants séparés, coupure réseau puis retour,
   arrêt forcé, redémarrage, deux parents en même temps, intrus, minuit ; après chaque étape : tout répond, le temps ne
-  recule jamais. Parents simulés par `boxcli.py` (pas encore la vraie appli du parent). **En rodage depuis le 30/11/2026** :
+  recule jamais. **Vraie appli du parent** sur un émulateur de plus, pilotée par ses écrans (uiautomator permis : aucun
+  service de protection sur le téléphone du parent) : elle trouve les appareils des enfants sur le **Wi-Fi partagé** des
+  émulateurs (émulateur 36.5+, vérifié à chaque passage), s'y relie (code lu sur l'appareil) et distribue la famille elle-même.
+  Un téléphone de test (`boxcli.py`) relié en premier sert d'observateur et valide l'appli du parent. Encore à faire : la TV
+  et les contrats réglés depuis les écrans de l'appli. **En rodage depuis le 30/11/2026** :
   écrits dans la missive (« Groupes en rodage ») sans bloquer l'essai → stable ; `GROUPES_BLOQUANTS=1` dans le job
   « Missive » quand ils sont fiables. Nouveau groupe : une ligne dans `GROUPES` (groupes.py).
 - « Run workflow » à la main possible ; essai réduit (2 émulateurs, 2 groupes, sans stress) : envoi sur une branche `veille/…`.
