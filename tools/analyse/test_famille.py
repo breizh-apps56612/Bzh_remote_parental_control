@@ -196,6 +196,13 @@ _, joint1 = attendre("enfant", lambda s: any(m.get("last", 0) > 0 for m in (s.ge
 verdict(joint1, "Famille : la tablette joint la TV directement", "TLS des deux côtés, empreintes vérifiées", "aucun échange réussi")
 _, joint2 = attendre("tv", lambda s: any(m.get("last", 0) > 0 for m in (s.get("family") or {}).get("members", [])))
 verdict(joint2, "Famille : la TV joint la tablette directement", "", "aucun échange réussi")
+if not (joint1 and joint2):   # recette : pourquoi l'échange direct échoue (journaux des deux applis)
+    for qui in ("tv", "enfant"):
+        lg = appel(qui, "box_log", max=20000).get("log") or ""
+        lignes = [l for l in lg.splitlines() if "amille" in l][-4:]
+        info("Famille : journal %s" % qui, " / ".join(x[-140:] for x in lignes) or "rien sur la famille")
+        st = appel(qui, "status").get("family")
+        info("Famille : état %s" % qui, json.dumps(st)[:200])
 
 # ---------- 2. Contrat : changé d'un côté, repris de l'autre (le plus récent gagne) ----------
 v = appel("tv", "get_rules").get("rules", {})
