@@ -4,8 +4,8 @@
     "notes": "Les appareils trouvés sur le Wi-Fi s'affichent plus clairement : une ligne par appareil avec son nom, son type et son adresse, et juste en dessous « Saisir l'adresse » ou « Chercher à nouveau »."
   },
   "box": {
-    "versionCode": 181,
-    "notes": "Changer de profil sans quitter l'appli (par exemple pendant Netflix) compte bien le temps pour l'enfant choisi : il apparaît dans son Activité et compte dans sa limite du jour."
+    "versionCode": 182,
+    "notes": "Faille corrigée : la fiche de l'appli TV (forcer l'arrêt, désinstaller) demande toujours le code parent, d'où qu'on l'ouvre (volet « Applications » de la Freebox compris) et quel que soit le profil, même Parents."
   },
   "enfant": {
     "versionCode": 4,

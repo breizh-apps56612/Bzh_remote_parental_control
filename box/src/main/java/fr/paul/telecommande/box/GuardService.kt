@@ -315,6 +315,7 @@ class GuardService : AccessibilityService() {
         // n'envoie aucun « changement d'écran » ; sans ça les Paramètres restaient déverrouillés (Box 1.4.68).
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) { verifySoon(); return }
         devRecord(event)
+        guardOwnAppInfo(event)
         event.packageName?.toString()?.let { if (it in ProfileBadge.OQEE || it == homePkg()) scheduleBadge() }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) {
             // Classification affichée quelques secondes (« 16+ · violence » au début d'une lecture) : on la garde 30 s
@@ -1435,6 +1436,43 @@ class GuardService : AccessibilityService() {
         overlays.showPinPadEx(title, ::pinError,
             onSuccess = { settingsUnlockedUntil = nowMs() + 5 * 60_000; settingsUnlockedWall = System.currentTimeMillis() },
             onCancel = { act(GLOBAL_ACTION_BACK, "$title : code parent annulé"); act(GLOBAL_ACTION_HOME, "$title : code parent annulé") })
+    }
+
+    private var lastOwnInfoCheck = 0L
+    private val OWN_INFO_ACTIONS = listOf("Désinstaller", "Forcer l'arrêt", "Uninstall", "Force stop")
+
+    /**
+     * Fiche de l'appli TV (forcer l'arrêt, désinstaller) ou désinstallation, d'où qu'on l'ouvre (Paramètres, volet
+     * « Applications » de l'accueil Free…) : code parent TOUJOURS, quel que soit le profil (Parents compris) et même
+     * règles coupées, dès qu'un code existe. Sans ça, un enfant arrêtait ou supprimait la protection (vu le 29/11/2026
+     * sur Freebox Player POP, Box 1.4.70). On reconnaît la fiche à son contenu : le nom du paquet, ou le nom de l'appli
+     * avec « Désinstaller » / « Forcer l'arrêt ».
+     */
+    private fun guardOwnAppInfo(event: AccessibilityEvent) {
+        val t = event.eventType
+        if (t != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && t != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        val p = event.packageName?.toString() ?: return
+        val installer = ProtectedApps.isInstaller(p)
+        if (!ProtectedApps.isSettings(p) && !installer) return
+        val now = nowMs()
+        if (!store.hasPin() || now < settingsUnlockedUntil || overlays.pinVisible || (installer && now < selfUpdateUntil)) return
+        if (now - lastOwnInfoCheck < 700) return
+        lastOwnInfoCheck = now
+        val nom = label(packageName)
+        val racines = listOfNotNull(runCatching { event.source }.getOrNull(), runCatching { rootInActiveWindow }.getOrNull())
+        val mine = racines.any { r ->
+            runCatching {
+                r.findAccessibilityNodeInfosByText(packageName).isNotEmpty() ||
+                    (r.findAccessibilityNodeInfosByText(nom).isNotEmpty() &&
+                        (installer || OWN_INFO_ACTIONS.any { r.findAccessibilityNodeInfosByText(it).isNotEmpty() }))
+            }.getOrDefault(false)
+        }
+        if (!mine) return
+        BoxLog.log("DÉCISION", "Fiche ou désinstallation de l'appli TV ouverte (${label(p)}) : code parent demandé, quel que soit le profil")
+        addDiagOnce("own_info", "Quelqu'un a ouvert la fiche de l'appli TV (forcer l'arrêt, désinstaller)")
+        overlays.showPinPadEx("Protéger l'appli TV", ::pinError,
+            onSuccess = { settingsUnlockedUntil = nowMs() + 5 * 60_000; settingsUnlockedWall = System.currentTimeMillis() },
+            onCancel = { act(GLOBAL_ACTION_BACK, "Appli TV protégée : code parent annulé"); act(GLOBAL_ACTION_HOME, "Appli TV protégée : code parent annulé") })
     }
 
     /** Nouveau téléphone à appairer : le parent valide avant que le code d'appairage s'affiche. */

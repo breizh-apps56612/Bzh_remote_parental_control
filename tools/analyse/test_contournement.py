@@ -112,6 +112,25 @@ try:
         if pad: adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
     adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(2)
 
+    # ---------- 1b. Fiche de l'appli TV : code parent même sans règles (profil Parents) (Box 1.4.71) ----------
+    # Sur la Freebox, le volet « Applications » de l'accueil ouvrait la fiche (forcer l'arrêt, désinstaller) sans code.
+    sans = dict(regles, enabled=False)
+    if appel("set_rules", rules=sans).get("ok"):
+        time.sleep(2)
+        r = adb("shell", "am", "start", "-a", "android.settings.APPLICATION_DETAILS_SETTINGS", "-d", "package:" + PKG)
+        pad = None
+        if "Error" not in r:
+            for _ in range(24):
+                p = appel("pin_pending")
+                if p.get("pin"): pad = p; break
+                time.sleep(0.5)
+        subprocess.run(["adb", "-s", TV, "exec-out", "screencap", "-p"], stdout=open(os.path.join(OUT, "captures", "10b-tv-fiche-appli-sans-regles.png"), "wb"), timeout=30)
+        if "Error" in r: ligne("INFO", "Fiche de l'appli TV, règles coupées : code parent demandé", "écran absent de cet émulateur")
+        else: ligne("OK" if pad else "KO", "Fiche de l'appli TV, règles coupées : code parent demandé", pad.get("title", "") if pad else "fiche ouverte sans code (forcer l'arrêt, désinstaller)")
+        if pad: adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
+        adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(2)
+        appel("set_rules", rules=regles); time.sleep(1)
+
     # ---------- 2. Heure de la TV changée ----------
     avant = int(adb("shell", "date", "+%s") or 0)
     adb("shell", "settings", "put", "global", "auto_time", "0")
