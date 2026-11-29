@@ -20,6 +20,12 @@ android {
         versionName = "1.4.69-simple"
     }
 
+    // Recette : icône orange (src/recette/res remplace le fond de l'icône et la bannière de src/main)
+    if (providers.gradleProperty("recette").isPresent) {
+        sourceSets["release"].res.srcDir("src/recette/res")
+        sourceSets["debug"].res.srcDir("src/recette/res")
+    }
+
     val ksFile = System.getenv("ANDROID_KEYSTORE_PATH")
     signingConfigs {
         if (!ksFile.isNullOrBlank() && file(ksFile).exists()) {
