@@ -7,6 +7,8 @@
 - Une appli est publiée quand son `versionCode` augmente ; les autres sont reprises à l'identique depuis le site en ligne.
 - **Avec chaque nouveau numéro de version** : écrire ses notes en français simple dans `publication/notes.json`
   (`"phone"` / `"box"` / `"enfant"` : `versionCode` = le nouveau numéro, `notes`). Sans elles, rien n'est publié.
+- Les tests ciblés comparent chaque envoi au **dernier envoi vert** de la branche : un vert couvre tout ce qui a changé
+  depuis, donc un rouge reste à corriger (il n'est jamais masqué par un envoi suivant).
 - Rien n'est publié si un test ou le build est rouge, si un envoi plus récent est arrivé sur `main` (lui publiera),
   ou si ni `site/` ni un numéro de version n'ont changé. Résultat : résumé du passage « Publication » (onglet Actions).
 - Secret : `NETLIFY_AUTH_TOKEN`. « Run workflow » à la main : republie le dernier commit de `main`.
@@ -20,7 +22,8 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   la carte `tools/analyse/zones.py` relie chaque fichier à ses zones (code-parent, multi, accueil, protection, activite,
   menus, theme, appuis, enfant, famille, site). Le **socle** (installation, démarrage, sécurité et appairage, plantages) passe toujours
   pour la partie testée (téléphone et/ou TV). Un fichier de l'appli **hors carte** lance tous les tests de son appli.
-  Documentation seule : rien ne tourne.
+  Documentation seule : rien ne tourne. La comparaison se fait avec le **dernier envoi vert** de la branche
+  (pas l'envoi précédent) : après un rouge ou un passage annulé, l'envoi suivant reteste aussi ce qui avait changé.
 - Émulateurs « fantômes » (figés en cache, réveillés en quelques secondes ; ne pas modifier `tools/analyse/emu-lib.sh`
   sans raison : son empreinte fait partie de la clé du cache). Pas de vidéo, pas de stress, 200 appuis au hasard.
 - Durée visée : ≈ 5 min pour le socle seul, jusqu'à ≈ 10 min si une zone lourde (protection, multi) est touchée.

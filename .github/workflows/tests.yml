@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # dernier envoi vert de la branche (zones)
 
 concurrency:
   group: tests-${{ github.ref }}
@@ -59,7 +60,14 @@ jobs:
           case "$EVENEMENT" in
             workflow_dispatch) base="" ;;
             pull_request) base=$BASE_PR; GITHUB_SHA=$TETE_PR ;;
-            *) base=$AVANT; [[ -z $base || $base =~ ^0+$ ]] && base=$DEFAUT ;;   # nouvelle branche : comparée à main
+            *) base=$AVANT; [[ -z $base || $base =~ ^0+$ ]] && base=$DEFAUT   # nouvelle branche : comparée à main
+               # Comparé au dernier envoi VERT de la branche (pas au précédent) : un passage rouge ou annulé ne laisse
+               # rien passer sans test, et un vert couvre tout depuis le vert d'avant (la publication s'appuie dessus).
+               vert=$(gh api "repos/$DEPOT/actions/workflows/tests.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
+                      --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null)
+               if [ -n "$vert" ] && [ "$(gh api "repos/$DEPOT/compare/$vert...$GITHUB_SHA" --jq .status 2>/dev/null)" = ahead ]; then
+                 base=$vert; echo "Comparé au dernier envoi vert : ${vert:0:7}" >> "$GITHUB_STEP_SUMMARY"
+               fi ;;
           esac
           f=$RUNNER_TEMP/fichiers.txt
           if [ -z "$base" ]; then echo TOUT > "$f"
