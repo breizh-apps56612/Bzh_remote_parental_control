@@ -15,7 +15,7 @@ import fr.paul.telecommande.core.Device
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** Actions vers l'appli Box partagées par la télécommande, le tableau de bord et « Ma maison ». */
+/** Actions vers l'appli Box partagées par l'accueil, le tableau de bord et « Ma maison ». */
 object BoxActions {
 
     private fun call(a: AppCompatActivity, d: Device, cmd: String, params: JSONObject, ok: String? = null) {
@@ -71,42 +71,6 @@ object BoxActions {
                     }
                 }))
             })
-        }
-    }
-
-    // ---------- Vraies applis de la TV (avec icônes) ----------
-
-    /** Les applis de la TV en tuiles (avec leurs vraies icônes), dans le volet premium. */
-    fun appsSheet(a: AppCompatActivity, d: Device) {
-        val sheet = TileSheet(a)
-        var apps: List<Triple<String, String, android.graphics.Bitmap?>>? = null
-        var error: String? = null
-        sheet.show(TileSheet.Page("▦", "Applis", "Ouvrir une appli sur ${d.name}") { sh, col ->
-            val list = apps
-            when {
-                error != null -> col.addView(Ui.card(a).apply { addView(Ui.text(a, error ?: "", 15f)) })
-                list == null -> col.addView(LinearLayout(a).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(a, 30), 0, Ui.dp(a, 30)); addView(ProgressBar(a)) })
-                list.isEmpty() -> col.addView(Ui.card(a).apply { addView(Ui.text(a, "Aucune appli trouvée ${d.words.sur}.", 15f)) })
-                else -> sh.sections(col, TileSheet.Section(null, list.map { (pkg, label, icon) ->
-                    TileSheet.Tile("📺", label, null, icon = icon) {
-                        sheet.dismiss()
-                        call(a, d, "launch", JSONObject().put("pkg", pkg), "Ouverture de $label…")
-                    }
-                }, 3))
-            }
-        })
-        a.lifecycleScope.launch {
-            val res = runCatching { BoxClient.of(a, d).call("apps", JSONObject().put("icons", true)) }.getOrElse {
-                error = it.message ?: "${d.words.La} ne répond pas"; sheet.refresh(); return@launch
-            }
-            val arr = res.optJSONArray("apps")
-            apps = (0 until (arr?.length() ?: 0)).map { i ->
-                val o = arr!!.getJSONObject(i)
-                val icon = o.optString("icon").takeIf { it.isNotEmpty() }?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
-                    ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                Triple(o.optString("pkg"), o.optString("label"), icon)
-            }
-            sheet.refresh()
         }
     }
 

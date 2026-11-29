@@ -22,8 +22,8 @@ class HelpActivity : AppCompatActivity() {
                 "Cette appli sur votre téléphone. L'appli TV (Contrat parental TV) sur la TV ou la box : c'est elle qui fait respecter les règles, " +
                     "et ce téléphone l'installe pour vous, pas à pas. Si vos enfants ont un téléphone ou une tablette Android : l'appli Contrat parental Enfant dessus.", "📲"),
             Q("Quelles TV marchent ?",
-                "La télécommande marche avec la plupart des TV connectées (Samsung, LG, Sony, Philips, TCL, Hisense, Android TV, Freebox…). " +
-                    "Les règles des enfants demandent une TV ou une box Android TV, comme la Freebox Player POP.", "📺"),
+                "Les TV et box Android TV ou Google TV : Freebox Player POP, Sony, Philips, TCL, Hisense, Xiaomi, Chromecast, Shield… " +
+                    "C'est là que s'installe l'appli TV qui fait respecter les règles. Côté enfants : les téléphones et tablettes Android.", "📺"),
             Q("Ça marche quand mon téléphone est éteint ?",
                 "Oui. La TV et les appareils des enfants gardent les règles et le temps du jour eux-mêmes. Votre téléphone sert à les régler et à répondre aux demandes.", "📱"),
             Q("Et s'il y a deux parents ?",
@@ -47,17 +47,7 @@ class HelpActivity : AppCompatActivity() {
             Q("Voir ce qu'il a regardé",
                 "Onglet Enfants, ligne Activité : sa journée appli par appli, les heures où il regarde, et sa semaine. Touchez un diagramme pour lire la valeur exacte.", "📊")
         )),
-        Topic("La télécommande", listOf(
-            Q("Comment ouvrir la télécommande ?",
-                "Touchez le carré sombre au milieu de la barre du bas. La télécommande monte du bas de l'écran. Pour revenir à l'appli : la flèche vers le bas, en haut à gauche.", "🎮"),
-            Q("« Retour TV », « Accueil TV » : c'est quoi ?",
-                "Ce sont les touches de la TV, comme sur une vraie télécommande. « Retour TV » revient en arrière sur la TV, « Accueil TV » affiche l'accueil de la TV. Elles ne changent rien dans l'appli.", "↩️"),
-            Q("Comment naviguer et valider ?",
-                "Glissez le doigt sur le grand pavé pour vous déplacer sur la TV, touchez-le pour valider (OK). Restez appuyé à gauche ou à droite pour défiler en continu. Le volume est sur la barre de droite, les chaînes sur celle de gauche.", "👆"),
-            Q("Comment écrire sur la TV ?",
-                "Quand une zone de texte s'ouvre sur la TV, le clavier du téléphone apparaît tout seul. Sinon : le bouton « ⋯ » en haut de la télécommande, puis « Clavier ».", "⌨️"),
-            Q("Comment allumer la TV ?",
-                "Dans la télécommande, restez appuyé sur la touche marche (rouge, en haut à droite).", "⏻"),
+        Topic("En cas de souci", listOf(
             Q("La TV ne répond pas",
                 "Vérifiez que la TV est allumée et que le téléphone est sur le même Wi-Fi que la TV (pas en 4G, pas sur un Wi-Fi invité). L'appli réessaie toute seule.", "📶")
         )),
@@ -78,7 +68,7 @@ class HelpActivity : AppCompatActivity() {
         "Couvre-feu" to "L'heure où les écrans s'éteignent le soir, jusqu'au matin.",
         "Code parent" to "Le code qui protège les règles. Chaque parent a le sien, sur son téléphone.",
         "Relier" to "Associer une TV ou une tablette à votre téléphone, une seule fois, avec un code affiché à l'écran.",
-        "TV principale" to "Celle qu'ouvre directement le bouton Télécommande, quand vous en avez plusieurs.",
+        "TV principale" to "Celle affichée en grand sur l'accueil, quand vous en avez plusieurs.",
         "Appli TV" to "« Contrat parental TV », installée sur la TV : c'est elle qui fait respecter les règles."
     )
 
@@ -107,7 +97,7 @@ class HelpActivity : AppCompatActivity() {
         body.addView(Ui.groupTitle(c, "En trois étapes"), Ui.lp(c, 24))
         val steps = Ui.group(c)
         listOf(
-            "Ajoutez votre TV" to "L'appli la trouve toute seule sur le Wi-Fi. La télécommande marche tout de suite.",
+            "Ajoutez votre TV" to "L'appli la trouve toute seule sur le Wi-Fi.",
             "Installez l'appli TV dessus" to "Depuis ce téléphone, guidé pas à pas. Pour la tablette d'un enfant : l'appli Contrat parental Enfant.",
             "Réglez le contrat de chaque enfant" to "La TV et ses appareils l'appliquent, et se partagent son temps du jour."
         ).forEachIndexed { i, (t, s) -> Ui.addRow(steps, Ui.row(c, "${i + 1}", t, s).apply { (getChildAt(0) as? android.widget.TextView)?.typeface = Ui.bold }) }

@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
         val card = heroBase()
         card.addView(TextView(this).apply { text = "Bienvenue"; textSize = 26f; typeface = Ui.bold; setTextColor(Color.WHITE) })
         card.addView(TextView(this).apply {
-            text = "Des règles d'écran claires pour vos enfants, et la télécommande de votre TV dans votre poche. On commence par votre TV : l'appli la trouve toute seule sur le Wi-Fi."
+            text = "Des règles d'écran claires pour vos enfants, sur la TV et sur leurs tablettes. On commence par votre TV : l'appli la trouve toute seule sur le Wi-Fi."
             textSize = 14.5f; setTextColor(HERO_MUTED); setLineSpacing(0f, 1.15f)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         card.addView(heroButton("Ajouter ma TV") { showAddMenu() }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(18) })
@@ -162,7 +162,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(Ui.groupTitle(this, "Comment ça marche"))
         val g = Ui.group(this)
         listOf(
-            "Ajoutez votre TV" to "L'appli la trouve toute seule sur le Wi-Fi. La télécommande marche tout de suite.",
+            "Ajoutez votre TV" to "L'appli la trouve toute seule sur le Wi-Fi.",
             "Installez l'appli TV dessus" to "Depuis ce téléphone, guidé pas à pas, en quelques minutes. C'est elle qui fait respecter les règles.",
             "Réglez le contrat de chaque enfant" to "Temps par jour, heure du coucher, bonus. La TV l'applique seule, même téléphone éteint."
         ).forEachIndexed { i, (t, s) -> Ui.addRow(g, Ui.row(this, "${i + 1}", t, s).apply { (getChildAt(0) as? TextView)?.typeface = Ui.bold }) }
@@ -203,7 +203,7 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * Carte foncée « en direct » de la TV principale : ce qui passe, qui regarde,
-     * et les gestes du moment (télécommande, applis, message).
+     * et les gestes du moment (règles, applis, message).
      */
     private fun heroCard(d: Device, canSwitch: Boolean): View {
         val st = if (d.hasBoxApp) status[d.id] else null
@@ -236,7 +236,7 @@ class MainActivity : AppCompatActivity() {
 
         val media = st?.optJSONObject("media")
         val title = when {
-            !d.hasBoxApp -> when (d.type) { DeviceType.IR -> "Télécommande infrarouge"; else -> "Prête à piloter" }
+            !d.hasBoxApp -> "Pas encore protégée"
             st == null -> if (known) "TV éteinte ou hors Wi-Fi" else "Connexion à la TV…"
             !on -> "TV en veille"
             media != null && media.optString("title").isNotBlank() -> media.optString("title")
@@ -244,13 +244,10 @@ class MainActivity : AppCompatActivity() {
         }
         val who = st?.optJSONObject("profile")
         val sub = when {
-            !d.hasBoxApp -> when (d.type) {
-                DeviceType.IR -> "Infrarouge · " + (IrBrands.byId(d.irBrand)?.label ?: "Toutes marques")
-                else -> d.type.label.substringBefore(" (")
-            }
+            !d.hasBoxApp -> "Installez l'appli TV pour y appliquer le contrat parental."
             st == null && known -> "Vérifiez qu'elle est allumée et sur le même Wi-Fi."
             st == null -> "Un instant…"
-            !on -> "Allumez-la depuis la télécommande (appui long sur la touche marche)."
+            !on -> "Son activité s'affichera ici dès qu'elle sera allumée."
             else -> listOfNotNull(
                 media?.optString("subtitle")?.takeIf { it.isNotBlank() },
                 st.optString("label").takeIf { media != null && it.isNotBlank() },
@@ -266,15 +263,13 @@ class MainActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         val actions = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
-        actions.addView(heroButton("Télécommande") { openRemote(d) }, LinearLayout.LayoutParams(0, dp(50), 1f))
+        actions.addView(heroButton(if (d.hasBoxApp) "Règles et temps" else "Protéger cette TV") { openKids(d) }, LinearLayout.LayoutParams(0, dp(50), 1f))
         if (d.hasBoxApp) {
-            actions.addView(heroRound(R.drawable.ic_apps, "Applis de la TV") { BoxActions.appsSheet(this, d) },
-                LinearLayout.LayoutParams(dp(50), dp(50)).apply { marginStart = dp(10) })
             actions.addView(heroRound(R.drawable.ic_message, "Envoyer un message sur la TV") { BoxActions.message(this, d) },
                 LinearLayout.LayoutParams(dp(50), dp(50)).apply { marginStart = dp(10) })
         }
         card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
-        card.isClickable = true; card.setOnClickListener { openRemote(d) }
+        card.isClickable = true; card.setOnClickListener { openKids(d) }
         Motion.pressable(card, 0.98f)
         return card
     }
@@ -283,7 +278,7 @@ class MainActivity : AppCompatActivity() {
         val all = store.all().filter { !it.isChildDevice }
         val main = AuroraNav.primary(this)
         val sheet = TileSheet(this)
-        sheet.show(TileSheet.Page("⭐", "TV principale", "Celle que la touche Télécommande ouvre directement") { sh, col ->
+        sheet.show(TileSheet.Page("⭐", "TV principale", "Celle affichée en grand sur l'accueil") { sh, col ->
             sh.sections(col, TileSheet.Section(null, all.map { d ->
                 TileSheet.Tile("📺", d.name, if (d.id == main?.id) "Principale actuellement" else d.type.label.substringBefore(" ("),
                     if (d.id == main?.id) TileSheet.MINT else TileSheet.INDIGO) { sheet.dismiss(); AuroraNav.setPrimary(this, d); refresh() }
@@ -394,7 +389,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Ligne d'appareil : pastille en dégradé, nom, état, flèche. */
-    /** Un écran en tuile : le toucher ouvre ses actions (télécommande, enfants, modifier…). */
+    /** Un écran en tuile : le toucher ouvre ses actions (enfants, modifier…). */
     private fun deviceTile(d: Device, isMain: Boolean): View {
         val st = status[d.id]
         val detail = when {
@@ -473,28 +468,28 @@ class MainActivity : AppCompatActivity() {
         return card
     }
 
-    private fun openRemote(d: Device) {
+    /** Ouvrir une TV : ses règles et son temps (ou l'installation de l'appli TV si elle n'est pas encore protégée). */
+    private fun openKids(d: Device) {
         AuroraNav.setPrimary(this, d)
-        startActivity(Intent(this, RemoteActivity::class.java).putExtra(RemoteActivity.EXTRA_ID, d.id))
+        AuroraNav.open(this, AuroraNav.Tab.KIDS)
     }
 
     /**
      * Ajouter un écran : les deux cas courants en premier (la TV, trouvée seule sur le Wi-Fi ; l'appareil d'un enfant),
-     * les autres façons rangées dessous, en plus petit. L'infrarouge n'est proposé que si le téléphone en a un.
+     * les autres façons rangées dessous, en plus petit.
      */
     private fun showAddMenu() {
         val sheet = TileSheet(this)
         sheet.show(TileSheet.Page("➕", "Ajouter un écran", "Choisissez ce que vous voulez ajouter") { sh, col ->
             sh.sections(col, TileSheet.Section(null, listOf(
-                TileSheet.Tile("📺", "Une TV ou une box", "L'appli la trouve toute seule sur le Wi-Fi (conseillé)", TileSheet.MINT) { sheet.dismiss(); scan() },
+                TileSheet.Tile("📺", "Une TV ou une box", "Android TV, Google TV, Freebox Player POP… trouvée sur le Wi-Fi", TileSheet.MINT) { sheet.dismiss(); scan() },
                 TileSheet.Tile("📱", "Le téléphone ou la tablette d'un enfant", "Avec l'appli Contrat parental Enfant : son contrat s'y applique", TileSheet.SKY) {
                     sheet.dismiss(); addChild()
                 }), 1, grid = false))
             val other = mutableListOf(
-                TileSheet.Tile("✍️", "Ma TV n'est pas trouvée", "Choisir sa marque et saisir son adresse", TileSheet.INDIGO) { sheet.dismiss(); editDevice(null, null) })
-            if (hasIr(this)) other += TileSheet.Tile("🔴", "Télécommande infrarouge", "Ce téléphone a un émetteur infrarouge : il pilote la TV sans Wi-Fi", TileSheet.ROSE) {
-                sheet.dismiss(); editDevice(null, Device(name = "TV (infrarouge)", type = DeviceType.IR, irBrand = IrBrands.AUTO))
-            }
+                TileSheet.Tile("✍️", "Ma TV n'est pas trouvée", "Saisir l'adresse de la TV ou de la box Android", TileSheet.INDIGO) {
+                    sheet.dismiss(); editDevice(null, Device(name = "", type = DeviceType.ANDROID_TV))
+                })
             sh.sections(col, TileSheet.Section("Autres façons", other, 1, grid = false))
         })
     }
@@ -524,13 +519,13 @@ class MainActivity : AppCompatActivity() {
             runCatching { if (progress.isShowing) progress.dismiss() }
             scanDialog = null
             val known = store.all().map { it.host }.toSet()
-            val fresh = found.filter { it.host !in known }
+            val fresh = found.filter { it.host !in known && it.type == DeviceType.ANDROID_TV }
             if (fresh.isEmpty()) {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Aucune nouvelle TV trouvée")
                     .setMessage("Vérifiez que :\n\n• la TV est allumée (pas en veille profonde) ;\n• ce téléphone est sur le même Wi-Fi que la TV (pas en 4G, pas sur un Wi-Fi invité).\n\nPuis réessayez.")
                     .setPositiveButton("Réessayer") { _, _ -> scan() }
-                    .setNeutralButton(R.string.manual) { _, _ -> editDevice(null, null) }
+                    .setNeutralButton(R.string.manual) { _, _ -> editDevice(null, Device(name = "", type = DeviceType.ANDROID_TV)) }
                     .setNegativeButton("Fermer", null).show()
                 return@launch
             }
@@ -547,15 +542,11 @@ class MainActivity : AppCompatActivity() {
     private fun showDeviceMenu(d: Device) {
         val sheet = TileSheet(this)
         val tiles = mutableListOf(
-            TileSheet.Tile("🎮", "Télécommande", "Piloter ${d.name}", TileSheet.MINT) { sheet.dismiss(); openRemote(d) })
-        if (d.isSmartBox) tiles += TileSheet.Tile("🛡️", "Enfants", "Règles et temps de TV", TileSheet.INDIGO) {
-            sheet.dismiss(); AuroraNav.setPrimary(this, d); AuroraNav.open(this, AuroraNav.Tab.KIDS)
-        }
-        if (!d.isChildDevice && d.id != AuroraNav.primary(this)?.id) tiles += TileSheet.Tile("⭐", "En faire la TV principale", "Celle que la touche Télécommande ouvre", TileSheet.AMBER) {
+            TileSheet.Tile("🛡️", "Enfants", "Règles et temps de TV", TileSheet.INDIGO) { sheet.dismiss(); openKids(d) })
+        if (!d.isChildDevice && d.id != AuroraNav.primary(this)?.id) tiles += TileSheet.Tile("⭐", "En faire la TV principale", "Celle affichée en grand sur l'accueil", TileSheet.AMBER) {
             sheet.dismiss(); AuroraNav.setPrimary(this, d); Ui.toast(this, "${d.name} est la TV principale"); refresh()
         }
-        if (d.type == DeviceType.VESTEL) tiles += TileSheet.Tile("🧪", "Tester la télécommande", "Vérifier les touches", TileSheet.SKY) { sheet.dismiss(); VestelSetup.start(this, d) { refresh() } }
-        tiles += TileSheet.Tile("✏️", "Modifier", "Nom, marque, adresse", TileSheet.AMBER) { sheet.dismiss(); Ui.requirePin(this, "Modifier « ${d.name} » ?") { editDevice(d, null) } }
+        tiles += TileSheet.Tile("✏️", "Modifier", "Nom, adresse", TileSheet.AMBER) { sheet.dismiss(); Ui.requirePin(this, "Modifier « ${d.name} » ?") { editDevice(d, null) } }
         tiles += TileSheet.Tile("🔁", "Relier à nouveau", "Si la TV ne répond plus", TileSheet.VIOLET) {
             sheet.dismiss()
             d.token = ""; if (d.type == DeviceType.SONY || d.type == DeviceType.FREEBOX || d.type == DeviceType.VESTEL) d.secret = ""
@@ -578,9 +569,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun editDevice(existing: Device?, preset: Device?) {
-        val d = existing ?: preset ?: Device(name = "", type = DeviceType.SAMSUNG)
+        val d = existing ?: preset ?: Device(name = "", type = DeviceType.ANDROID_TV)
         // L'appareil d'un enfant ne s'ajoute pas à la main : l'appli le trouve sur le Wi-Fi (« Téléphone ou tablette d'un enfant »)
-        val types = DeviceType.values().filter { it != DeviceType.ENFANT }
+        // Contrôle parental pur : seules les TV et box Android reçoivent l'appli TV (les autres marques ne servaient qu'à la télécommande)
+        val types = listOf(DeviceType.ANDROID_TV)
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
 
         fun label(t: String) = TextView(this).apply { text = t; textSize = 12f; alpha = 0.7f; setPadding(0, dp(10), 0, 0) }
@@ -589,7 +581,7 @@ class MainActivity : AppCompatActivity() {
 
         val typeSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, types.map { it.label })
-            setSelection(types.indexOf(d.type))
+            setSelection(types.indexOf(d.type).coerceAtLeast(0))
         }
         val name = field("Nom (ex. TV du salon)", d.name)
         val hostLabel = label("Adresse IP")
@@ -652,14 +644,9 @@ class MainActivity : AppCompatActivity() {
                 d.mac = mac.text.toString().trim()
                 d.irBrand = brands[brandSpinner.selectedItemPosition].first
                 if (t == DeviceType.KODI) { d.user = user.text.toString().trim(); d.secret = pass.text.toString() }
-                if (t == DeviceType.IR && !hasIr(this)) {
-                    Toast.makeText(this, "Attention : aucun émetteur infrarouge détecté sur ce téléphone.", Toast.LENGTH_LONG).show()
-                }
-                val retest = t == DeviceType.VESTEL && (existing == null || d.secret.isBlank())
                 store.save(d)
                 refresh()
-                if (retest) VestelSetup.start(this, d) { refresh(); if (existing == null) openRemote(d) }
-                else if (existing == null) openRemote(d)
+                if (existing == null) openKids(d)
             }
             .setNegativeButton("Annuler", null)
             .show()
@@ -669,7 +656,7 @@ class MainActivity : AppCompatActivity() {
         DeviceType.IR -> "Fonctionne sans réseau si le téléphone possède un émetteur IR (Xiaomi, Redmi, POCO, Huawei, Honor…). « Toutes marques » envoie le code Samsung, LG, Sony, Philips et Toshiba."
         DeviceType.SAMSUNG -> "Au premier envoi, la TV affiche une demande d'autorisation : choisissez « Autoriser »."
         DeviceType.LG -> "Activez « LG Connect Apps » / « Allumer via Wi-Fi » dans Réglages > Réseau. Acceptez la demande affichée sur la TV."
-        DeviceType.ANDROID_TV -> "La TV affiche un code à 6 caractères la première fois. Fonctionne avec Sony, Philips, TCL, Hisense, Xiaomi, Shield, Chromecast Google TV et box Android TV."
+        DeviceType.ANDROID_TV -> "L'appli TV s'installe ensuite sur cette TV pour y appliquer le contrat. Fonctionne avec Freebox Player POP, Sony, Philips, TCL, Hisense, Xiaomi, Shield, Chromecast Google TV et box Android TV."
         DeviceType.ROKU -> "Aucun réglage nécessaire. Le contrôle réseau doit être autorisé (Réglages > Système > Contrôle par applis mobiles)."
         DeviceType.SONY -> "Bravia non Android : activez Contrôle IP > Clé pré-partagée. Les Bravia Android/Google TV : préférez le type « Android TV »."
         DeviceType.PHILIPS -> "TV Philips non Android (JointSpace). Les Philips Android TV : choisissez « Android TV »."
@@ -680,6 +667,4 @@ class MainActivity : AppCompatActivity() {
         DeviceType.ENFANT -> "Ajoutez-le avec « Téléphone ou tablette d'un enfant » : l'appli le trouve toute seule sur le Wi-Fi."
     }
 
-    private fun hasIr(ctx: Context): Boolean =
-        (ctx.getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager)?.hasIrEmitter() == true
 }

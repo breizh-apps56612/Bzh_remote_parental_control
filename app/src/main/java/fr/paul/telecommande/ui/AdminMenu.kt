@@ -50,19 +50,12 @@ object AdminMenu {
         }
     }
 
-    /** Options qui n'existent que dans la télécommande ouverte (connexion en cours). */
-    class RemoteTools(
-        val diagnostic: () -> Unit,
-        val editHost: () -> Unit,
-        val replayVoice: (() -> Unit)?
-    )
-
     /** Ouvre le menu (code parent demandé s'il existe). */
-    fun open(a: AppCompatActivity, device: Device?, remote: RemoteTools? = null) {
-        Ui.requirePin(a, "Code parent pour ouvrir le menu Administrateur.") { show(a, device, remote) }
+    fun open(a: AppCompatActivity, device: Device?) {
+        Ui.requirePin(a, "Code parent pour ouvrir le menu Administrateur.") { show(a, device) }
     }
 
-    private fun show(a: AppCompatActivity, device: Device?, remote: RemoteTools?) {
+    private fun show(a: AppCompatActivity, device: Device?) {
         val c: Context = a
         var dialog: AlertDialog? = null
         val root = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 16), Ui.dp(c, 4), Ui.dp(c, 16), Ui.dp(c, 12)) }
@@ -91,48 +84,6 @@ object AdminMenu {
                 { DiagLog.export(a, toClaude = true) },
                 { showLog(a) },
                 { DiagLog.clear(); Ui.toast(a, "Journal effacé") }
-            )
-        )
-
-        // ----- Connexion -----
-        if (remote != null) {
-            section("Connexion à ${device?.name ?: "l'appareil"}")
-            val rows = mutableListOf(
-                Triple("🩺", "Diagnostic de connexion", "Ports, appairage, réponses de la TV"),
-                Triple("🌐", "Modifier l'adresse de l'appareil", device?.host?.ifBlank { null } ?: "Adresse IP")
-            )
-            val acts = mutableListOf(remote.diagnostic, remote.editHost)
-            remote.replayVoice?.let { rows += Triple("🎙️", "Réécouter la dernière recherche vocale", "Ce que la TV a reçu"); acts += it }
-            group(*rows.toTypedArray(), actions = acts)
-        } else if (device != null) {
-            section("Connexion")
-            group(Triple("🩺", "Diagnostic, adresse, voix", "Ouvre la télécommande de ${device.name} avec ce menu"),
-                actions = listOf({ a.startActivity(Intent(a, RemoteActivity::class.java).putExtra(RemoteActivity.EXTRA_ID, device.id).putExtra(RemoteActivity.EXTRA_ADMIN, true)) }))
-        }
-
-        // ----- Réglages fins -----
-        section("Réglages fins")
-        val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val voicePhone = prefs.getBoolean("voice_phone", false)
-        val quick = fr.paul.telecommande.service.ControlNotification.enabled(c)
-        group(
-            Triple("🗣️", "Recherche vocale : " + if (voicePhone) "par le téléphone" else "par la TV", "Toucher pour changer"),
-            Triple("⚡", "Télécommande dans les réglages rapides : " + if (quick) "oui" else "non", "Toucher pour changer"),
-            actions = listOf(
-                {
-                    prefs.edit().putBoolean("voice_phone", !voicePhone).apply()
-                    Ui.toast(a, if (!voicePhone) "Le téléphone reconnaît la voix et tape la recherche sur la TV" else "La voix est envoyée à l'Assistant de la TV")
-                },
-                {
-                    if (quick) { fr.paul.telecommande.service.ControlNotification.setEnabled(c, false); Ui.toast(a, "Retirée des réglages rapides") }
-                    else {
-                        fr.paul.telecommande.service.ControlNotification.setEnabled(c, true)
-                        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                            androidx.core.app.ActivityCompat.requestPermissions(a, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 12)
-                        device?.let { fr.paul.telecommande.service.ControlNotification.show(c, it.id) }
-                        Ui.toast(a, "Télécommande ajoutée au lecteur des réglages rapides")
-                    }
-                }
             )
         )
 

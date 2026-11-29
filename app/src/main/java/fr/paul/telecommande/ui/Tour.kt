@@ -16,7 +16,7 @@ import fr.paul.telecommande.R
 
 /**
  * Visite guidée (version simplifiée) : trois écrans courts qui expliquent l'appli à quelqu'un qui ne l'a jamais vue,
- * le contrat parental d'abord, la télécommande ensuite. Chaque écran a son petit schéma (qui fait quoi).
+ * le contrat parental, puis le code parent. Chaque écran a son petit schéma (qui fait quoi).
  * À la première ouverture (et depuis Réglages ou l'Aide). Toujours « Passer » possible.
  */
 object Tour {
@@ -28,13 +28,13 @@ object Tour {
     private class Step(val icons: List<Int>, val title: String, val text: String, val arrow: Boolean = false)
 
     private val STEPS = listOf(
-        Step(listOf(R.drawable.gl_shield, R.drawable.gl_settings_remote), "Bienvenue",
-            "Deux applis en une : des règles d'écran claires pour vos enfants, et la télécommande de votre TV dans votre poche."),
+        Step(listOf(R.drawable.gl_shield, R.drawable.gl_tv), "Bienvenue",
+            "Le contrôle parental de la maison : des règles d'écran claires pour vos enfants, sur la TV et sur leurs tablettes."),
         Step(listOf(R.drawable.gl_mobile, R.drawable.gl_tv, R.drawable.gl_tablet_android), "Vous réglez, les écrans appliquent",
             "Un contrat par enfant : un temps par jour, une heure pour le soir, des bonus. La TV et sa tablette le font respecter seules, même votre téléphone éteint. Il demande du temps en plus, vous répondez d'un geste.",
             arrow = true),
-        Step(listOf(R.drawable.gl_settings_remote, R.drawable.gl_lock), "Télécommande et code parent",
-            "Le bouton sombre, au milieu en bas, ouvre la télécommande. Le code parent protège les règles. Pas de compte, pas de serveur : tout reste chez vous.")
+        Step(listOf(R.drawable.gl_lock, R.drawable.gl_shield), "Le code parent",
+            "Il protège les règles : un enfant ne peut ni les changer, ni arrêter la protection. Pas de compte, pas de serveur : tout reste chez vous.")
     )
 
     fun show(a: Activity, force: Boolean = false) {

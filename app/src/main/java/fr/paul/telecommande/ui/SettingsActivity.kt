@@ -47,7 +47,7 @@ class SettingsActivity : AppCompatActivity() {
         val devices = store.all()
         val main = AuroraNav.primary(c)
         body.addView(Ui.groupTitle(c, "Mes écrans"), Ui.lp(c, 22))
-        body.addView(Ui.text(c, "La TV principale est celle que la touche Télécommande ouvre directement.", 13f, muted = true), Ui.lp(c, 4))
+        body.addView(Ui.text(c, "La TV principale est celle affichée en grand sur l'accueil.", 13f, muted = true), Ui.lp(c, 4))
         val screens = Ui.group(c)
         devices.forEach { d ->
             val sub = when {
@@ -93,7 +93,7 @@ class SettingsActivity : AppCompatActivity() {
         body.addView(AuroraNav.spacer(c))
     }
 
-    /** Un seul volet par écran, celui de l'accueil : télécommande, TV principale, modifier, relier à nouveau, supprimer. */
+    /** Un seul volet par écran, celui de l'accueil : enfants, TV principale, modifier, relier à nouveau, supprimer. */
     private fun editDevice(d: Device) {
         startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_EDIT, d.id)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))

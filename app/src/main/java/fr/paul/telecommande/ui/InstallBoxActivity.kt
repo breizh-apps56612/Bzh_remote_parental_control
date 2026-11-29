@@ -536,12 +536,6 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
                     releaseListener = { MouseHold.release() }
                 }
             }
-            if (!bt) panel.addView(TextView(c).apply {
-                text = "Pas de flèche visible sur la TV ? Utiliser la vraie souris (Bluetooth) ›"
-                textSize = 13f; setTextColor(Ui.color(c, R.color.accent)); setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 2))
-                setOnClickListener { startActivity(Intent(c, BtMouseActivity::class.java)) }
-            })
             panel.addView(pad, LinearLayout.LayoutParams(-1, Ui.dp(c, 220)).apply { topMargin = Ui.dp(c, 10) })
             panel.addView(LinearLayout(c).apply {
                 addView(Ui.button(c, "↩  Retour") { press(RemoteKey.BACK) }, LinearLayout.LayoutParams(0, Ui.dp(c, 50), 1f).apply { marginEnd = Ui.dp(c, 8) })

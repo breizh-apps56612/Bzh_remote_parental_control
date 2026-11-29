@@ -6,28 +6,14 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <uses-permission android:name="android.permission.TRANSMIT_IR" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Vraie souris : le téléphone se présente comme une souris Bluetooth -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
-    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- Facultatif : l'app s'installe aussi sur les téléphones sans émetteur infrarouge -->
-    <uses-feature android:name="android.hardware.consumerir" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <queries>
         <package android:name="com.anthropic.claude" />
@@ -55,21 +41,12 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".ui.RemoteActivity"
-            android:exported="false"
-            android:parentActivityName=".ui.MainActivity"
-            android:theme="@style/Theme.Telecommande.RemoteSheet"
-            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".service.AssistantService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
-        <receiver android:name=".service.ControlReceiver" android:exported="false" />
-        <service android:name=".service.TvControlService" android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
 
         <receiver
             android:name=".service.BootReceiver"
@@ -98,17 +75,7 @@
         <activity android:name=".ui.HelpActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.ContractActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.HomeOverviewActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
-        <!-- « Partager » un lien (YouTube, navigateur…) vers la TV -->
-        <activity android:name=".ui.ShareToTvActivity" android:exported="true" android:label="Ouvrir sur la TV"
-            android:theme="@style/Theme.Telecommande.Invisible" android:excludeFromRecents="true">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
         <activity android:name=".ui.PinResetActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Invisible" />
-        <activity android:name=".ui.BtMouseActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.ParentalActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <provider
             android:name="androidx.core.content.FileProvider"
