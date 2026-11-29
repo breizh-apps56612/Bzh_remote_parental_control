@@ -24,8 +24,10 @@ permissions:
   actions: read   # dernier envoi vert de la branche (zones)
 
 concurrency:
-  group: tests-${{ github.ref }}
-  # Hors main : un nouvel envoi sur la même branche annule le passage en cours. Sur main : chaque passage va au bout.
+  # Hors main : un nouvel envoi sur la même branche annule le passage en cours. Sur main : chaque envoi a son passage,
+  # tout de suite et en même temps que les autres (plus de file d'attente quand plusieurs discussions envoient). Sans
+  # risque : chaque passage compare au dernier envoi vert, donc reteste aussi ce qu'un passage encore en cours teste.
+  group: tests-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:

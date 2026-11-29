@@ -29,7 +29,10 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - **Lots en parallèle** (sortie `lots` de `zones.py`) : la zone protection tourne sur son propre runner (avec le socle TV),
   le reste (TV, téléphone, appli enfant, famille) dans le lot « principal ». Artefacts : `tests-cibles` (principal),
   `tests-cibles-protection`.
-- Durée visée : ≈ 5 min pour le socle seul, ≈ 9 min quand tout est testé (≈ 3 min 45 de mise en route par runner).
+- Durée mesurée : ≈ 5 min pour le socle seul, ≈ 9 min quand tout est testé (≈ 3 min 45 de mise en route par runner).
+  Sur `main`, chaque envoi a son passage tout de suite (pas de file d'attente entre discussions).
+- Les émulateurs sont remis à l'heure de GitHub au démarrage (ligne « Émulateur … à l'heure ») : réveillés à la date de leur
+  instantané, la TV et la tablette n'étaient pas au même jour et la famille échouait selon l'ordre des tests.
 - **Rouge sur `main`** : le job « Alerte » ouvre le ticket « Tests ciblés rouges sur main » (étiquette `rouge-main`,
   e-mail + appli GitHub), fermé tout seul au prochain vert. **En début de discussion, le lire s'il est ouvert et corriger d'abord**
   (`gh api "repos/breizh-apps56612/Bzh_remote_parental_control/issues?labels=rouge-main&state=open"`).
