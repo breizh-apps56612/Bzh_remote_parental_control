@@ -392,14 +392,51 @@ class BoxDashboardActivity : AppCompatActivity() {
      * Bandeau nuit : l'enfant choisi (pastilles), son temps restant en très grand, sa barre, l'extinction du soir,
      * et les trois gestes du moment. Sans profil : une invitation claire à ajouter un enfant.
      */
+    /**
+     * Recette « Verre » : l'onglet Enfants est une pile de fenêtres, une par enfant. Les autres enfants en retrait
+     * derrière (toucher = passer devant), l'enfant choisi devant : son temps, son contrat en phrase et ses tubes.
+     */
     private fun familyHero(rules: fr.paul.telecommande.shared.BoxRules): LinearLayout {
         val c = this
-        val st = status
-        val h = Premium.hero(c)
-        heroTop(h)
-        h.addView(Premium.heroText(c, "Enfants", 28f, bold = true), Ui.lp(c, 18))
+        val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 16), Ui.dp(c, 22), Ui.dp(c, 16), 0) }
+        wrap.addView(Ui.label(c, "Enfants · " + tvState().first))
+        wrap.addView(Ui.title(c, activityProfile(rules)?.name ?: "Enfants", 34f), Ui.lp(c, 4))
         val p = activityProfile(rules)
-        if (rules.profiles.isNotEmpty()) h.addView(profileChips(rules, p), Ui.lp(c, 14))
+        val others = rules.profiles.filter { it.id != p?.id }.take(2).reversed()
+        val frame = android.widget.FrameLayout(c).apply { clipChildren = false }
+        others.forEachIndexed { i, o ->
+            val depth = others.size - i
+            val back = LinearLayout(c).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_card)
+                setPadding(Ui.dp(c, 18), Ui.dp(c, 12), Ui.dp(c, 18), Ui.dp(c, 30))
+                scaleX = 1f - 0.07f * depth; scaleY = scaleX; pivotY = 0f
+                alpha = if (depth == 2) 0.6f else 0.85f
+                val (u, l) = profileTime(rules, o)
+                addView(Ui.text(c, "${o.emoji}  ${o.name}", 15f).apply { typeface = Ui.medium }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(Ui.text(c, when { o.unlimited -> "libre"; l != null -> "${(l + 59_999) / 60_000} min"; else -> Usage.format(u) }, 14f, muted = true))
+                isClickable = true; isFocusable = true
+                contentDescription = "${o.name} : passer devant"
+                setOnClickListener { selected = o.id; week = null; today = null; render(); lifecycleScope.launch { load() } }
+            }
+            frame.addView(back, android.widget.FrameLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(c, 22 * (others.size - depth)) })
+        }
+        val front = frontWindow(rules, p)
+        frame.addView(front, android.widget.FrameLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(c, 22 * others.size + if (others.isEmpty()) 0 else 14) })
+        wrap.addView(frame, Ui.lp(c, 16))
+        return wrap
+    }
+
+    /** La fenêtre de l'enfant choisi, au premier plan. */
+    private fun frontWindow(rules: fr.paul.telecommande.shared.BoxRules, p: fr.paul.telecommande.shared.Profile?): LinearLayout {
+        val c = this
+        val st = status
+        val h = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_hero)
+            elevation = Ui.dp(c, 16).toFloat()
+            setPadding(Ui.dp(c, 18), Ui.dp(c, 18), Ui.dp(c, 18), Ui.dp(c, 20))
+        }
         if (p == null) {
             h.addView(Premium.heroText(c, "Aucun enfant pour l'instant", 20f, bold = true), Ui.lp(c, 18))
             h.addView(Premium.heroText(c, if (device.isChildDevice) "Ajoutez un profil par enfant : chacun aura son temps d'écran et, si vous le souhaitez, son contrat."
@@ -434,7 +471,42 @@ class BoxDashboardActivity : AppCompatActivity() {
         btns.addView(Premium.heroButton(c, "Message", false) { BoxActions.message(c, device) }, LinearLayout.LayoutParams(0, Ui.dp(c, 52), 1f).apply { marginStart = Ui.dp(c, 8) })
         btns.addView(Premium.heroButton(c, "Plus", false) { moreActions(rules) }, LinearLayout.LayoutParams(0, Ui.dp(c, 52), 1f).apply { marginStart = Ui.dp(c, 8) })
         h.addView(btns, Ui.lp(c, 20))
+        if (!p.unlimited) contractTubes(h, rules, p)
         return h
+    }
+
+    /**
+     * Son contrat en un coup d'œil : la phrase, et trois tubes de verre (temps les jours d'école, week-end, extinction).
+     * Toucher les tubes ouvre la table de mixage du contrat.
+     */
+    private fun contractTubes(h: LinearLayout, rules: fr.paul.telecommande.shared.BoxRules, p: fr.paul.telecommande.shared.Profile) {
+        val c = this
+        h.addView(android.view.View(c).apply { setBackgroundColor(0x26FFFFFF) }, LinearLayout.LayoutParams(-1, 1).apply { topMargin = Ui.dp(c, 20) })
+        h.addView(Ui.label(c, "Son contrat"), Ui.lp(c, 16))
+        h.addView(Ui.text(c, "", 15f).apply { text = sentence(rules, p); setLineSpacing(0f, 1.2f) }, Ui.lp(c, 6))
+        val W = fr.paul.telecommande.shared.ContractWizard
+        val daily = if (p.dailyTotalMin > 0) p.dailyTotalMin else rules.dailyTotalMin
+        val weekend = if (p.weekendMin > 0) p.weekendMin else daily
+        val bed = if (p.bedtime >= 0) p.bedtime else if (rules.bedtimeEnabled) rules.bedtimeStart else -1
+        val tubes = LinearLayout(c).apply { gravity = Gravity.BOTTOM }
+        fun tube(label: String, steps: Int, value: Int, text: String) {
+            val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            col.addView(Ui.text(c, text, 13f).apply { typeface = Ui.bold; setTextColor(Ui.color(c, R.color.kid_a)); gravity = Gravity.CENTER })
+            col.addView(FaderView(c).apply {
+                this.steps = steps; this.value = value; this.label = label; valueText = { text }
+                contentDescription = "$label : $text"
+                // Lecture seule ici : toucher ouvre la table de mixage
+                setOnTouchListener { v, e -> if (e.action == android.view.MotionEvent.ACTION_UP) { v.performClick(); openContract(p, true) }; true }
+            }, LinearLayout.LayoutParams(-1, Ui.dp(c, 130)).apply { topMargin = Ui.dp(c, 4) })
+            col.addView(Ui.text(c, label, 12f, muted = true).apply { gravity = Gravity.CENTER }, Ui.lp(c, 4))
+            tubes.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        tube("Jours d'école", 16, (daily / 15).coerceIn(0, 16), if (daily > 0) W.fmtMin(daily) else "Libre")
+        tube("Week-end", 20, (weekend / 15).coerceIn(0, 20), if (weekend > 0) W.fmtMin(weekend) else "Libre")
+        if (bed >= 0) tube("Extinction", (W.BEDTIME_MAX - W.BEDTIME_MIN) / 15, ((bed.coerceIn(W.BEDTIME_MIN, W.BEDTIME_MAX) - W.BEDTIME_MIN) / 15), W.clock(bed))
+        h.addView(tubes, Ui.lp(c, 14))
+        h.addView(Premium.heroButton(c, if (p.contract != null) "Régler le contrat" else "Créer son contrat", false) { openContract(p, p.contract != null) },
+            LinearLayout.LayoutParams(-1, Ui.dp(c, 48)).apply { topMargin = Ui.dp(c, 16) })
     }
 
     /**

@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 214,
-    "notes": "Nouvelle mise en page « Verre » : l'accueil n'est plus que la pile des écrans ; la TV s'ouvre au premier plan (qui regarde, temps restant, +15 min, message, récompense, contrat) ; une demande de temps arrive devant avec le choix de la durée."
+    "versionCode": 215,
+    "notes": "Mise en page « Verre » : l'accueil n'est plus que la pile des écrans, la TV s'ouvre au premier plan, une demande de temps arrive devant. Enfants : une fenêtre par enfant, son contrat en phrase et en tubes de verre. Activité et contrat dans des fenêtres flottantes."
   },
   "box": {
     "versionCode": 181,
