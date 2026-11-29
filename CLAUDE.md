@@ -19,6 +19,22 @@
 - Rien n'est publié si un test ou le build est rouge, si un envoi plus récent est arrivé sur `main` (lui publiera),
   ou si ni `site/` ni un numéro de version n'ont changé. Résultat : résumé du passage « Publication » (onglet Actions).
 - Secret : `NETLIFY_AUTH_TOKEN`. « Run workflow » à la main : republie le dernier commit de `main`.
+- **Signature vérifiée** : `build_site.py publier` refuse tout APK qui n'est pas signé avec la clé officielle (empreinte
+  `CERTIFICAT` dans le script). Message « pas signé avec la clé officielle » = le secret `ANDROID_KEYSTORE_BASE64` manque
+  ou est abîmé (Gradle a signé en silence avec une clé de debug jetable) : Paul le remet sur github.com › Settings › Secrets.
+
+## Revenir en arrière après une mauvaise version
+Android refuse d'installer un `versionCode` plus petit, et `build_site.py` aussi : **on ne revient jamais à un ancien numéro,
+on publie la correction avec un numéro plus grand.**
+1. `git revert <commit fautif>` (ou la correction) sur `main`.
+2. Augmenter `versionCode` / `versionName` de l'appli concernée, écrire ses notes dans `publication/notes.json`
+   (par exemple « Retour à la version précédente : … corrigé »).
+3. Envoyer : tests ciblés + build verts → la correction part en **essai** le jour même, en **stable** après une veille verte.
+- Mauvaise version **seulement en essai** : le stable n'a jamais bougé, les appareils normaux ne sont pas touchés ;
+  la correction remplace l'essai dès sa publication.
+- Mauvaise version **déjà en stable** : les appareils mis à jour la gardent jusqu'à la correction. Pas de raccourci :
+  on ne republie pas une ancienne publication depuis Netlify (les appareils déjà à jour ne redescendraient pas, et la
+  publication suivante repartirait de ce `version.json` ancien).
 
 ## Tests : deux voies, tout le travail chez GitHub
 

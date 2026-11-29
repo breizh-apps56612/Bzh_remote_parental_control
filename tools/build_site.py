@@ -12,7 +12,8 @@ publier : une appli dont le versionCode du build dépasse celui en ligne (stable
 promouvoir : chaque version d'essai plus récente que le stable devient le stable (même fichier, même empreinte).
 Dans les deux cas, tout ce qui ne change pas est repris à l'identique depuis le site en ligne (Netlify remplace tout le
 site à chaque publication). Écrit version.json (accents échappés), affiche ce qui change et « applis=… » dans $GITHUB_OUTPUT.
-Sortie : 0 = prêt ; 1 = erreur (notes manquantes, version plus petite qu'en ligne, APK en ligne abîmé…).
+Sortie : 0 = prêt ; 1 = erreur (notes manquantes, version plus petite qu'en ligne, APK pas signé avec la clé officielle,
+  APK en ligne abîmé…).
 """
 import glob
 import hashlib
@@ -34,6 +35,10 @@ APPLIS = [
     ("phone", "Telecommande-telephone-*.apk", "Telecommande.apk", "TelecommandeEssai.apk", "téléphone"),
     ("enfant", "Telecommande-Enfant-*.apk", "TelecommandeEnfant.apk", "TelecommandeEnfantEssai.apk", "enfant"),
 ]
+# Empreinte SHA-256 du certificat de la clé officielle (secret ANDROID_KEYSTORE_BASE64), la même pour les trois applis.
+# Sans ce secret, Gradle signe en silence avec une clé de debug jetable : les appareils déjà installés refuseraient la
+# mise à jour. Un APK signé autrement n'est jamais publié.
+CERTIFICAT = "aa8c31a6bd84d59a22ea19f0beb1f83cb2402d95e4347c5fd7dda87722e2fa40"
 
 
 def telecharger(url, essais=4):
@@ -48,16 +53,24 @@ def telecharger(url, essais=4):
             time.sleep(5 * (i + 1))
 
 
-def aapt():
+def outil(nom):
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/usr/local/lib/android/sdk"
-    outils = sorted(glob.glob(f"{sdk}/build-tools/*/aapt"))
+    outils = sorted(glob.glob(f"{sdk}/build-tools/*/{nom}"))
     if not outils:
-        raise SystemExit("aapt introuvable (SDK Android)")
+        raise SystemExit(f"{nom} introuvable (SDK Android)")
     return outils[-1]
 
 
+def certificats(apk):
+    """Empreintes SHA-256 des certificats qui signent l'APK (vide si la signature est invalide)."""
+    r = subprocess.run([outil("apksigner"), "verify", "--print-certs", str(apk)], capture_output=True, text=True)
+    if r.returncode != 0:
+        return set()
+    return set(re.findall(r"certificate SHA-256 digest: ([0-9a-f]{64})", r.stdout))
+
+
 def version_apk(apk):
-    out = subprocess.check_output([aapt(), "dump", "badging", str(apk)], text=True)
+    out = subprocess.check_output([outil("aapt"), "dump", "badging", str(apk)], text=True)
     m = re.search(r"versionCode='(\d+)' versionName='([^']*)'", out)
     return int(m.group(1)), m.group(2)
 
@@ -123,6 +136,11 @@ def main():
         if stable and reprendre(stable, nom, sortie, erreurs, lisible):
             donnees[cle] = stable
         if code > ref:
+            signes = certificats(trouves[0])
+            if signes != {CERTIFICAT}:
+                erreurs.append(f"{lisible} {vname} ({code}) : APK pas signé avec la clé officielle "
+                               f"({', '.join(sorted(signes)) or 'signature invalide'}) — vérifier le secret "
+                               f"ANDROID_KEYSTORE_BASE64 (github.com › Settings › Secrets)"); continue
             note = notes.get(cle) or {}
             if note.get("versionCode") != code or not note.get("notes", "").strip():
                 erreurs.append(f"{lisible} {vname} ({code}) : notes à écrire dans publication/notes.json "
