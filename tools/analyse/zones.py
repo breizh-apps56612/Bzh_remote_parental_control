@@ -13,7 +13,7 @@ protection (contournements par l'enfant), activite (détail des séances). Zones
 appuis (appuis au hasard). Appli enfant (téléphone ou tablette d'un enfant, sur l'émulateur téléphone) : enfant.
 Famille (la TV et la tablette partagent contrat et temps du jour, entre elles) : famille, qui demande la TV et l'appli enfant.
 Site : site. « tout » : tout (changement du banc lui-même ou de la compilation).
-Sortie « lots » : les runners parallèles du job « Émulateurs » (protection à part, le reste dans « principal »).
+Sortie « lots » : les runners parallèles du job « Émulateurs » (protection puis famille à part, le reste dans « principal »).
 
 À chaque nouvelle fonction ou nouveau fichier : ajouter sa ligne dans la carte (et son test dans ci-emulateurs.sh).
 """
@@ -102,8 +102,9 @@ def zones_de(fichier):
     return set()   # documentation, icônes, outils hors banc : rien à tester sur émulateur
 
 
-# Lots en parallèle (un runner chacun) : la zone protection (≈ 3 min 30, la plus longue) tourne à part, avec seulement
-# le socle TV ; le reste (TV, téléphone, appli enfant, famille) dans le lot principal. Chaque lot refait son socle.
+# Lots en parallèle (un runner chacun) : la zone protection (≈ 3 min 30, la plus longue) tourne à part, avec le socle TV,
+# et la famille après elle dans le même lot (comme avant les lots : la famille passait après la protection ; testée juste
+# après l'accueil, elle a été rouge le 29/11, run 6612729). Le reste (TV, téléphone, appli enfant) dans le lot principal.
 A_PART = "protection"
 
 
@@ -116,11 +117,12 @@ def decouper(zones, tv, tel, enfant, liste):
         return []
     if A_PART not in zones:
         return [lot("principal", liste if liste != "aucune" else "socle", tv, tel, enfant)]
-    reste = zones - {A_PART}
-    lots = [lot(A_PART, A_PART, True, False, False)]
-    r_tv = bool(reste & (TV | FAMILLE))   # le socle TV seul est déjà fait par le lot protection
+    part = {A_PART} | (zones & FAMILLE)
+    reste = zones - part
+    lots = [lot(A_PART, " ".join(sorted(part)), True, False, bool(part & FAMILLE))]
+    r_tv = bool(reste & TV)   # le socle TV seul est déjà fait par le lot protection
     r_tel = bool(reste & (TEL | {"socle-tel"}))
-    r_enfant = bool(reste & (ENFANT | FAMILLE))
+    r_enfant = bool(reste & ENFANT)
     if r_tv or r_tel or r_enfant:
         noms = " ".join(sorted(z for z in reste if not z.startswith("socle") and z != "site")) or "socle"
         lots.insert(0, lot("principal", noms, r_tv, r_tel, r_enfant))
