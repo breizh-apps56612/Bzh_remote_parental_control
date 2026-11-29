@@ -70,6 +70,32 @@ elif [ "$CIBLE" = les-deux ] && [ "${EMU_MODE:-froid}" = instantane ] && {
   ok "Démarrage des deux émulateurs" "$EMU_SECONDES s (réveil raté, démarrage à froid en seconde chance — journaux/emulateur-*-essai1.log)"
 else ko "Démarrage des émulateurs"; exit 1; fi
 
+# ---------- 1b. Émulateurs à l'heure de GitHub ----------
+# Les émulateurs figés se réveillent à la date de leur instantané (vu le 29/11/2026 : TV au 28/11, téléphone remis au 29/11
+# par le réseau au bout d'un moment). Deux dates différentes = deux « jours » différents : la famille ne partage plus le
+# temps du jour (les compteurs d'un autre jour sont ignorés, voulu) et ses tests échouaient selon l'ordre des tests.
+# Mise à l'heure avant le lancement des applis, donc sans « saut d'heure » vu par la protection.
+a_l_heure() { # a_l_heure <appareil> : écart final en secondes (vide si illisible)
+  local d=$1 e t
+  for essai in 0 1 2 3; do
+    t=$(timeout 20 adb -s "$d" shell date +%s 2>/dev/null | tr -d '\r'); [[ $t =~ ^[0-9]+$ ]] || { echo ""; return; }
+    e=$(( t - $(date +%s) )); e=${e#-}
+    if [ "$e" -le 60 ] || [ $essai = 3 ]; then echo "$e"; return; fi
+    case $essai in
+      0) timeout 20 adb -s "$d" shell cmd alarm set-time "$(date +%s%3N)" >/dev/null 2>&1 ;;
+      1) timeout 20 adb -s "$d" shell cmd time_detector suggest_manual_time --elapsed_realtime 0 --unix_epoch_time "$(date +%s%3N)" >/dev/null 2>&1 ;;
+      2) timeout 20 adb -s "$d" shell date "@$(date +%s)" >/dev/null 2>&1 ;;
+    esac
+    sleep 1
+  done
+}
+for d in $( { cote_tel || cote_enfant; } && echo $PH) $(cote_tv && echo $TV); do
+  n=$([ $d = $PH ] && echo téléphone || echo TV); e=$(a_l_heure $d)
+  if [ -n "$e" ] && [ "$e" -le 120 ]; then ok "Émulateur $n à l'heure" "écart $e s avec GitHub"
+  elif [ "$CIBLE" = les-deux ]; then ko "Émulateur $n à l'heure" "écart ${e:-illisible} s : date de l'instantané, les tests famille ne seraient pas fiables"
+  else info "Émulateur $n à l'heure" "écart ${e:-illisible} s, heure non réglable sur cet Android"; fi
+done
+
 # ---------- 2. Installation ----------
 installer() { # installer <appareil> <apk> <api> <nom> ; -g (autorisations accordées) n'existe qu'à partir d'Android 6
   local o=(-r) r; [ "$(api_num "$3")" -ge 23 ] && o+=(-g)
