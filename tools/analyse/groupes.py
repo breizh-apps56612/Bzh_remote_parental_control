@@ -20,7 +20,7 @@ accordée par le parent, deux enfants séparés, appareil coupé du réseau puis
 appareil redémarré, deux parents qui modifient en même temps, appareil intrus refusé, passage de minuit.
 Après chaque étape, ce qui doit TOUJOURS tenir : tous les appareils répondent, le temps du jour ne recule jamais.
 """
-import hashlib, json, os, shutil, subprocess, sys, threading, time
+import hashlib, html, json, os, re, shutil, subprocess, sys, threading, time
 
 # ---------- Les groupes ----------
 # Rôles : tv (appli Box), tablette (appli enfant, écran partagé : tous les enfants), tel-leo / tel-zoe (appli enfant,
@@ -54,6 +54,8 @@ import boxcli, lire_code  # noqa: E402  (outils du dépôt : téléphone de test
 OUT = os.environ.get("OUT", ".")
 GROUPE = next((g for g in GROUPES if g["cle"] == os.environ.get("GROUPE")), None)
 APPAREILS = json.loads(os.environ.get("APPAREILS") or "[]")
+PARENT = json.loads(os.environ.get("PARENT") or "null")          # émulateur du téléphone du parent (vraie appli), ou rien
+WIFI = os.environ.get("WIFI_PARTAGE") == "1"                       # Wi-Fi partagé entre émulateurs (émulateur 36.5+)
 PARENTS = {"A": os.environ.get("ID_A", "/tmp/id-parent-a"), "B": os.environ.get("ID_B", "/tmp/id-parent-b")}
 INTRUS = PARENTS["A"] + "-intrus"
 PIN_HASH = hashlib.sha256(b"telecommande-pin:1234").hexdigest()   # code parent du banc
@@ -76,7 +78,8 @@ def verdict(cond, n, d_ok="", d_ko=""): ok(n, d_ok) if cond else ko(n, d_ko)
 # ---------- Les appareils du groupe ----------
 class Appareil:
     def __init__(self, a):
-        self.role, self.serie, self.local, self.port = a["role"], a["serie"], a["local"], int(a["port"])
+        self.role, self.serie, self.local, self.port = a["role"], a.get("serie", ""), a.get("local", ""), int(a.get("port", 0))
+        self.ip = a.get("ip", "")
         self.nom = NOMS.get(self.role, self.role)
         self.tv = self.role == "tv"
         self.pkg = "fr.paul.telecommande.box" if self.tv else "fr.paul.telecommande.enfant"
@@ -201,6 +204,9 @@ def changer_contrat(a, pid, minutes, qui="A"):
 
 
 def famille(a):
+    """Comme l'appli du parent (BoxLink.syncFamily) : tous les autres écrans. Wi-Fi partagé : leur vraie adresse, port 7363 ;
+    sinon la redirection 10.0.2.2:<port> de chacun."""
+    if WIFI: return [{"fp": b.fp, "name": b.nom, "host": b.ip, "port": 7363} for b in APP if b is not a and b.fp]
     return [{"fp": b.fp, "name": b.nom, "host": "10.0.2.2", "port": b.port} for b in APP if b is not a and b.fp]
 
 
@@ -290,6 +296,154 @@ def etape_appairage():
             if "A" in a.parents:
                 verdict(appairer(a, "B"), "Appairage : second parent → %s" % a.nom, "validé à distance par le premier parent",
                         "code illisible ou validation impossible")
+
+
+# ---------- 1b. La vraie appli du parent, pilotée par ses écrans ----------
+# Sur le téléphone du parent, aucun service de protection : lire l'écran avec uiautomator y est permis.
+class Ecran:
+    def __init__(self, serie): self.serie, self.xml = serie, ""
+
+    def sh(self, *a, t=30):
+        try: return subprocess.run(["adb", "-s", self.serie, "shell", *a], capture_output=True, timeout=t).stdout.decode(errors="replace")
+        except (subprocess.TimeoutExpired, OSError): return ""
+
+    def lire(self):
+        self.sh("uiautomator", "dump", "/sdcard/ui.xml")
+        self.xml = self.sh("cat", "/sdcard/ui.xml")
+        return self.xml
+
+    def noeuds(self):
+        for m in re.finditer(r"<node [^>]*>", self.xml):
+            n = m.group(0)
+            t = re.search(r' text="([^"]*)"', n); h = re.search(r' hint="([^"]*)"', n)
+            b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+            if b: yield html.unescape(t.group(1) if t else ""), html.unescape(h.group(1) if h else ""), list(map(int, b.groups()))
+
+    def voit(self, texte): return texte.lower() in html.unescape(self.xml).lower()
+
+    def toucher(self, texte, exact=True, lire=True, n=0):
+        """Touche le [n]-ième élément dont le texte vaut (ou contient) [texte], casse ignorée. Vrai s'il a été trouvé."""
+        if lire: self.lire()
+        tl = texte.lower(); vus = 0
+        for t, h, b in self.noeuds():
+            v = t.lower()
+            if (v == tl) if exact else (tl in v or (h and tl in h.lower())):
+                if vus == n:
+                    self.sh("input", "tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2)); time.sleep(1.5); return True
+                vus += 1
+        return False
+
+    def attendre(self, texte, delai=20):
+        fin = time.time() + delai
+        while time.time() < fin:
+            if self.voit(texte) if self.lire() else False: return True
+            time.sleep(1)
+        return False
+
+    def taper(self, chiffres): self.sh("input", "text", chiffres); time.sleep(0.8)
+
+    def capture(self, nom):
+        p = os.path.join(OUT, "captures", "parent-%s.png" % nom)
+        try:
+            with open(p, "wb") as f: f.write(subprocess.run(["adb", "-s", self.serie, "exec-out", "screencap", "-p"], capture_output=True, timeout=30).stdout)
+        except (subprocess.TimeoutExpired, OSError): pass
+
+
+PARENT_PIN = "1234"
+
+
+def ouvrir_appli_parent(e):
+    e.sh("monkey", "-p", "fr.paul.telecommande", "-c", "android.intent.category.LAUNCHER", "1", t=60); time.sleep(6)
+    for _ in range(3):   # visite guidée de la première ouverture
+        if e.toucher("Passer"): break
+        time.sleep(2)
+    e.capture("accueil")
+    return e.voit("Ajouter")
+
+
+def creer_code_parent(e):
+    """« Créer le code parent » (première liaison) : deux champs, puis « Créer »."""
+    if not e.voit("Créer le code parent"): return
+    e.toucher("Nouveau code", exact=False, lire=False); e.taper(PARENT_PIN)
+    e.toucher("Confirmer le code", exact=False); e.taper(PARENT_PIN)
+    e.toucher("Créer")
+
+
+def valider_pour_le_parent(candidats, fin):
+    """L'appareil, déjà relié au téléphone de test, demande de valider le nouveau téléphone (celui du parent) : le
+    téléphone de test valide, comme un premier parent le ferait. Renvoie l'appareil qui a demandé (ou None)."""
+    while time.time() < fin:
+        for a in candidats:
+            p = appel(a, "pin_pending")
+            if p.get("pin"):
+                appel(a, "pin_approve", id=p["pin"], title=p.get("title", "")); return a
+        time.sleep(0.7)
+    return None
+
+
+def relier_par_l_appli(e, candidats):
+    """Dans la vraie appli : Ajouter un écran › Le téléphone ou la tablette d'un enfant › appareil trouvé sur le Wi-Fi ›
+    code parent › code lu sur l'appareil de l'enfant › Relier. Renvoie l'appareil relié (ou None)."""
+    for _ in range(4):   # retour à l'accueil (après une liaison, l'appli ouvre le tableau de bord de l'enfant)
+        e.lire()
+        if e.voit("Ajouter ma TV") or e.voit("Ajouter un écran"): break
+        e.sh("input", "keyevent", "KEYCODE_BACK"); time.sleep(1.5)
+    e.toucher("Ajouter ma TV", lire=False) or e.toucher("Ajouter un écran", lire=False)
+    if not e.toucher("Le téléphone ou la tablette d'un enfant"):
+        info("Vraie appli : « Ajouter un écran »", "choix « l'appareil d'un enfant » introuvable"); e.capture("ajouter"); return None
+    if not e.attendre("Appareils d'enfant trouvés", 25):
+        e.capture("aucun-trouve"); info("Vraie appli : recherche sur le Wi-Fi", "aucun appareil d'enfant trouvé"); e.sh("input", "keyevent", "KEYCODE_BACK"); return None
+    e.capture("trouves")
+    if not e.toucher("Appli Contrat parental Enfant", exact=False, lire=False): return None
+    time.sleep(2); e.lire(); creer_code_parent(e)
+    a = valider_pour_le_parent(candidats, time.time() + 20)
+    if not a:
+        e.capture("sans-validation"); info("Vraie appli : liaison", "aucun appareil n'a demandé de valider le téléphone du parent"); return None
+    time.sleep(4)
+    code = ""
+    for essai in (1, 2, 3):
+        try: code = lire_code.lire(capture(a, "code-appli-parent-%d" % essai))
+        except Exception: code = ""
+        if len(code) == 6: break
+        time.sleep(2)
+    if len(code) != 6:
+        info("Vraie appli : code sur %s" % a.nom, "illisible"); return None
+    e.toucher("Code à 6 chiffres", exact=False); e.taper(code)
+    e.capture("code-saisi-%s" % a.role)
+    e.toucher("Relier")
+    time.sleep(5); e.lire(); e.capture("apres-%s" % a.role)
+    return a
+
+
+def etape_appli_parent():
+    """La vraie appli du parent trouve les appareils des enfants sur le Wi-Fi, s'y relie par ses écrans, puis distribue
+    elle-même la famille (BoxLink.syncFamily) : c'est elle, pas le banc, qui dit à chaque écran qui sont les autres."""
+    if not PARENT:
+        info("Vraie appli du parent", "pas d'émulateur du parent dans ce passage"); return
+    if not WIFI:
+        info("Vraie appli du parent", "non testable : pas de Wi-Fi partagé entre émulateurs (émulateur trop ancien ?)"); return
+    enfants = [a for a in APP if not a.tv]
+    if not enfants:
+        info("Vraie appli du parent", "pas d'appareil d'enfant dans ce groupe (la TV par l'appli : étape suivante)"); return
+    e = Ecran(PARENT["serie"])
+    verdict(ouvrir_appli_parent(e), "Vraie appli du parent : ouverte, visite passée", "", "accueil non atteint (capture parent-accueil)")
+    restants = list(enfants)
+    for _ in range(len(enfants) + 1):
+        if not restants: break
+        a = relier_par_l_appli(e, restants)
+        if a:
+            restants.remove(a)
+            ok("Vraie appli : %s trouvé sur le Wi-Fi et relié" % a.nom, "par ses écrans, code lu sur l'appareil")
+    for a in restants: ko("Vraie appli : %s relié" % a.nom, "pas relié par l'appli du parent (captures parent-*)")
+    # La famille, envoyée par l'appli : chaque appareil d'enfant relié reçoit les autres, avec leur adresse Wi-Fi
+    relies = [a for a in enfants if a not in restants]
+    if len(relies) > 1:
+        for a in relies:
+            attendus = {b.fp for b in relies if b is not a}
+            vu = attendre(lambda: attendus <= {m.get("fp") for m in (status(a).get("family") or {}).get("members", [])}, 60, 2)
+            verdict(vu, "Vraie appli : famille envoyée à %s" % a.nom, "les %d autres appareils d'enfant, par l'appli du parent" % len(attendus),
+                    "membres reçus : %s" % json.dumps((status(a).get("family") or {}).get("members", []))[:110])
+    e.capture("fin-liaisons")
 
 
 # ---------- 2. Règles et famille ----------
@@ -614,7 +768,7 @@ def main():
     etape_appairage()
     if not all("A" in a.parents for a in APP):
         ko("Groupe", "un appareil n'est pas appairé : la suite du crible n'est pas faite"); return
-    etapes = [("famille", etape_famille), ("contrats", etape_contrats), ("temps", etape_temps), ("quota épuisé", etape_quota_epuise), ("récompense", etape_bonus),
+    etapes = [("famille", etape_famille), ("vraie appli du parent", etape_appli_parent), ("contrats", etape_contrats), ("temps", etape_temps), ("quota épuisé", etape_quota_epuise), ("récompense", etape_bonus),
               ("hors ligne", etape_hors_ligne), ("deux parents", etape_deux_parents), ("intrus", etape_intrus),
               ("arrêt forcé", etape_relance), ("redémarrage", etape_redemarrage), ("minuit", etape_minuit)]
     for nom, f in etapes:
