@@ -358,6 +358,8 @@ jobs:
     if: always() && needs.verifier.outputs.lancer == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      etat: ${{ steps.m.outputs.etat }}
     permissions:
       contents: read
       issues: write
@@ -428,3 +430,54 @@ jobs:
           else
             echo "Ticket #$num déjà fermé, texte mis à jour : tout est vert"
           fi
+
+  # Nuit verte sur main : les versions d'essai (publiées le jour même) passent en stable, pour tous les appareils.
+  # Nuit rouge : elles restent en essai, le ticket « Veille de nuit » dit pourquoi.
+  promotion:
+    name: Essai → stable (nuit verte)
+    needs: [ verifier, missive ]
+    if: >-
+      always() && needs.missive.outputs.etat == 'vert' && needs.verifier.outputs.essai != '1' &&
+      github.ref == 'refs/heads/main' && github.repository_owner == 'breizh-apps56612'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      SITE_ID: 3cdb5a0a-7c9f-4501-8c57-66c0c59d6cf9
+      URL: https://telecommande-box.netlify.app
+      VEILLE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Préparer le site (essai → stable)
+        id: prep
+        run: |
+          echo "DIST=$RUNNER_TEMP/site-pret" >> "$GITHUB_ENV"
+          python3 -I tools/build_site.py promouvoir "$RUNNER_TEMP/site-pret" | tee "$RUNNER_TEMP/prep.txt"
+          rc=${PIPESTATUS[0]}
+          { echo "### Essai → stable"; cat "$RUNNER_TEMP/prep.txt"; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: Publier
+        if: steps.prep.outputs.applis != ''
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+        run: cd "$DIST" && npx -y netlify-cli@27.20.1 deploy --prod --no-build --dir . --site "$SITE_ID" --message "commit $VEILLE_SHA (essai → stable)"
+      - name: Contrôle en ligne
+        if: steps.prep.outputs.applis != ''
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os, time, urllib.request
+          url, dist = os.environ["URL"], os.environ["DIST"]
+          attendu = json.load(open(f"{dist}/version.json", encoding="utf-8"))
+          get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={"Cache-Control": "no-cache", "User-Agent": "controle"}), timeout=120).read()
+          for i in range(6):
+              if json.loads(get(f"{url}/version.json")) == attendu: break
+              time.sleep(10)
+          else: raise SystemExit("version.json en ligne différent de celui publié")
+          for cle, e in attendu.items():
+              if hashlib.sha256(get(e["url"])).hexdigest() != e["sha256"]: raise SystemExit(f"{cle} : SHA-256 en ligne différent")
+              print(f"{cle} {e['versionName']} : vérifié en ligne")
+          PY

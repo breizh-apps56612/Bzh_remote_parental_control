@@ -1,10 +1,17 @@
 # Règles du projet
 
-## Publication : une seule porte, GitHub (`.github/workflows/publication.yml`, « Publication »)
-- Après chaque passage vert des « Tests ciblés » sur `main`, le workflow attend le « Build Android APK » du même commit ;
-  s'il est vert, `tools/build_site.py` prépare le site et le publie sur Netlify, puis contrôle en ligne `version.json`,
-  les SHA-256 et les raccourcis `/t`, `/b`, `/e`. **Claude ne publie plus jamais à la main** (ni connecteur Netlify, ni `npx`).
-- Une appli est publiée quand son `versionCode` augmente ; les autres sont reprises à l'identique depuis le site en ligne.
+## Publication : une seule porte, GitHub, deux canaux (essai le jour, stable après la nuit)
+- `version.json` a deux entrées par appli : **stable** (`phone`, `box`, `enfant`), pour tous les appareils, et **essai**
+  (`phone_essai`, `box_essai`, `enfant_essai`), pour les appareils réglés sur « Versions d'essai » (téléphone du parent ›
+  Réglages ; transmis à la TV et aux appareils des enfants par la commande `update_channel`). `Updater` prend la plus récente
+  des deux quand l'essai est choisi.
+- **Le jour** (`.github/workflows/publication.yml`, « Publication ») : après des tests ciblés verts sur `main` et le build vert
+  du même commit, `tools/build_site.py publier` met chaque appli dont le `versionCode` augmente **en essai** (avec le commit) ;
+  le stable ne bouge pas. Publication, puis contrôle en ligne (`version.json`, SHA-256, `/t`, `/b`, `/e`).
+- **La nuit** (`.github/workflows/veille.yml`, job « Essai → stable ») : si la veille de nuit est verte sur `main`,
+  `tools/build_site.py promouvoir` fait passer chaque version d'essai testée cette nuit (commit contenu dans celui de la veille)
+  en stable, même fichier, même empreinte. Nuit rouge : elle reste en essai, le ticket dit pourquoi.
+- **Claude ne publie jamais à la main** (ni connecteur Netlify, ni `npx`).
 - **Avec chaque nouveau numéro de version** : écrire ses notes en français simple dans `publication/notes.json`
   (`"phone"` / `"box"` / `"enfant"` : `versionCode` = le nouveau numéro, `notes`). Sans elles, rien n'est publié.
 - Les tests ciblés comparent chaque envoi au **dernier envoi vert** de la branche : un vert couvre tout ce qui a changé

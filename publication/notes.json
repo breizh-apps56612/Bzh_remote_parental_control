@@ -1,14 +1,14 @@
 {
   "phone": {
-    "versionCode": 211,
-    "notes": "Les appareils trouvés sur le Wi-Fi s'affichent plus clairement : une ligne par appareil avec son nom, son type et son adresse, et juste en dessous « Saisir l'adresse » ou « Chercher à nouveau »."
+    "versionCode": 212,
+    "notes": "Nouveau réglage « Versions d'essai » : recevez les nouveautés le jour même, sur ce téléphone et vos écrans. Sinon, les mises à jour arrivent après la vérification complète de la nuit."
   },
   "box": {
-    "versionCode": 182,
-    "notes": "Faille corrigée : la fiche de l'appli TV (forcer l'arrêt, désinstaller) demande toujours le code parent, d'où qu'on l'ouvre (volet « Applications » de la Freebox compris) et quel que soit le profil, même Parents."
+    "versionCode": 183,
+    "notes": "Prête pour les versions d'essai : la TV suit le réglage choisi sur le téléphone du parent (le jour même, ou après la vérification de la nuit)."
   },
   "enfant": {
-    "versionCode": 4,
-    "notes": "La mise en route se lit en deux étapes numérotées, avec les options facultatives rangées à part. Et le temps utilisé et le temps restant affichés font bien la limite du jour."
+    "versionCode": 5,
+    "notes": "Prête pour les versions d'essai : l'appareil suit le réglage choisi sur le téléphone du parent (le jour même, ou après la vérification de la nuit)."
   }
 }

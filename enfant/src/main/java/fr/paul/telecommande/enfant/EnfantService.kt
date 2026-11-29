@@ -753,6 +753,7 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
             "requests" -> JSONObject().put("ok", true).put("requests", JSONArray(store.requests()))
             "respond" -> respond(req.optString("rid"), req.optBoolean("accept"), req.optInt("minutes", 15), phoneName)
             "unpair" -> { store.removePhone(phoneFp); JSONObject().put("ok", true) }
+            "update_channel" -> { fr.paul.telecommande.shared.Updater.setTrial(this, req.optBoolean("essai")); JSONObject().put("ok", true) }
             // Fonctions de la TV (programmes, reprise, lecteur) : rien à faire sur un téléphone, réponses vides
             "programs" -> JSONObject().put("ok", true).put("programs", JSONArray())
             "prog_report" -> JSONObject().put("ok", true).put("apps", JSONArray())

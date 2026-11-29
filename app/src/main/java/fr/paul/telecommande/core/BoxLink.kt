@@ -66,6 +66,7 @@ object BoxLink {
                     try {
                         syncRules(ctx, dev)
                         syncFamily(ctx, dev)
+                        syncChannel(ctx, dev)
                         withContext(Dispatchers.IO) {
                             val w = dev.words
                             DiagLog.log("BOX", "Lien avec ${dev.name} ouvert (alertes ${w.de})")
@@ -229,6 +230,12 @@ object BoxLink {
      * autres, pour partager directement entre eux le temps du jour et le contrat de chaque enfant, même ce téléphone
      * éteint ou absent. Envoyée seulement quand elle change (appareil ajouté, retiré, renommé, nouvelle adresse).
      */
+    /** Canal de mise à jour du téléphone (stable ou essai) transmis à l'écran ; ancienne appli : ignoré. */
+    suspend fun syncChannel(ctx: Context, d: Device) {
+        val essai = fr.paul.telecommande.shared.Updater.trial(ctx)
+        withContext(Dispatchers.IO) { runCatching { BoxClient.of(ctx, d).call("update_channel", JSONObject().put("essai", essai)) } }
+    }
+
     suspend fun syncFamily(ctx: Context, d: Device) {
         val ps = ParentalStore(ctx)
         val others = DeviceStore(ctx).all().filter { it.hasBoxApp && it.id != d.id && it.host.isNotBlank() }.sortedBy { it.id }

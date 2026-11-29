@@ -315,6 +315,9 @@ done
 if [ $appaire = 1 ]; then
   if [[ $r == *'"box_prouve_le_code": true'* ]]; then ok "Appairage SPAKE2 avec le code affiché"; else ko "Appairage SPAKE2 avec le code affiché" "$r"; fi
   r=$(cli status); [[ $r == *'"ok": true'* ]] && ok "Téléphone appairé accepté" || ko "Téléphone appairé accepté" "${r:0:160}"
+  # Canal des mises à jour (versions d'essai) choisi par le téléphone du parent (Box 1.4.72)
+  r=$(cli update_channel '{"essai":true}'); [[ $r == *'"ok": true'* ]] && ok "Canal « versions d'essai » reçu par la TV" || ko "Canal « versions d'essai » reçu par la TV" "${r:0:120}"
+  cli update_channel '{"essai":false}' >/dev/null
   # Activité : la TV envoie le détail des séances [appli, début, fin] (diagrammes du téléphone, Box 1.4.56)
   if zone activite; then
   maint=$(( $(date +%s) * 1000 ))

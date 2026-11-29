@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Prépare le site à publier sur Netlify (workflow « Publication », .github/workflows/publication.yml).
+"""Prépare le site à publier sur Netlify. Deux canaux par appli dans version.json :
+  « phone », « box », « enfant »                 : STABLE, ce que reçoivent tous les appareils ;
+  « phone_essai », « box_essai », « enfant_essai » : ESSAI, publié le jour même, pour les appareils réglés sur
+                                                   « Versions d'essai » (téléphone du parent › Réglages).
 
-    python3 -I tools/build_site.py <dossier des APK du build> <dossier de sortie>
+    python3 -I tools/build_site.py publier <dossier des APK du build> <sortie>    (workflow « Publication », le jour)
+    python3 -I tools/build_site.py promouvoir <sortie>                            (veille de nuit verte)
 
-- Copie site/ dans le dossier de sortie.
-- Pour chaque appli (téléphone, Box, enfant) : si l'APK du build a un versionCode plus grand que celui en ligne,
-  il est publié avec ses notes (publication/notes.json, à écrire avec le numéro de version) ; sinon l'APK et l'entrée
-  en ligne sont repris à l'identique (rien ne change pour les utilisateurs de cette appli).
-- Écrit version.json (accents échappés, comme en ligne) et affiche ce qui est publié.
+publier : une appli dont le versionCode du build dépasse celui en ligne (stable et essai) part en ESSAI, avec ses notes
+  (publication/notes.json, à écrire avec le numéro) et le commit ($SHA) ; le stable ne bouge pas.
+promouvoir : chaque version d'essai plus récente que le stable devient le stable (même fichier, même empreinte).
+Dans les deux cas, tout ce qui ne change pas est repris à l'identique depuis le site en ligne (Netlify remplace tout le
+site à chaque publication). Écrit version.json (accents échappés), affiche ce qui change et « applis=… » dans $GITHUB_OUTPUT.
 Sortie : 0 = prêt ; 1 = erreur (notes manquantes, version plus petite qu'en ligne, APK en ligne abîmé…).
-Écrit aussi « applis=… » dans $GITHUB_OUTPUT : la liste des applis publiées (vide si aucune).
 """
 import glob
 import hashlib
@@ -25,11 +28,11 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASE = "https://telecommande-box.netlify.app"
-# clé de version.json, motif de l'APK du build (artefact « Telecommande-apk »), nom en ligne, nom lisible
+# clé de version.json, motif de l'APK du build (artefact « Telecommande-apk »), fichier stable, fichier d'essai, nom lisible
 APPLIS = [
-    ("box", "Telecommande-Box-TV-*.apk", "TelecommandeBox.apk", "Box"),
-    ("phone", "Telecommande-telephone-*.apk", "Telecommande.apk", "téléphone"),
-    ("enfant", "Telecommande-Enfant-*.apk", "TelecommandeEnfant.apk", "enfant"),
+    ("box", "Telecommande-Box-TV-*.apk", "TelecommandeBox.apk", "TelecommandeBoxEssai.apk", "Box"),
+    ("phone", "Telecommande-telephone-*.apk", "Telecommande.apk", "TelecommandeEssai.apk", "téléphone"),
+    ("enfant", "Telecommande-Enfant-*.apk", "TelecommandeEnfant.apk", "TelecommandeEnfantEssai.apk", "enfant"),
 ]
 
 
@@ -59,51 +62,90 @@ def version_apk(apk):
     return int(m.group(1)), m.group(2)
 
 
+def reprendre(entree, fichier, sortie, erreurs, quoi):
+    """Copie à l'identique un APK en ligne (vérifié par son empreinte)."""
+    contenu = telecharger(entree["url"])
+    if hashlib.sha256(contenu).hexdigest() != entree["sha256"]:
+        erreurs.append(f"{quoi} : l'APK en ligne ne correspond pas à son SHA-256")
+        return False
+    (sortie / fichier).write_bytes(contenu)
+    return True
+
+
+def teste_cette_nuit(essai):
+    """Le commit de la version d'essai est-il contenu dans celui que la veille a testé ($VEILLE_SHA) ?"""
+    veille, commit = os.environ.get("VEILLE_SHA", ""), essai.get("commit", "")
+    if not veille or not commit:
+        return bool(veille)   # ancienne entrée sans commit : la veille verte de main la couvre
+    return subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", commit, veille],
+                          capture_output=True).returncode == 0
+
+
 def main():
-    apks, sortie = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+    mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    if mode not in ("publier", "promouvoir"):
+        raise SystemExit(__doc__)
+    apks = pathlib.Path(sys.argv[2]) if mode == "publier" else None
+    sortie = pathlib.Path(sys.argv[-1])
     if sortie.exists():
         shutil.rmtree(sortie)
     shutil.copytree(ROOT / "site", sortie)
     en_ligne = json.loads(telecharger(f"{BASE}/version.json"))
     notes = json.loads((ROOT / "publication/notes.json").read_text(encoding="utf-8"))
-    donnees, publiees, erreurs = {}, [], []
-    for cle, motif, nom, lisible in APPLIS:
+    donnees, changes, erreurs = {}, [], []
+    for cle, motif, nom, nom_essai, lisible in APPLIS:
+        stable, essai = en_ligne.get(cle), en_ligne.get(cle + "_essai")
+        if essai and stable and essai["versionCode"] <= stable["versionCode"]:
+            essai = None   # déjà passée en stable : l'entrée d'essai disparaît
+        if mode == "promouvoir":
+            if essai and not teste_cette_nuit(essai):
+                print(f"{lisible} {essai['versionName']} : publiée après le début de la veille, reste en essai jusqu'à la prochaine nuit")
+                if stable and reprendre(stable, nom, sortie, erreurs, lisible): donnees[cle] = stable
+                if reprendre(essai, nom_essai, sortie, erreurs, lisible + " (essai)"): donnees[cle + "_essai"] = essai
+                continue
+            if essai:
+                contenu = telecharger(essai["url"])
+                if hashlib.sha256(contenu).hexdigest() != essai["sha256"]:
+                    erreurs.append(f"{lisible} : l'APK d'essai en ligne ne correspond pas à son SHA-256"); continue
+                (sortie / nom).write_bytes(contenu)
+                donnees[cle] = {k: v for k, v in essai.items() if k != "commit"} | {"url": f"{BASE}/{nom}"}
+                changes.append(cle)
+                print(f"{lisible} {essai['versionName']} ({essai['versionCode']}) : essai → stable (avant {stable['versionName'] if stable else 'rien'})")
+            elif stable and reprendre(stable, nom, sortie, erreurs, lisible):
+                donnees[cle] = stable
+            continue
+        # ---- publier (le jour) : nouvelle version en essai ----
         trouves = sorted(apks.glob(motif))
         if len(trouves) != 1:
-            erreurs.append(f"{lisible} : APK du build introuvable ({motif})")
-            continue
+            erreurs.append(f"{lisible} : APK du build introuvable ({motif})"); continue
         code, vname = version_apk(trouves[0])
-        ancien = en_ligne.get(cle)
-        ancien_code = ancien["versionCode"] if ancien else -1
-        if code > ancien_code:
-            note = (notes.get(cle) or {})
+        ref = max(stable["versionCode"] if stable else -1, essai["versionCode"] if essai else -1)
+        if stable and reprendre(stable, nom, sortie, erreurs, lisible):
+            donnees[cle] = stable
+        if code > ref:
+            note = notes.get(cle) or {}
             if note.get("versionCode") != code or not note.get("notes", "").strip():
                 erreurs.append(f"{lisible} {vname} ({code}) : notes à écrire dans publication/notes.json "
-                               f"(\"{cle}\": {{\"versionCode\": {code}, \"notes\": \"…\"}})")
-                continue
-            shutil.copy(trouves[0], sortie / nom)
-            donnees[cle] = {"versionCode": code, "versionName": vname, "url": f"{BASE}/{nom}",
-                            "sha256": hashlib.sha256((sortie / nom).read_bytes()).hexdigest(),
-                            "notes": note["notes"].strip()}
-            publiees.append(f"{lisible} {vname} ({code}, avant {ancien['versionName'] if ancien else 'rien'})")
-        elif code < ancien_code:
-            erreurs.append(f"{lisible} : le build ({vname}, {code}) est plus ancien qu'en ligne "
-                           f"({ancien['versionName']}, {ancien_code}) — augmenter versionCode")
-        else:   # même version : on reprend l'APK et l'entrée en ligne à l'identique
-            contenu = telecharger(ancien["url"])
-            if hashlib.sha256(contenu).hexdigest() != ancien["sha256"]:
-                erreurs.append(f"{lisible} : l'APK en ligne ne correspond pas à son SHA-256")
-                continue
-            (sortie / nom).write_bytes(contenu)
-            donnees[cle] = ancien
+                               f"(\"{cle}\": {{\"versionCode\": {code}, \"notes\": \"…\"}})"); continue
+            shutil.copy(trouves[0], sortie / nom_essai)
+            donnees[cle + "_essai"] = {"versionCode": code, "versionName": vname, "url": f"{BASE}/{nom_essai}",
+                                       "sha256": hashlib.sha256((sortie / nom_essai).read_bytes()).hexdigest(),
+                                       "notes": note["notes"].strip(), "commit": os.environ.get("SHA", "")}
+            changes.append(cle + "_essai")
+            print(f"{lisible} {vname} ({code}) : publiée en essai (stable : {stable['versionName'] if stable else 'rien'})")
+        elif code < ref:
+            erreurs.append(f"{lisible} : le build ({vname}, {code}) est plus ancien qu'en ligne ({ref}) — augmenter versionCode")
+        elif essai and reprendre(essai, nom_essai, sortie, erreurs, lisible + " (essai)"):
+            donnees[cle + "_essai"] = essai
     if erreurs:
         print("ERREUR\n- " + "\n- ".join(erreurs))
         return 1
     (sortie / "version.json").write_text(json.dumps(donnees, indent=4, ensure_ascii=True), encoding="utf-8")
-    print("Applis publiées : " + (", ".join(publiees) if publiees else "aucune (site seulement)"))
+    if not changes:
+        print("Rien de nouveau " + ("à promouvoir" if mode == "promouvoir" else "en essai (site seulement)"))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-            f.write("applis=" + " ".join(c for c, *_ in APPLIS if c in donnees and donnees[c] is not en_ligne.get(c)) + "\n")
+            f.write("applis=" + " ".join(changes) + "\n")
     return 0
 
 

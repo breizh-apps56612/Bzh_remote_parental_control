@@ -92,7 +92,7 @@ jobs:
         id: prep
         if: steps.dernier.outputs.suite == '1'
         run: |
-          python3 -I tools/build_site.py "$RUNNER_TEMP/apk" "$DIST" | tee "$RUNNER_TEMP/prep.txt"
+          python3 -I tools/build_site.py publier "$RUNNER_TEMP/apk" "$DIST" | tee "$RUNNER_TEMP/prep.txt"
           rc=${PIPESTATUS[0]}
           { echo "### Préparation"; cat "$RUNNER_TEMP/prep.txt"; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc

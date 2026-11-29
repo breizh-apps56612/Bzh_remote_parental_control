@@ -29,9 +29,24 @@ class Updater(private val ctx: Context, private val channel: String) {
         const val SITE = "https://telecommande-box.netlify.app"
         const val VERSION_URL = "$SITE/version.json"
         private const val DAY = 24 * 3600_000L
+
+        /**
+         * Canal « essai » : la version publiée le jour même (tests ciblés verts), avant la vérification de nuit. Sans lui,
+         * l'appli ne prend que la version « stable » (passée au vert par la veille de nuit). Réglé depuis le téléphone
+         * du parent (Réglages › Versions d'essai), qui le transmet à ses écrans (commande « update_channel »).
+         */
+        fun trial(ctx: Context): Boolean = ctx.getSharedPreferences("updater", Context.MODE_PRIVATE).getBoolean("essai", false)
+
+        /** Change de canal ; au changement, la prochaine vérification se fait tout de suite (pas d'attente d'un jour). */
+        fun setTrial(ctx: Context, on: Boolean) {
+            val p = ctx.getSharedPreferences("updater", Context.MODE_PRIVATE)
+            if (p.getBoolean("essai", false) != on) p.edit().putBoolean("essai", on).putLong("lastCheck", 0).apply()
+        }
     }
 
-    data class Release(val versionCode: Int, val versionName: String, val url: String, val sha256: String, val notes: String)
+    /** [trial] : version d'essai (pas encore vérifiée par la veille de nuit). */
+    data class Release(val versionCode: Int, val versionName: String, val url: String, val sha256: String, val notes: String,
+                       val trial: Boolean = false)
 
     private val prefs = ctx.getSharedPreferences("updater", Context.MODE_PRIVATE)
     private val app = ctx.applicationContext
@@ -50,10 +65,14 @@ class Updater(private val ctx: Context, private val channel: String) {
         return cached()
     }
 
+    /** La plus récente des versions permises : stable, et aussi essai si ce canal est choisi. */
     private fun cached(): Release? = runCatching {
-        val o = JSONObject(prefs.getString("json", null) ?: return null).getJSONObject(channel)
-        val r = Release(o.getInt("versionCode"), o.optString("versionName"), o.getString("url"), o.getString("sha256").lowercase(), o.optString("notes"))
-        r.takeIf { it.versionCode > currentVersionCode() }
+        val root = JSONObject(prefs.getString("json", null) ?: return null)
+        fun rel(key: String, essai: Boolean) = root.optJSONObject(key)?.let { o ->
+            Release(o.getInt("versionCode"), o.optString("versionName"), o.getString("url"), o.getString("sha256").lowercase(), o.optString("notes"), essai)
+        }
+        listOfNotNull(rel(channel, false), if (trial(app)) rel("${channel}_essai", true) else null)
+            .maxByOrNull { it.versionCode }?.takeIf { it.versionCode > currentVersionCode() }
     }.getOrNull()
 
     /** L'appli a-t-elle le droit d'installer des mises à jour ? (Android 8+ : réglage à accorder une fois) */

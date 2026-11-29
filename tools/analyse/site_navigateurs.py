@@ -139,6 +139,16 @@ def main():
                     for y in range(0, h + 800, 700):
                         page.evaluate("window.scrollTo(0, %d)" % y); time.sleep(0.12)
                     page.evaluate("window.scrollTo(0, 0)"); page.wait_for_load_state("networkidle", timeout=20_000); time.sleep(0.5)
+                    # Image chargée à la demande pas encore arrivée (Chrome 1366×768, tv-01-temps-ecoule.webp, 29/11) :
+                    # on la montre et on l'attend 5 s ; une image vraiment cassée reste en échec
+                    page.evaluate("""async () => {
+                      for (const i of [...document.images].filter(i => !(i.complete && i.naturalWidth > 0))) {
+                        i.loading = 'eager'; i.scrollIntoView();
+                        await new Promise(r => { if (i.complete && i.naturalWidth > 0) return r();
+                          i.addEventListener('load', r, {once: true}); i.addEventListener('error', r, {once: true}); setTimeout(r, 5000); });
+                      }
+                      window.scrollTo(0, 0);
+                    }""")
                     m = page.evaluate(MESURES)
                     page.screenshot(path=os.path.join(a.out, "captures", fichier), full_page=True)
                     charge = True

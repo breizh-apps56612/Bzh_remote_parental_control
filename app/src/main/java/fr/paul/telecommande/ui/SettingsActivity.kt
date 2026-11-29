@@ -9,6 +9,7 @@ import fr.paul.telecommande.BuildConfig
 import fr.paul.telecommande.core.Device
 import fr.paul.telecommande.core.DeviceStore
 import fr.paul.telecommande.core.ParentalStore
+import kotlinx.coroutines.launch
 
 /**
  * Onglet « Réglages » : un vrai écran (avant, une simple liste dans une fenêtre), rangé en trois parties simples :
@@ -81,6 +82,14 @@ class SettingsActivity : AppCompatActivity() {
         body.addView(Ui.groupTitle(c, "L'appli"), Ui.lp(c, 26))
         val app = Ui.group(c)
         Ui.addRow(app, Ui.row(c, "⬇️", "Rechercher une mise à jour", null, value = BuildConfig.VERSION_NAME) { PhoneUpdate.checkAndOffer(c, force = true) })
+        Ui.addRow(app, Ui.switchRow(c, "🧪", "Versions d'essai",
+            "Les nouveautés le jour même, sur ce téléphone et vos écrans. Sinon, après la vérification de la nuit.",
+            fr.paul.telecommande.shared.Updater.trial(c)) { on ->
+            fr.paul.telecommande.shared.Updater.setTrial(c, on)
+            val devices = fr.paul.telecommande.core.DeviceStore(c).all().filter { it.hasBoxApp }
+            fr.paul.telecommande.core.DriverHub.scope.launch { devices.forEach { fr.paul.telecommande.core.BoxLink.syncChannel(c, it) } }
+            if (on) PhoneUpdate.checkAndOffer(c, force = true)
+        })
         Ui.addRow(app, Ui.row(c, "❓", "Comment ça marche", "L'appli expliquée simplement, et les questions courantes") { AuroraNav.open(c, AuroraNav.Tab.HELP) })
         Ui.addRow(app, Ui.row(c, "🧭", "Revoir la visite guidée", "L'essentiel en six écrans, en une minute") { Tour.show(c, force = true) })
         body.addView(app, Ui.lp(c, 10))

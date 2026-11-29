@@ -21,7 +21,7 @@ object PhoneUpdate {
                 if (r == null) { if (force) Ui.toast(a, "L'appli est à jour"); return@runOnUiThread }
                 shownThisRun = true
                 AlertDialog.Builder(a).setTitle("Mise à jour disponible")
-                    .setMessage("Contrat parental ${r.versionName} est disponible." + (if (r.notes.isNotBlank()) "\n\n${r.notes}" else "") +
+                    .setMessage("Contrat parental ${r.versionName}${if (r.trial) " (version d'essai)" else ""} est disponible." + (if (r.notes.isNotBlank()) "\n\n${r.notes}" else "") +
                         "\n\nVos appareils et réglages sont conservés.")
                     .setPositiveButton("Mettre à jour") { _, _ -> start(a, up, r) }
                     .setNegativeButton("Plus tard", null).show()

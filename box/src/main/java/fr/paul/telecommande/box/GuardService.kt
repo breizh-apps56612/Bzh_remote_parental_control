@@ -1994,6 +1994,7 @@ class GuardService : AccessibilityService() {
         "requests" -> JSONObject().put("ok", true).put("requests", JSONArray(store.requests().map { it }))
         "respond" -> respond(req.optString("rid"), req.optBoolean("accept"), req.optInt("minutes", 15), phoneName)
         "unpair" -> { store.removePhone(phoneFp); JSONObject().put("ok", true) }
+        "update_channel" -> { fr.paul.telecommande.shared.Updater.setTrial(this, req.optBoolean("essai")); JSONObject().put("ok", true) }
         else -> err("Commande inconnue")
     }
 
