@@ -162,6 +162,9 @@ class EnfantServer(private val ctx: Context, private val host: Host) {
     /** Envois aux téléphones abonnés : un seul fil, dans l'ordre, jamais sur le fil principal. */
     private val pushExec = Executors.newSingleThreadExecutor { r -> Thread(r, "enfant-push").apply { isDaemon = true } }
 
+    /** Téléphones abonnés au fil des événements (lien ouvert). */
+    fun subscriberCount() = subscribers.size
+
     fun push(event: JSONObject) {
         val text = event.toString()
         runCatching { pushExec.execute { send(JSONObject(text)) } }

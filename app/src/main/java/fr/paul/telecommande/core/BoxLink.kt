@@ -49,7 +49,7 @@ object BoxLink {
         val ctx = context.applicationContext
         val boxes = DeviceStore(ctx).all().filter { it.hasBoxApp }
         val ids = boxes.map { it.id }.toSet()
-        jobs.keys.filter { it !in ids }.forEach { jobs.remove(it)?.cancel() }
+        jobs.keys.filter { it !in ids }.forEach { jobs.remove(it)?.cancel(); LiveMinutes.forget(it) }
         pollers.keys.filter { it !in ids }.forEach { pollers.remove(it)?.cancel() }
         boxes.forEach { d -> if (pollers[d.id]?.isActive != true) pollers[d.id] = DriverHub.scope.launch { pollPin(ctx, d.id) } }
         // Appareil ajouté, retiré ou renommé : chaque appareil protégé reçoit la nouvelle liste de la famille
@@ -73,10 +73,11 @@ object BoxLink {
                             BoxClient.of(ctx, dev).subscribe { ev ->
                                 if (outage.success()) notifyInfo(ctx, dev, "Protection de nouveau active sur ${dev.name}",
                                     "L'appli de protection répond de nouveau. La durée de la coupure s'affiche dans les alertes ${w.de}.", PROTECTION_NOTIF)
-                                if (ev.optString("event") !in setOf("app", "field")) DiagLog.log("BOX", "Événement ${dev.name} : ${ev.optString("event")} ${ev.optString("text", ev.optString("title"))}".trim())
+                                if (ev.optString("event") !in setOf("app", "field", "minutes")) DiagLog.log("BOX", "Événement ${dev.name} : ${ev.optString("event")} ${ev.optString("text", ev.optString("title"))}".trim())
                                 backoff = 5_000L
                                 when (ev.optString("event")) {
                                     "request" -> notifyRequest(ctx, dev, ev)
+                                    "minutes" -> LiveMinutes.receive(ctx, dev, ev)
                                     "rules" -> {
                                         // Règles changées depuis un autre téléphone : copie locale mise à jour
                                         val v = ev.optLong("version"); val ps = ParentalStore(ctx)

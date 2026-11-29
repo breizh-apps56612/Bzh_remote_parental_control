@@ -58,16 +58,21 @@ class AssistantService : Service() {
         TvMonitor.sync(this)   // relance aussi les liens avec les applis Box
         if (ticker?.isActive != true) ticker = scope.launch {
             while (isActive) {
-                if (!DriverHub.hasBackgroundWork()) { stopSelf(); break }
+                val live = fr.paul.telecommande.core.LiveMinutes.notifEnabled(this@AssistantService)
+                // Notification « en direct » coupée dans Réglages : le lien avec les écrans ne suffit plus à garder le service
+                if (!DriverHub.hasBackgroundWork(links = live)) { stopSelf(); break }
                 val ads = DriverHub.activeAssistants().values.sumOf { it.state.value.adsSkipped }
                 val sponsors = DriverHub.activeAssistants().values.sumOf { it.state.value.sponsorsSkipped }
                 val sleep = DriverHub.sleepAt.value.values.minOrNull()
                 val parts = mutableListOf<String>()
                 if (TvMonitor.active()) parts += "Suivi du temps d'écran actif"
-                if (fr.paul.telecommande.core.BoxLink.active()) parts += "Relié à l'appli TV"
+                val direct = if (live) fr.paul.telecommande.core.LiveMinutes.line(this@AssistantService) else null
+                if (direct != null) parts.add(0, direct)
+                else if (fr.paul.telecommande.core.BoxLink.active()) parts += "Relié à l'appli TV"
                 if (DriverHub.activeAssistants().isNotEmpty()) parts += "YouTube : $ads pub(s) passée(s), $sponsors sponsor(s) sauté(s)"
                 if (sleep != null) parts += "Veille à " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(sleep))
-                (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.notify(NOTIF_ID, build(parts.joinToString(" · ").ifBlank { "Assistant TV actif" }))
+                (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.notify(NOTIF_ID,
+                    build(parts.joinToString(" · ").ifBlank { "Assistant TV actif" }, if (direct != null) "En direct" else "Contrat parental"))
                 delay(5_000)
             }
         }
@@ -79,15 +84,16 @@ class AssistantService : Service() {
         super.onDestroy()
     }
 
-    private fun build(text: String): Notification {
+    private fun build(text: String, title: String = "Contrat parental"): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, AssistantService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("Contrat parental")
+            .setContentTitle(title)
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

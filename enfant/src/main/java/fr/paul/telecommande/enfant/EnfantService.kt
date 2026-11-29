@@ -64,7 +64,7 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
     private var lastActive: Boolean? = null
 
     private val tick = object : Runnable {
-        override fun run() { watchClock(); verifyForeground(); evaluate(); maybeOfferUpdate(); heartbeat(); familyTick(); main.postDelayed(this, 4_000) }
+        override fun run() { watchClock(); verifyForeground(); evaluate(); maybeOfferUpdate(); heartbeat(); familyTick(); liveTick(); main.postDelayed(this, 4_000) }
     }
 
     // ---------- Famille : TV et autres appareils des enfants, temps et contrat partagés sur le Wi-Fi ----------
@@ -100,6 +100,26 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
         }
         override fun countersChanged() { main.post { evaluate() } }
         override fun log(msg: String) = EnfantLog.log("FAMILLE", msg)
+    }
+
+    // ---------- Le temps d'écran en direct : événement « minutes » poussé au téléphone du parent ----------
+
+    private val live = fr.paul.telecommande.shared.LiveFeed()
+    private var liveSubs = 0
+
+    /** Chaque minute d'utilisation, et tout de suite quand l'enfant, l'appli ou les règles changent (rien sans téléphone abonné). */
+    private fun liveTick() {
+        if (!::server.isInitialized || !::store.isInitialized) return
+        val subs = server.subscriberCount()
+        if (subs > liveSubs) live.soon()   // un téléphone vient de s'abonner : il reçoit l'état tout de suite
+        liveSubs = subs
+        if (subs == 0) return
+        val now = nowMs()
+        val all = store.rules()
+        val p = profileOf(all)
+        val counting = sessionPkg != null
+        if (!live.due(now, "${p?.id ?: ""}|${sessionPkg ?: ""}|${all.version}", counting)) return
+        runCatching { server.push(fr.paul.telecommande.shared.LiveFeed.event(now, p, sessionPkg, sessionPkg?.let { label(it) }, counting, profileUsage(now))) }
     }
 
     /** Échange avec les autres appareils : chaque minute quand l'enfant se sert de l'appareil, tout de suite après un changement. */
@@ -446,7 +466,7 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
         val g = RulesEngine.grants(rules, label(pkg), rules.apps[pkg], usage(pkg, now, allRules, profile), ms)
             .ifEmpty { if (fallback == Verdict.KIND_BLOCKED) emptyMap() else mapOf(fallback to ms) }
         for ((k, amount) in g) when (k) {
-            Verdict.KIND_TOTAL -> { store.addBonus(Stats.startOfDay(now), "*", amount); profile?.let { family.addBonus(it.id, amount) } }
+            Verdict.KIND_TOTAL -> { store.addBonus(Stats.startOfDay(now), "*", amount); profile?.let { family.addBonus(it.id, amount); live.soon() } }
             Verdict.KIND_SCHEDULE -> store.setOverride(pkg, now + amount)
             Verdict.KIND_BEDTIME -> store.setOverride("*", now + amount)
             else -> store.addBonus(Stats.startOfDay(now), pkg, amount)
@@ -732,7 +752,7 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
                 val pkg = req.optString("pkg", "*").ifBlank { "*" }
                 val minutes = req.optInt("minutes").coerceIn(1, 240)
                 store.addBonus(Stats.startOfDay(now), pkg, minutes * 60_000L)
-                if (pkg == "*") profileOf(store.rules())?.let { family.addBonus(it.id, minutes * 60_000L) }   // aussi sur ses autres appareils
+                if (pkg == "*") profileOf(store.rules())?.let { family.addBonus(it.id, minutes * 60_000L); live.soon() }   // aussi sur ses autres appareils
                 val shown = lastBlockPkg ?: current
                 if (pkg == "*" && shown != null) {
                     val all = store.rules(); val p = profileOf(all); val rules = all.forProfile(p)

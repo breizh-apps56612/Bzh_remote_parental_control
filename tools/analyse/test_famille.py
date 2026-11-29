@@ -82,6 +82,28 @@ def usage(qui, s=None):
     return (s.get("profileUsage") or {}).get(LEO) or {}
 
 
+def minutes_poussees(qui, delai=15.0, cond=lambda e: True):
+    """Abonné comme le téléphone du parent : premier événement « minutes » qui remplit [cond] (ou None)."""
+    import select
+    vers(qui)
+    fin = time.time() + delai; buf = b""
+    try:
+        s, _ = boxcli.conn(); s.sendall(b'{"id":"1","cmd":"subscribe"}\n')
+        while time.time() < fin:
+            if not s.pending() and not select.select([s], [], [], 1.0)[0]: continue
+            d = s.recv(65536)
+            if not d: break
+            buf += d
+            while b"\n" in buf:
+                l, buf = buf.split(b"\n", 1)
+                try: e = json.loads(l)
+                except ValueError: continue
+                if e.get("event") == "minutes" and cond(e): s.close(); return e
+        s.close()
+    except Exception: pass
+    return None
+
+
 def adb(serie, *a, t=30):
     try: return subprocess.run(["adb", "-s", serie, "shell", *a], capture_output=True, timeout=t).stdout.decode(errors="replace").strip()
     except subprocess.TimeoutExpired: return ""
@@ -229,6 +251,16 @@ if test:
     sh("input", "keyevent", "KEYCODE_HOME")
 else:
     info("Famille : temps passé sur la tablette", "non testable : aucune appli ouvrable sur l'émulateur")
+
+# ---------- 3b. En direct : la TV pousse ses minutes au téléphone abonné, total de la famille compris ----------
+ev = minutes_poussees("tv", 15, lambda e: (e.get("usage") or {}).get(LEO) is not None)
+verdict(ev is not None, "Direct : la TV pousse ses minutes dès l'abonnement", "événement « minutes » en moins de 15 s", "aucun événement « minutes »")
+if ev:
+    u = ev["usage"][LEO]
+    verdict(u.get("familyBonus", 0) >= 20 * 60_000 and u.get("left", -1) >= 0, "Direct : total de la famille juste",
+            "bonus de la tablette compris · encore %d min" % (u.get("left", 0) // 60_000), json.dumps(u)[:120])
+ev = minutes_poussees("enfant", 15, lambda e: (e.get("usage") or {}).get(LEO) is not None)
+verdict(ev is not None, "Direct : la tablette pousse ses minutes dès l'abonnement", "", "aucun événement « minutes »")
 
 # ---------- 4. Sécurité : un appareil hors famille ne s'invite pas ----------
 vers("tv")   # téléphone de test de la TV : inconnu de l'appli enfant

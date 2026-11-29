@@ -85,7 +85,7 @@ object DriverHub {
         _sleepAt.update { it - id }
     }
 
-    fun hasBackgroundWork(): Boolean = activeAssistants().isNotEmpty() || _sleepAt.value.isNotEmpty() || TvMonitor.active() || BoxLink.active()
+    fun hasBackgroundWork(links: Boolean = true): Boolean = activeAssistants().isNotEmpty() || _sleepAt.value.isNotEmpty() || TvMonitor.active() || (links && BoxLink.active())
 
     fun androidTv(context: Context, device: Device): AndroidTvDriver? = driver(context, device) as? AndroidTvDriver
 

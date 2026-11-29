@@ -78,6 +78,24 @@ class SettingsActivity : AppCompatActivity() {
         })
         body.addView(kids, Ui.lp(c, 10))
 
+        // ----- En direct : le temps de chaque enfant poussé par les écrans, et les alertes -----
+        body.addView(Ui.groupTitle(c, "En direct"), Ui.lp(c, 26))
+        val live = Ui.group(c)
+        val L = fr.paul.telecommande.core.LiveMinutes
+        Ui.addRow(live, Ui.switchRow(c, "📡", "Notification en direct",
+            "« Léo 42 min sur 1 h » mis à jour chaque minute. Sans elle, Android coupe le direct quand le téléphone est en veille.",
+            L.notifEnabled(c)) { on ->
+            L.setNotifEnabled(c, on)
+            if (on) fr.paul.telecommande.service.AssistantService.start(c)
+        })
+        listOf(fr.paul.telecommande.shared.LiveSummary.Alert.SOON to ("⏳" to "Plus que 10 minutes"),
+            fr.paul.telecommande.shared.LiveSummary.Alert.LIMIT to ("⏰" to "Limite atteinte"),
+            fr.paul.telecommande.shared.LiveSummary.Alert.BONUS to ("🎁" to "Bonus accordé sur un écran"),
+            fr.paul.telecommande.shared.LiveSummary.Alert.CURFEW to ("🌙" to "Écran utilisé pendant le couvre-feu")).forEach { (a, t) ->
+            Ui.addRow(live, Ui.switchRow(c, t.first, t.second, null, L.alertEnabled(c, a)) { on -> L.setAlertEnabled(c, a, on) })
+        }
+        body.addView(live, Ui.lp(c, 10))
+
         // ----- L'appli : seulement des actions (une ligne = un geste) -----
         body.addView(Ui.groupTitle(c, "L'appli"), Ui.lp(c, 26))
         val app = Ui.group(c)

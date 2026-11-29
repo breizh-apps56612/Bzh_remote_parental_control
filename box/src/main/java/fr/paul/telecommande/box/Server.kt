@@ -163,6 +163,9 @@ class Server(private val guard: GuardService) {
      * Avant : appelé depuis le fil principal, l'écriture réseau était refusée par Android
      * (NetworkOnMainThreadException) et le téléphone était retiré des abonnés sans rien recevoir.
      */
+    /** Téléphones abonnés au fil des événements (lien ouvert). */
+    fun subscriberCount() = subscribers.size
+
     fun push(event: JSONObject) {
         val text = event.toString()
         runCatching { pushExec.execute { send(JSONObject(text)) } }

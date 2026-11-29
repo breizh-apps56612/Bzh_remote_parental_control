@@ -73,6 +73,7 @@ CARTE = [
     (S + r"(ClockGuard|Guards|OutageWatch)\.kt$", {"protection", "enfant"}),
     (S + r"(BoxRules|Contract|Programs|RulesAdvisor)\.kt$", {"protection", "multi", "menus", "enfant", "famille"}),
     (S + r"FamilySync\.kt$", {"famille", "enfant", "multi"}),
+    (S + r"(LiveFeed|LiveSummary|History)\.kt$", {"famille", "enfant"}),   # direct et historique
     (S + r"Updater\.kt$", {"socle-tv", "socle-tel", "enfant"}),
     (r"shared/build\.gradle\.kts$", {"socle-tv", "socle-tel", "enfant"}),
     (r"shared/src/test/", set()),   # tests JUnit du code commun : passent dans le build Android
@@ -80,7 +81,7 @@ CARTE = [
     (A + r"ui/(SettingsActivity|AdminMenu|MainActivity|AuroraNav|HomeOverviewActivity|Tour|HelpActivity|Premium|Ui|Glyphs|Motion|TileSheet|SegmentBar|ChildDevices)\.kt$", {"menus", "theme", "appuis"}),
     (A + r"(ui/(RemoteActivity|TouchpadView|KeyboardSheet|MouseHold|BtMouseActivity|VestelSetup)\.kt|drivers/|youtube/|service/|core/(BtMouse|DriverHub|Discovery|AppCatalog|AppIcons)\.kt)", {"theme", "appuis"}),
     (A + r"ui/(ParentAuth|PinApproveActivity|PinResetActivity|RequestApproveActivity|ProgramApproveActivity)\.kt$", {"code-parent", "appuis"}),
-    (A + r"(core/(BoxClient|BoxLink|BoxSession|PhoneIdentity|ApkServer)|ui/(BoxPairing|InstallBoxActivity))\.kt$", {"socle-tv", "multi", "appuis", "famille"}),
+    (A + r"(core/(BoxClient|BoxLink|BoxSession|PhoneIdentity|ApkServer|LiveMinutes|HistoryStore)|ui/(BoxPairing|InstallBoxActivity))\.kt$", {"socle-tv", "multi", "appuis", "famille"}),
     (A + r"(ui/(StatsActivity|ActivityChartView|BarChartView|PieChartView)|core/(UsageDb|TvMonitor))\.kt$", {"activite", "appuis"}),
     (A + r"(ui/(ContractActivity|RulesWizardActivity|FaderView|BoxRulesActivity|ParentalActivity|BoxDashboardActivity|BoxActions|ShareToTvActivity)|core/(Parental|Model|DeviceStore))\.kt$", {"multi", "menus", "appuis"}),
     (A + r"(ui/PhoneUpdate|core/DiagLog|App)\.kt$", {"socle-tel"}),

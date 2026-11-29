@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import fr.paul.telecommande.R
 import fr.paul.telecommande.core.Device
 import fr.paul.telecommande.core.DeviceStore
@@ -42,6 +43,8 @@ class MainActivity : AppCompatActivity() {
     /** Dernier état connu de chaque TV équipée de l'appli Box (null = injoignable). */
     private val status = HashMap<String, org.json.JSONObject?>()
     private var loading: kotlinx.coroutines.Job? = null
+    /** Carte « En direct » : redessinée seule à chaque événement « minutes » reçu d'un écran. */
+    private var liveBox: LinearLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +60,11 @@ class MainActivity : AppCompatActivity() {
             fr.paul.telecommande.service.AssistantService.start(this)
         }
         handleExtras(intent)
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                fr.paul.telecommande.core.LiveMinutes.reports.collect { liveBox?.let { fillLive(it) } }
+            }
+        }
         // Première ouverture : la visite guidée (4 écrans, « Passer » possible)
         if (!intent.getBooleanExtra(EXTRA_ADD, false) && !intent.getBooleanExtra(EXTRA_ADD_CHILD, false) && intent.getStringExtra(EXTRA_EDIT) == null)
             window.decorView.post { Tour.show(this) }
@@ -107,6 +115,11 @@ class MainActivity : AppCompatActivity() {
         // La TV principale en grand (jamais l'appareil d'un enfant : rien à piloter dessus)
         val main = AuroraNav.primary(this)
         val children = devices.filter { it.isChildDevice }
+        // Le temps de chaque enfant, tous écrans confondus, en direct (fiche « Le temps d'écran en direct »)
+        if (devices.any { it.hasBoxApp }) LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { box ->
+            liveBox = box; fillLive(box)
+            list.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+        } else liveBox = null
         if (main != null) {
             list.addView(heroCard(main, devices.count { !it.isChildDevice } > 1), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
             if (main.isSmartBox) list.addView(tiles(main), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
@@ -123,6 +136,64 @@ class MainActivity : AppCompatActivity() {
         Ui.addRow(grid, Ui.row(this, "➕", "Ajouter un écran", "Une TV, une box, ou l'appareil d'un enfant") { showAddMenu() })
         list.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         list.addView(AuroraNav.spacer(this))
+    }
+
+    /** Carte « En direct » : une ligne par enfant, jauge du jour, temps restant, écran et appli en ce moment. */
+    private fun fillLive(box: LinearLayout) {
+        box.removeAllViews()
+        val now = System.currentTimeMillis()
+        val kids = fr.paul.telecommande.core.LiveMinutes.children(this, now)
+        if (kids.isEmpty()) { box.visibility = View.GONE; return }
+        box.visibility = View.VISIBLE
+        box.addView(LinearLayout(this).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(View(this@MainActivity).apply {
+                background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(col(R.color.accent2)) }
+            }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) })
+            addView(Ui.groupTitle(this@MainActivity, "En direct"))
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4); bottomMargin = dp(8) })
+        val g = Ui.group(this)
+        val fmt = fr.paul.telecommande.shared.LiveSummary::fmt
+        val hhmm = java.text.SimpleDateFormat("H 'h' mm", java.util.Locale.FRANCE)
+        kids.forEach { c ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
+                background = Ui.rowBackground(this@MainActivity)
+                setOnClickListener { openChild(c.id, c.device) }
+            }
+            val top = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+            top.addView(Ui.badge(this, c.emoji), LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(12) })
+            top.addView(TextView(this).apply { text = c.name; textSize = 16f; typeface = Ui.bold; setTextColor(col(R.color.ink)) }, LinearLayout.LayoutParams(0, -2, 1f))
+            val left = c.leftMs
+            top.addView(TextView(this).apply {
+                text = when { left == null -> fmt(c.usedMs); left <= 0 -> "Temps écoulé"; else -> "encore " + fmt(left) }
+                textSize = 14f; typeface = Ui.bold
+                setTextColor(col(if (left != null && left <= 10 * 60_000L) R.color.danger else R.color.ink))
+            })
+            row.addView(top)
+            c.allowedMs?.takeIf { it > 0 }?.let { a ->
+                row.addView(Ui.progress(this, c.usedMs.toFloat() / a, (left ?: 1) <= 0), LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(10); marginStart = dp(44) })
+            }
+            val sub = listOfNotNull(
+                c.allowedMs?.let { "${fmt(c.usedMs)} sur ${fmt(it)}" } ?: "aujourd'hui · sans limite",
+                when {
+                    c.device != null -> listOfNotNull(c.device, c.app).joinToString(" · ")
+                    c.seenAt > 0 && now - c.seenAt > fr.paul.telecommande.shared.LiveSummary.FRESH_MS -> "vu à " + hhmm.format(java.util.Date(c.seenAt))
+                    else -> null
+                })
+            row.addView(small(sub.joinToString(" · ")), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); marginStart = dp(44) })
+            Ui.addRow(g, row)
+        }
+        box.addView(g)
+    }
+
+    /** Détail d'un enfant : l'écran où il est en ce moment, sinon le premier écran qui porte son contrat. */
+    private fun openChild(id: String, deviceName: String?) {
+        val ps = fr.paul.telecommande.core.ParentalStore(this)
+        val screens = store.all().filter { it.hasBoxApp }
+        val d = screens.firstOrNull { it.name == deviceName } ?: screens.firstOrNull { s -> ps.boxRules(s.id).profiles.any { it.id == id } } ?: return
+        startActivity(Intent(this, BoxDashboardActivity::class.java).putExtra(BoxDashboardActivity.EXTRA_ID, d.id)
+            .putExtra(BoxDashboardActivity.EXTRA_PROFILE, id))
     }
 
     private fun header(): View {

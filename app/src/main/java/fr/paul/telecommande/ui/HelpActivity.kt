@@ -44,12 +44,15 @@ class HelpActivity : AppCompatActivity() {
                 "Vous recevez une notification sur ce téléphone. Acceptez ou refusez d'un geste ; accepter demande le code parent.", "🙋"),
             Q("Qui regarde la TV ?",
                 "À l'allumage, la TV demande « Qui regarde ? ». Chaque enfant a ainsi son propre temps. Le profil Parents n'a aucune limite et demande le code parent.", "👀"),
+            Q("Voir son temps en direct",
+                "En haut de l'accueil, la carte « En direct » montre le temps de chaque enfant aujourd'hui, tous écrans confondus, et l'écran qu'il utilise en ce moment. " +
+                    "Vous êtes prévenu quand il reste 10 minutes et quand le temps est fini (Réglages › En direct). Le direct marche sur le Wi-Fi de la maison ; ailleurs, le temps se met à jour à votre retour.", "📡"),
             Q("Voir ce qu'il a regardé",
                 "Onglet Activité : sa journée appli par appli, les heures où il regarde, et sa semaine. Touchez un diagramme pour lire la valeur exacte.", "📊")
         )),
         Topic("La télécommande", listOf(
             Q("Comment ouvrir la télécommande ?",
-                "Touchez le carré sombre au milieu de la barre du bas. La télécommande monte du bas de l'écran. Pour revenir à l'appli : la flèche vers le bas, en haut à gauche.", "🎮"),
+                "Sur l'accueil, touchez « Télécommande » sur la carte de votre TV. La télécommande monte du bas de l'écran. Pour revenir à l'appli : la flèche vers le bas, en haut à gauche.", "🎮"),
             Q("« Retour TV », « Accueil TV » : c'est quoi ?",
                 "Ce sont les touches de la TV, comme sur une vraie télécommande. « Retour TV » revient en arrière sur la TV, « Accueil TV » affiche l'accueil de la TV. Elles ne changent rien dans l'appli.", "↩️"),
             Q("Comment naviguer et valider ?",
@@ -75,6 +78,7 @@ class HelpActivity : AppCompatActivity() {
     private val words = listOf(
         "Contrat" to "Les règles d'écran d'un enfant : son temps par jour, son heure d'extinction, ses bonus.",
         "Bonus" to "Du temps en plus que vous accordez, avec un motif si vous voulez (« Devoirs faits »).",
+        "En direct" to "Le temps d'écran de chaque enfant, envoyé chaque minute par la TV et ses appareils à votre téléphone.",
         "Couvre-feu" to "L'heure où les écrans s'éteignent le soir, jusqu'au matin.",
         "Code parent" to "Le code qui protège les règles. Chaque parent a le sien, sur son téléphone.",
         "Relier" to "Associer une TV ou une tablette à votre téléphone, une seule fois, avec un code affiché à l'écran.",
