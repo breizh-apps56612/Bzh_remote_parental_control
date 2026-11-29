@@ -45,7 +45,7 @@ class VestelDriver(device: Device) : Driver(device) {
         }
         // Pas encore testé : on prend le premier chemin que la TV expose (le test guidé l'affinera).
         val found = available().firstOrNull()
-            ?: throw RemoteException("TV Vestel injoignable à ${device.host}. Vérifiez qu'elle est allumée et connectée au même réseau.", unreachable = true)
+            ?: throw RemoteException("La TV Vestel ne répond pas à ${device.host}. Vérifiez qu'elle est allumée et connectée au même réseau.", unreachable = true)
         DiagLog.log("VESTEL", "Chemin provisoire : ${found.id} (${device.host})")
         device.secret = found.id; persist()
     }

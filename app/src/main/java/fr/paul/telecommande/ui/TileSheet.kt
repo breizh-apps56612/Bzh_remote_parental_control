@@ -173,8 +173,12 @@ class TileSheet(private val a: Activity) {
 
         val row = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
         val badge = TextView(c).apply {
-            text = p.emoji; textSize = 30f; gravity = Gravity.CENTER; tag = "badge"
-            background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Ui.color(c, R.color.hero_bg)); setStroke(dp(2), 0x6634F5C5) }
+            tag = "badge"
+            val frame = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Ui.color(c, R.color.hero_bg)); setStroke(dp(2), 0x6634F5C5) }
+            // Une vraie icône menthe sur la pastille nuit ; l'emoji seulement s'il n'a pas d'icône (avatar d'un enfant)
+            val glyph = Glyphs.badge(c, p.emoji, Color.TRANSPARENT, 22, ink = Ui.color(c, R.color.mint), scale = 0.5f)
+            if (glyph != null) background = android.graphics.drawable.LayerDrawable(arrayOf(frame, glyph))
+            else { text = p.emoji; textSize = 30f; gravity = Gravity.CENTER; background = frame }
             elevation = dp(8).toFloat()
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
@@ -217,9 +221,7 @@ class TileSheet(private val a: Activity) {
                 // Liste groupée : une ligne par choix (icône, titre, précision, chevron)
                 val g = Ui.group(c)
                 s.tiles.forEach { t ->
-                    Ui.addRow(g, Ui.row(c, t.emoji.ifBlank { "•" }, t.title, t.sub, null, t.color != 0 && false, null) { t.onTap() }.also { r ->
-                        r.getChildAt(0)?.let { b -> if (t.tint != 0) (b.background as? GradientDrawable)?.setColor(t.tint) }
-                    })
+                    Ui.addRow(g, Ui.row(c, t.emoji.ifBlank { "•" }, t.title, t.sub, null, tint = t.tint) { t.onTap() })
                 }
                 container.addView(g, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
                 return@forEach
@@ -264,8 +266,13 @@ class TileSheet(private val a: Activity) {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(76), dp(44)))
         else v.addView(TextView(c).apply {
-            text = t.emoji; textSize = 21f; gravity = Gravity.CENTER
-            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(if (t.tint != 0) t.tint else Ui.color(c, R.color.indigo_soft)) }
+            val bg = if (t.tint != 0) t.tint else Ui.color(c, R.color.indigo_soft)
+            val glyph = Glyphs.badge(c, t.emoji, bg, 14)
+            if (glyph != null) background = glyph
+            else {
+                text = t.emoji; textSize = 21f; gravity = Gravity.CENTER
+                background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(bg) }
+            }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
         v.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))

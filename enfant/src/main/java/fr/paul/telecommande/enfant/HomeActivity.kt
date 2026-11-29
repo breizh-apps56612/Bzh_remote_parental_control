@@ -88,15 +88,17 @@ class HomeActivity : Activity() {
         if (starting) { startWait++; main.postDelayed({ if (!isFinishing) render() }, 2_000) }
         // Activée mais pas en marche, ou coupée de force : Android l'a arrêtée et ne la relance pas seul
         val stuck = !starting && (enabled || store.guardRunning())
-        root.add(EnfantUi.label(this, "Contrat parental Enfant"))
-        root.add(EnfantUi.title(this, when { starting -> "La protection démarre…"; stuck -> "La protection est arrêtée"; else -> "Activez la protection" }), 6)
+        root.add(EnfantUi.label(this, "Contrat parental Enfant · pour le parent"))
+        root.add(EnfantUi.title(this, when { starting -> "La protection démarre…"; stuck -> "La protection est arrêtée"; else -> "Deux étapes, une seule fois" }), 6)
         root.add(EnfantUi.body(this, when {
             starting -> "Un instant : Android met la protection en route."
             stuck -> "Désactivez puis réactivez « Contrat parental Enfant » dans l'Accessibilité. Si elle ne repart pas, redémarrez l'appareil."
-            else -> "À faire une seule fois, par le parent, sur cet appareil. Ensuite, tout se règle depuis le téléphone du parent."
+            else -> "À faire par le parent, sur cet appareil. Ensuite, tout se règle depuis votre téléphone."
         }), 8)
-        step("1", "Activer la protection", "Paramètres › Accessibilité › Contrat parental Enfant › Activer. Sert uniquement à savoir quelle appli est ouverte et à afficher l'écran « Temps écoulé ».",
-            done = false, action = "Activer") { openAccessibility() }
+        root.add(EnfantUi.label(this, "Étape 1 sur 2", EnfantUi.MUTED), 20)
+        step("1", "Activer la protection", "Android ouvre ses Paramètres : touchez « Contrat parental Enfant », puis Activer. " +
+            "Elle sert seulement à savoir quelle appli est ouverte et à afficher l'écran « Temps écoulé ».",
+            done = false, action = "Activer la protection") { openAccessibility() }
         if (Build.VERSION.SDK_INT >= 33) {
             val note = EnfantUi.card(this, color = EnfantUi.AMBER_SOFT)
             note.addView(EnfantUi.heading(this, "Android affiche « Paramètre restreint » ?", 15f, EnfantUi.AMBER_INK))
@@ -107,17 +109,20 @@ class HomeActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
             root.add(note, 12)
         }
-        step("2", "Appairer le téléphone du parent", PAIR_HELP, done = false, action = null, onClick = null)
+        root.add(EnfantUi.label(this, "Étape 2 sur 2", EnfantUi.MUTED), 20)
+        step("2", "Relier votre téléphone", PAIR_HELP, done = false, action = null, onClick = null)
         optionalSteps()
         privacy()
     }
 
+    /** Protection en marche, aucun téléphone de parent encore relié : il ne reste que l'étape 2, mise en avant. */
     private fun pairScreen() {
-        root.add(EnfantUi.label(this, "Contrat parental Enfant"))
-        root.add(EnfantUi.title(this, "Cet appareil est protégé"), 6)
+        root.add(EnfantUi.label(this, "Contrat parental Enfant · pour le parent"))
+        root.add(EnfantUi.title(this, "Plus qu'une étape"), 6)
         root.add(EnfantUi.heading(this, "●  Protection active", 15f, EnfantUi.TEAL), 8)
-        step("✓", "Protection activée", "Accessibilité › Contrat parental Enfant", done = true, action = null, onClick = null)
-        step("2", "Appairer le téléphone du parent", PAIR_HELP, done = false, action = null, onClick = null)
+        step("✓", "Protection activée", "Elle tourne en arrière-plan.", done = true, action = null, onClick = null)
+        root.add(EnfantUi.label(this, "Étape 2 sur 2", EnfantUi.MUTED), 20)
+        step("2", "Relier votre téléphone", PAIR_HELP, done = false, action = null, onClick = null)
         optionalSteps()
         privacy()
     }
@@ -136,17 +141,19 @@ class HomeActivity : Activity() {
         root.add(row, 12)
     }
 
+    /** Les options conseillées, rangées sous « Facultatif » pour ne pas brouiller les deux étapes. */
     private fun optionalSteps() {
         val usage = usageAccess()
-        step("+", "Historique et protection renforcée (facultatif)",
-            "Accès aux données d'utilisation : reprend le temps d'écran des derniers jours et reverrouille les Paramètres dès qu'on en sort.",
+        root.add(EnfantUi.label(this, "Facultatif, conseillé", EnfantUi.MUTED), 24)
+        step("+", "Historique et protection renforcée",
+            "Android demande « l'accès aux données d'utilisation » : le temps d'écran des derniers jours est repris, et les Paramètres se referment dès qu'on en sort.",
             done = usage, action = if (usage) null else "Autoriser") {
             runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
         }
         val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val admin = ComponentName(this, AdminReceiver::class.java)
         val isAdmin = dpm.isAdminActive(admin)
-        step("+", "Empêcher la désinstallation (facultatif)", "L'appli ne pourra pas être supprimée sans désactiver d'abord cette option, dans les Paramètres protégés par le code parent.",
+        step("+", "Empêcher la suppression de l'appli", "Pour la supprimer, il faudra d'abord retirer cette option, dans les Paramètres protégés par le code parent.",
             done = isAdmin, action = if (isAdmin) null else "Activer") {
             runCatching {
                 startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
@@ -219,7 +226,7 @@ class HomeActivity : Activity() {
         val phones = store.phones()
         val items = phones.map { (fp, n) -> "Retirer « $n » (${fp.take(8)}…)" } +
             listOf("Rechercher une mise à jour", "Accès aux données d'utilisation", "Accessibilité")
-        AlertDialog.Builder(this).setTitle("Espace parent · ${phones.size} téléphone(s) appairé(s)")
+        AlertDialog.Builder(this).setTitle("Espace parent · ${phones.size} téléphone(s) relié(s)")
             .setItems(items.toTypedArray()) { _, i ->
                 val fp = phones.keys.toList().getOrNull(i)
                 when {
@@ -270,7 +277,7 @@ class HomeActivity : Activity() {
     }.getOrDefault(false)
 
     companion object {
-        private const val PAIR_HELP = "Dans l'appli Contrat parental du parent : Ajouter un écran › Téléphone ou tablette d'un enfant. " +
-            "Cet appareil apparaît tout seul (même Wi-Fi) et un code à 6 chiffres s'affiche ici."
+        private const val PAIR_HELP = "Sur votre téléphone, dans l'appli Contrat parental : Ajouter un écran › Le téléphone ou la tablette d'un enfant. " +
+            "Cet appareil apparaît tout seul s'il est sur le même Wi-Fi, puis un code à 6 chiffres s'affiche ici : tapez-le sur votre téléphone."
     }
 }

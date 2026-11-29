@@ -69,7 +69,7 @@ class BoxRulesActivity : AppCompatActivity() {
             val arr = c.call("apps").optJSONArray("apps")
             apps = (0 until (arr?.length() ?: 0)).map { arr!!.getJSONObject(it).let { o -> o.optString("pkg") to o.optString("label") } }
             syncState = "Synchronisé avec la box"
-        }.onFailure { syncState = "Box injoignable : les changements seront envoyés à sa prochaine connexion." }
+        }.onFailure { syncState = "La TV ne répond pas : les changements seront envoyés à sa prochaine connexion." }
         render()
         if (unlocked) askMissingAges()
     }
@@ -80,7 +80,7 @@ class BoxRulesActivity : AppCompatActivity() {
         lifecycleScope.launch {
             when (BoxLink.push(this@BoxRulesActivity, device, rules)) {
                 BoxLink.SendResult.Sent -> syncState = "Envoyé à la box ✓ (partagé aux autres téléphones)"
-                BoxLink.SendResult.Offline -> syncState = "Box injoignable : envoi automatique à sa prochaine connexion."
+                BoxLink.SendResult.Offline -> syncState = "La TV ne répond pas : envoi automatique à sa prochaine connexion."
                 BoxLink.SendResult.Conflict -> { rules = store.boxRules(device.id); syncState = "Règles d'un autre téléphone reprises" }
             }
             render()

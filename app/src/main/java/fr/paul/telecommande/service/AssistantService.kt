@@ -64,7 +64,7 @@ class AssistantService : Service() {
                 val sleep = DriverHub.sleepAt.value.values.minOrNull()
                 val parts = mutableListOf<String>()
                 if (TvMonitor.active()) parts += "Suivi du temps d'écran actif"
-                if (fr.paul.telecommande.core.BoxLink.active()) parts += "Relié à l'appli Box"
+                if (fr.paul.telecommande.core.BoxLink.active()) parts += "Relié à l'appli TV"
                 if (DriverHub.activeAssistants().isNotEmpty()) parts += "YouTube : $ads pub(s) passée(s), $sponsors sponsor(s) sauté(s)"
                 if (sleep != null) parts += "Veille à " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(sleep))
                 (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.notify(NOTIF_ID, build(parts.joinToString(" · ").ifBlank { "Assistant TV actif" }))

@@ -96,12 +96,17 @@ object Ui {
     private val TINTS = intArrayOf(0x337C74FF, 0x2E34F5C5, 0x33FFB020, 0x2E3B82F6, 0x33A855F7)
     fun tintFor(key: String) = TINTS[(key.hashCode() and 0x7FFFFFFF) % TINTS.size]
 
-    /** Petite icône carrée arrondie teintée (comme les icônes des Réglages de l'iPhone). */
+    /**
+     * Petite icône carrée arrondie teintée (comme les icônes des Réglages de l'iPhone) : une vraie icône d'un seul trait
+     * quand l'emoji en a une (voir [Glyphs]), sinon l'emoji lui-même (avatar d'un enfant).
+     */
     fun badge(c: Context, emoji: String, danger: Boolean = false, tint: Int = tintFor(emoji)) = TextView(c).apply {
-        text = emoji; textSize = 16f; gravity = Gravity.CENTER
-        background = GradientDrawable().apply {
-            cornerRadius = dp(c, 9).toFloat()
-            setColor(if (danger) (color(c, R.color.danger) and 0x00FFFFFF) or 0x26000000 else tint)
+        val bg = if (danger) (color(c, R.color.danger) and 0x00FFFFFF) or 0x26000000 else tint
+        val glyph = Glyphs.badge(c, emoji, bg, 9, ink = if (danger) color(c, R.color.danger) else Glyphs.inkFor(c, bg))
+        if (glyph != null) background = glyph
+        else {
+            text = emoji; textSize = 16f; gravity = Gravity.CENTER
+            background = GradientDrawable().apply { cornerRadius = dp(c, 9).toFloat(); setColor(bg) }
         }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -114,12 +119,13 @@ object Ui {
     }
 
     /** Ligne : icône, titre, précision facultative, valeur à droite et chevron si elle s'ouvre. */
+    /** [tint] : couleur de la pastille (0 = choisie d'après le titre). */
     fun row(c: Context, emoji: String, title: String, sub: String? = null, value: String? = null,
-            danger: Boolean = false, icon: android.graphics.Bitmap? = null, action: (() -> Unit)? = null): LinearLayout =
-        rowOf(c, emoji, title, sub, value, danger, icon, null, action)
+            danger: Boolean = false, icon: android.graphics.Bitmap? = null, tint: Int = 0, action: (() -> Unit)? = null): LinearLayout =
+        rowOf(c, emoji, title, sub, value, danger, icon, null, tint, action)
 
     private fun rowOf(c: Context, emoji: String, title: String, sub: String?, value: String?, danger: Boolean,
-                      icon: android.graphics.Bitmap?, trailing: View?, action: (() -> Unit)?) = LinearLayout(c).apply {
+                      icon: android.graphics.Bitmap?, trailing: View?, tint: Int, action: (() -> Unit)?) = LinearLayout(c).apply {
         gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(c, 54)
         setPadding(dp(c, 16), dp(c, 10), dp(c, 14), dp(c, 10))
         if (icon != null) addView(android.widget.ImageView(c).apply {
@@ -128,7 +134,7 @@ object Ui {
             clipToOutline = true
             background = GradientDrawable().apply { cornerRadius = dp(c, 8).toFloat(); setColor(color(c, R.color.surface2)) }
         }, LinearLayout.LayoutParams(dp(c, 32), dp(c, 32)).apply { marginEnd = dp(c, 14) })
-        else addView(badge(c, emoji, danger, tintFor(title)), LinearLayout.LayoutParams(dp(c, 32), dp(c, 32)).apply { marginEnd = dp(c, 14) })
+        else addView(badge(c, emoji, danger, if (tint != 0) tint else tintFor(title)), LinearLayout.LayoutParams(dp(c, 32), dp(c, 32)).apply { marginEnd = dp(c, 14) })
         val texts = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(text(c, title, 16f).apply {
             maxLines = 2
@@ -140,9 +146,11 @@ object Ui {
             maxLines = 2; gravity = Gravity.END; maxWidth = dp(c, 150); setPadding(dp(c, 10), 0, 0, 0)
         })
         if (trailing != null) addView(trailing, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(c, 10) })
-        else if (action != null) addView(text(c, "›", 22f, muted = true).apply {
-            setPadding(dp(c, 8), 0, 0, dp(c, 2)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        })
+        else if (action != null) addView(android.widget.ImageView(c).apply {
+            setImageResource(R.drawable.gl_chevron_right)
+            imageTintList = android.content.res.ColorStateList.valueOf((color(c, R.color.muted) and 0x00FFFFFF) or 0x99000000.toInt())
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)).apply { marginStart = dp(c, 6) })
         contentDescription = listOfNotNull(title, sub, value).joinToString(", ")
         if (action != null) {
             isClickable = true; isFocusable = true
@@ -157,7 +165,7 @@ object Ui {
             isChecked = checked; isClickable = false; isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        return rowOf(c, emoji, title, sub, null, false, null, sw, null).apply {
+        return rowOf(c, emoji, title, sub, null, false, null, sw, 0, null).apply {
             isClickable = true; isFocusable = true
             background = rowBackground(c)
             contentDescription = title + if (checked) ", activé" else ", désactivé"
@@ -191,7 +199,12 @@ object Ui {
         gravity = Gravity.CENTER
         setBackgroundResource(if (primary) R.drawable.bg_tile_on else R.drawable.bg_tile)
         setPadding(dp(c, 10), 0, dp(c, 10), 0)
-        addView(TextView(c).apply { text = emoji; textSize = 19f; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+        val glyph = Glyphs.of(emoji)
+        if (glyph != null) addView(android.widget.ImageView(c).apply {
+            setImageResource(glyph); imageTintList = android.content.res.ColorStateList.valueOf(if (primary) Color.WHITE else color(c, R.color.ink))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)).apply { marginEnd = dp(c, 10) })
+        else addView(TextView(c).apply { text = emoji; textSize = 19f; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
             LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(c, 8) })
         addView(TextView(c).apply {
             text = label; textSize = 14.5f; typeface = medium; maxLines = 1

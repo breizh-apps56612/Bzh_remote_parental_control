@@ -100,7 +100,7 @@ class StatsActivity : AppCompatActivity() {
         val live = TvMonitor.live.value[device.id]
         val liveText = when {
             !watching -> "Suivi désactivé : activez-le pour mesurer le temps passé devant la TV."
-            live == null || !live.connected -> "Box injoignable pour l'instant (éteinte ou hors réseau) : nouvel essai automatique."
+            live == null || !live.connected -> "La TV ne répond pas pour l'instant (éteinte ou hors réseau) : nouvel essai automatique."
             !live.on -> "En ce moment : TV en veille"
             else -> "En ce moment : " + AppCatalog.name(live.pkg)
         }
@@ -170,14 +170,14 @@ class StatsActivity : AppCompatActivity() {
         // --- appli Box (premium) ---
         if (device.isSmartBox) {
             val box = Ui.card(c)
-            box.addView(Ui.text(c, "Aller plus loin : l'appli Box", 16f))
+            box.addView(Ui.text(c, "Aller plus loin : l'appli TV", 16f))
             box.addView(Ui.text(c,
                 "Installée sur la TV, elle mesure tout même téléphone éteint, bloque les applis directement à l'écran, " +
                     "affiche le compte à rebours et permet à l'enfant de demander du temps.", 12f, muted = true), Ui.lp(c, 4))
-            box.addView(Ui.button(c, "Installer l'appli Box sur la TV", primary = true) {
+            box.addView(Ui.button(c, "Installer l'appli TV", primary = true) {
                 startActivity(Intent(c, InstallBoxActivity::class.java).putExtra(InstallBoxActivity.EXTRA_ID, device.id))
             }, Ui.lp(c, 10))
-            box.addView(Ui.button(c, "Déjà installée : appairer") {
+            box.addView(Ui.button(c, "Déjà installée : la relier") {
                 BoxPairing.start(c, lifecycleScope, device) {
                     startActivity(Intent(c, BoxDashboardActivity::class.java).putExtra(BoxDashboardActivity.EXTRA_ID, device.id)); finish()
                 }

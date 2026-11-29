@@ -51,14 +51,14 @@ class SettingsActivity : AppCompatActivity() {
         val screens = Ui.group(c)
         devices.forEach { d ->
             val sub = when {
-                d.isChildDevice -> if (d.hasBoxApp) "Appli Contrat parental Enfant reliée" else "À appairer"
+                d.isChildDevice -> if (d.hasBoxApp) "Appli Contrat parental Enfant reliée" else "À relier"
                 else -> listOfNotNull(d.type.label.substringBefore(" ("), if (d.hasBoxApp) "appli TV installée" else null).joinToString(" · ")
             }
             Ui.addRow(screens, Ui.row(c, if (d.isChildDevice) "📱" else "📺", d.name, sub, value = if (d.id == main?.id) "Principale" else null) {
                 if (d.isChildDevice) editDevice(d) else deviceMenu(d)
             })
         }
-        Ui.addRow(screens, Ui.row(c, "➕", "Ajouter un écran", "TV, box, infrarouge ou appareil d'enfant : l'appli cherche toute seule sur le Wi-Fi") {
+        Ui.addRow(screens, Ui.row(c, "➕", "Ajouter un écran", "Une TV, une box, ou l'appareil d'un enfant") {
             startActivity(Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_ADD, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         })
         if (devices.count { it.isSmartBox } > 1) Ui.addRow(screens, Ui.row(c, "🏠", "Toutes mes TV en un coup d'œil", "Ce qui passe sur chaque écran") {
@@ -71,19 +71,18 @@ class SettingsActivity : AppCompatActivity() {
         body.addView(Ui.groupTitle(c, "Enfants"), Ui.lp(c, 26))
         val kids = Ui.group(c)
         Ui.addRow(kids, Ui.row(c, "🔑", if (parental.hasPin) "Changer le code parent" else "Créer le code parent",
-            "Propre à ce téléphone : chaque parent a le sien. Les règles, elles, sont les mêmes sur tous les téléphones") {
+            "Il protège les règles. Chaque parent a le sien, sur son téléphone") {
             if (parental.hasPin) Ui.requirePin(c, "Code actuel, pour en choisir un nouveau.") { Ui.createPin(c) { render() } }
             else Ui.createPin(c) { render() }
         })
-        Ui.addRow(kids, Ui.row(c, "🛡️", "Règles et contrats des enfants", "Ouvre l'onglet Enfants") { AuroraNav.open(c, AuroraNav.Tab.KIDS) })
         body.addView(kids, Ui.lp(c, 10))
 
         // ----- L'appli : seulement des actions (une ligne = un geste) -----
         body.addView(Ui.groupTitle(c, "L'appli"), Ui.lp(c, 26))
         val app = Ui.group(c)
         Ui.addRow(app, Ui.row(c, "⬇️", "Rechercher une mise à jour", null, value = BuildConfig.VERSION_NAME) { PhoneUpdate.checkAndOffer(c, force = true) })
-        Ui.addRow(app, Ui.row(c, "❓", "Aide", "Les réponses aux questions courantes") { AuroraNav.open(c, AuroraNav.Tab.HELP) })
-        Ui.addRow(app, Ui.row(c, "🧭", "Revoir la visite guidée", "Les 4 choses à savoir, en 30 secondes") { Tour.show(c, force = true) })
+        Ui.addRow(app, Ui.row(c, "❓", "Comment ça marche", "L'appli expliquée simplement, et les questions courantes") { AuroraNav.open(c, AuroraNav.Tab.HELP) })
+        Ui.addRow(app, Ui.row(c, "🧭", "Revoir la visite guidée", "L'essentiel en six écrans, en une minute") { Tour.show(c, force = true) })
         body.addView(app, Ui.lp(c, 10))
 
         if (AdminMenu.enabled(c)) {
@@ -111,7 +110,7 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(Intent(this, RemoteActivity::class.java).putExtra(RemoteActivity.EXTRA_ID, d.id))
             },
             "En faire la TV principale" to { AuroraNav.setPrimary(this, d); Ui.toast(this, "${d.name} est la TV principale"); render() },
-            "Modifier, réappairer ou supprimer" to { editDevice(d) }
+            "Modifier, relier à nouveau ou supprimer" to { editDevice(d) }
         )
         val icons = listOf("🎮" to TileSheet.MINT, "⭐" to TileSheet.AMBER, "✏️" to TileSheet.INDIGO)
         val sheet = TileSheet(this)

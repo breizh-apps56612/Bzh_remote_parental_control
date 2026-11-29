@@ -123,7 +123,7 @@ Le problème que je rencontre : """
             val res = runCatching {
                 kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(25_000) { BoxClient.of(c, d).call("box_log", org.json.JSONObject().put("max", 1_200_000)) } }
             }
-            res.onFailure { append("TV injoignable (${it.message ?: it.javaClass.simpleName}) : allumez-la et réessayez.\n") }
+            res.onFailure { append("La TV ne répond pas (${it.message ?: it.javaClass.simpleName}) : allumez-la et réessayez.\n") }
             res.getOrNull()?.let { r ->
                 if (!r.optBoolean("ok")) { append("Réponse : ${r.optString("error", "commande inconnue (mettez l'appli TV à jour)")}\n"); return@let }
                 r.optString("state").takeIf { it.isNotBlank() }?.let { append("État au moment de l'export : $it\n\n") }

@@ -114,7 +114,7 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
             throw RemoteException("${device.host}:$port refuse la connexion (ce n'est pas une box Android TV, ou son service télécommande est arrêté).", e)
         } catch (e: java.io.IOException) {
             runCatching { raw.close() }
-            throw RemoteException("${device.host}:$port injoignable : ${e.message}", e)
+            throw RemoteException("${device.host}:$port ne répond pas : ${e.message}", e)
         }
         val s = ctx.socketFactory.createSocket(raw, device.host, port, true) as SSLSocket
         s.useClientMode = true
@@ -123,7 +123,7 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
             s.startHandshake()
         } catch (e: Exception) {
             runCatching { s.close() }
-            throw RemoteException("${device.host}:$port : échange sécurisé refusé (${e.javaClass.simpleName}). Réinitialisez l'appairage puis réessayez.", e)
+            throw RemoteException("${device.host}:$port : échange sécurisé refusé (${e.javaClass.simpleName}). Reliez-la à nouveau puis réessayez.", e)
         }
         s.soTimeout = 0
         return s
@@ -135,7 +135,7 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
 
     private suspend fun pair(ui: PairingUi) {
         val s = try { tlsSocket(6467) } catch (e: RemoteException) { throw e } catch (e: Exception) {
-            throw RemoteException("Android TV injoignable (${device.host}:6467) : ${e.message}", e)
+            throw RemoteException("La TV Android ne répond pas (${device.host}:6467) : ${e.message}", e)
         }
         s.soTimeout = 15000
         try {
@@ -144,8 +144,8 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
             fun expect(field: Int): ProtoMessage {
                 val m = Proto.parse(Proto.readDelimited(inp))
                 val status = m.long(2) ?: 200
-                if (status != 200L) throw RemoteException("Appairage refusé par la TV (statut $status)")
-                if (!m.has(field)) throw RemoteException("Réponse inattendue de la TV pendant l'appairage")
+                if (status != 200L) throw RemoteException("Liaison refusée par la TV (statut $status)")
+                if (!m.has(field)) throw RemoteException("Réponse inattendue de la TV pendant la liaison")
                 return m
             }
             send(outer().message(10) { string(1, "atvremote"); string(2, "Telecommande Android") })
@@ -159,16 +159,16 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
             expect(31)
 
             val code = ui.askCode(
-                "Appairage Android TV",
+                "Relier la TV",
                 "Saisissez le code à 6 caractères affiché sur la TV.",
                 "ex. 4F2A9C"
-            )?.trim()?.uppercase() ?: throw RemoteException("Appairage annulé")
+            )?.trim()?.uppercase() ?: throw RemoteException("Liaison annulée")
 
             val (_, clientCert) = identity()
             val serverCert = s.session.peerCertificates[0] as X509Certificate
             val secret = AtvSecret.compute(
                 clientCert.publicKey as RSAPublicKey, serverCert.publicKey as RSAPublicKey, code
-            ) ?: throw RemoteException("Code incorrect. Relancez l'appairage.")
+            ) ?: throw RemoteException("Code incorrect. Recommencez.")
             send(outer().message(40) { bytes(1, secret) })
             expect(41)
             device.token = "paired"; persist()
@@ -246,7 +246,7 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
         }
         // La TV envoie configure puis set_active ; on attend au maximum 6 s.
         withTimeoutOrNull(6000) { ready.await() }
-        if (s.isClosed) throw RemoteException("La TV a fermé la connexion (appairage à refaire).")
+        if (s.isClosed) throw RemoteException("La TV a fermé la connexion (à relier de nouveau).")
     }
 
     @Volatile private var lastWrite = 0L

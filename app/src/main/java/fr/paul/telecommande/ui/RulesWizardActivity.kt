@@ -500,7 +500,7 @@ class RulesWizardActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 when (BoxLink.push(this@RulesWizardActivity, device, rules)) {
                     BoxLink.SendResult.Sent -> Ui.toast(this@RulesWizardActivity, "Règles activées ${device.words.sur} ✓")
-                    BoxLink.SendResult.Offline -> Ui.toast(this@RulesWizardActivity, if (device.isChildDevice) "Appareil injoignable : les règles partiront dès qu'il répondra" else "TV injoignable : les règles partiront dès qu'elle répondra")
+                    BoxLink.SendResult.Offline -> Ui.toast(this@RulesWizardActivity, if (device.isChildDevice) "L'appareil ne répond pas : les règles partiront dès qu'il répondra" else "La TV ne répond pas : les règles partiront dès qu'elle répondra")
                     BoxLink.SendResult.Conflict -> Unit   // message déjà affiché : règles d'un autre téléphone reprises
                 }
                 finish()

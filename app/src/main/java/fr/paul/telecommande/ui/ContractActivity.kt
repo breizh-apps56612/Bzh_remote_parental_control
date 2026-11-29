@@ -287,7 +287,7 @@ class ContractActivity : AppCompatActivity() {
         lifecycleScope.launch {
             when (BoxLink.push(this@ContractActivity, device, rules)) {
                 BoxLink.SendResult.Sent -> Ui.toast(this@ContractActivity, "Contrat de ${p.name} envoyé à ${device.words.la}")
-                BoxLink.SendResult.Offline -> Ui.toast(this@ContractActivity, if (device.isChildDevice) "Appareil injoignable : le contrat partira dès qu'il répondra" else "TV injoignable : le contrat partira dès qu'elle répondra")
+                BoxLink.SendResult.Offline -> Ui.toast(this@ContractActivity, if (device.isChildDevice) "L'appareil ne répond pas : le contrat partira dès qu'il répondra" else "La TV ne répond pas : le contrat partira dès qu'elle répondra")
                 BoxLink.SendResult.Conflict -> Unit
             }
             finish()

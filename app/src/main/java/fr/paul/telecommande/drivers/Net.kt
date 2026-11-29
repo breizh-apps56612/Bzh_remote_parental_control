@@ -72,7 +72,7 @@ object Net {
         } catch (e: RemoteException) {
             throw e
         } catch (e: Exception) {
-            throw RemoteException("Appareil injoignable (${req.url.host}) : ${e.message}", e)
+            throw RemoteException("L'appareil ne répond pas (${req.url.host}) : ${e.message}", e)
         }
     }
 }

@@ -39,6 +39,8 @@ class BoxDashboardActivity : AppCompatActivity() {
         const val EXTRA_MODE = "mode"
         const val MODE_PARENTAL = "parental"
         const val MODE_ACTIVITY = "activity"
+        /** Enfant à montrer en arrivant (celui choisi dans l'onglet Enfants). */
+        const val EXTRA_PROFILE = "profile"
     }
 
     private var mode = MODE_PARENTAL
@@ -56,6 +58,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         device = intent.getStringExtra(EXTRA_ID)?.let { DeviceStore(this).get(it) } ?: run { finish(); return }
         Ui.systemBars(this)
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_PARENTAL
+        selected = intent.getStringExtra(EXTRA_PROFILE)
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root = LinearLayout(this)
         setContentView(AuroraNav.wrap(this, ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(page) },
@@ -296,7 +299,7 @@ class BoxDashboardActivity : AppCompatActivity() {
     private fun tvState(): Pair<String, Int> {
         val st = status
         return when {
-            error != null -> "${device.name} · injoignable" to Ui.color(this, R.color.danger)
+            error != null -> "${device.name} · ne répond pas" to Ui.color(this, R.color.danger)
             st == null -> "${device.name} · connexion…" to 0xFF9A9DC0.toInt()
             !st.optBoolean("interactive") -> "${device.name} · " + (if (device.isChildDevice) "écran éteint" else "en veille") to 0xFF9A9DC0.toInt()
             else -> "${device.name} · en direct" to Ui.color(this, R.color.mint)
@@ -378,7 +381,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         lifecycleScope.launch {
             runCatching { BoxClient.of(this@BoxDashboardActivity, device).call("bonus", JSONObject().put("pkg", "*").put("minutes", minutes)) }
                 .onSuccess { Ui.toast(this@BoxDashboardActivity, "+$minutes min accordées") }
-                .onFailure { Ui.toast(this@BoxDashboardActivity, "${ecran.nom} injoignable : réessayez dans un instant") }
+                .onFailure { Ui.toast(this@BoxDashboardActivity, "${ecran.La} ne répond pas : réessayez dans un instant") }
             load()
         }
     }
@@ -505,7 +508,6 @@ class BoxDashboardActivity : AppCompatActivity() {
         val p = activityProfile(rules)
         val name = p?.name
         val now = System.currentTimeMillis()
-        val (used, _) = profileTime(rules, p)
         val build: (TileSheet, LinearLayout) -> Unit = { _, col -> into(col) { renderDetail(ParentalStore(this).boxRules(device.id), id) } }
         return when (id) {
             "rules" -> {
@@ -522,20 +524,6 @@ class BoxDashboardActivity : AppCompatActivity() {
                 TileSheet.Page("⭐", if (name != null) "Les bonus de $name" else "Bonus", "Accordés avec un motif, gardés pour vos bilans",
                     big = if (p?.contract != null) "$n" else null, bigUnit = if (n > 1) "bonus ce mois-ci" else "bonus ce mois-ci", build = build)
             }
-            "today" -> TileSheet.Page(ecran.emoji, "Aujourd'hui", if (name != null) "Ce que $name a ${ecran.vu}" else ecran.Tout,
-                big = Usage.format(used), bigUnit = ecran.vues, build = build)
-            "week" -> {
-                val v = week?.optJSONArray("daily")?.let { a -> (0 until a.length()).map { a.optLong(it) } }
-                val avg = v?.let { it.sum() / it.count { x -> x > 0 }.coerceAtLeast(1) }
-                TileSheet.Page("📅", if (name != null) "La semaine de $name" else "La semaine", "Les 7 derniers jours",
-                    big = avg?.let { Usage.format(it) }, bigUnit = "par jour ${ecran.vu}", build = build)
-            }
-            "hours" -> {
-                val h = week?.optJSONArray("hourly")
-                val peak = h?.let { (0 until 24).maxByOrNull { i -> it.optLong(i) }?.takeIf { i -> it.optLong(i) > 0 } }
-                TileSheet.Page("🕗", if (name != null) "Les horaires de $name" else "Les horaires", (if (device.isChildDevice) "À quelles heures l'appareil est utilisé" else "À quelles heures la TV est regardée"),
-                    big = peak?.let { "$it h" }, bigUnit = "le plus souvent", build = build)
-            }
             "advice" -> {
                 val names = status?.optJSONObject("labels")
                 val n = fr.paul.telecommande.shared.RulesAdvisor.check(rules, { pkg -> names?.optString(pkg)?.ifBlank { null } ?: AppCatalog.name(pkg) })
@@ -543,8 +531,8 @@ class BoxDashboardActivity : AppCompatActivity() {
                 TileSheet.Page("💡", "Conseils de l'assistant", "Des règles qui se contredisent ou ne servent à rien, corrigées d'un geste",
                     big = "$n", bigUnit = if (n > 1) "conseils" else "conseil", build = build)
             }
-            "privacy" -> TileSheet.Page("🔒", "Vos données", "Restent chez vous", build = build)
-            "unpair" -> TileSheet.Page("⛓️", "Appairage", device.name, build = build)
+            "device" -> TileSheet.Page(ecran.emoji, device.name, if (device.isChildDevice) "Téléphone ou tablette d'un enfant" else "La TV et son appli de protection", build = build)
+            "unpair" -> TileSheet.Page("⛓️", "Retirer ${ecran.cette}", device.name, build = build)
             else -> TileSheet.Page("✨", "Enfants", null, build = build)
         }
     }
@@ -554,7 +542,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         val p = activityProfile(rules)
         val now = System.currentTimeMillis()
         val indigo = Ui.color(c, R.color.indigo_soft)
-        val mint = 0x2634F5C5; val amber = Ui.color(c, R.color.amber_soft); val rose = 0x22E11D48; val sky = 0x222563EB
+        val mint = 0x2634F5C5; val amber = Ui.color(c, R.color.amber_soft); val sky = 0x222563EB
         val forKid = mutableListOf<Tile>()
         if (p != null) {
             val k = p.contract
@@ -573,95 +561,48 @@ class BoxDashboardActivity : AppCompatActivity() {
                     if (n == 0) "Aucun ce mois-ci" else "$n ce mois-ci" }
             }, amber) { openDetail("bonus") }
         }
+        // Ce qu'il a regardé : une seule ligne, qui mène à l'onglet Activité (journée, horaires, semaine, au même endroit)
         val (used, _) = profileTime(rules, p)
-        forKid += Tile("today", ecran.emoji, "Aujourd'hui", Usage.format(used) + " " + ecran.vues, mint) { openDetail("today") }
-        val week = this.week
-        val weekVal = week?.optJSONArray("daily")?.let { a -> (0 until a.length()).map { a.optLong(it) } }?.let { v ->
-            val act = v.count { it > 0 }.coerceAtLeast(1); "≈ " + Usage.format(v.sum() / act) + " par jour" } ?: "Chargement…"
-        forKid += Tile("week", "📅", "Sa semaine", weekVal, sky) { openDetail("week") }
-        val peak = week?.optJSONArray("hourly")?.let { h -> (0 until 24).maxByOrNull { h.optLong(it) }?.takeIf { h.optLong(it) > 0 } }
-        forKid += Tile("hours", "🕗", "Ses horaires", peak?.let { "Surtout vers ${it} h" } ?: "Pas encore de données", indigo) { openDetail("hours") }
+        forKid += Tile("activity", "📊", "Activité", Usage.format(used) + " aujourd'hui", sky) { openActivity(p) }
         val names = status?.optJSONObject("labels")
         val advices = fr.paul.telecommande.shared.RulesAdvisor.check(rules, { pkg -> names?.optString(pkg)?.ifBlank { null } ?: AppCatalog.name(pkg) })
             .filter { it.id !in Premium.dismissed(c, device.id) }
-        // Trois groupes qui ne se mélangent plus : l'enfant (activité, contrat), les règles de la maison, et la TV elle-même (technique).
+        // Trois parties qui ne se mélangent pas : l'enfant choisi, les règles de toute la maison, et l'écran lui-même (rangé en une ligne).
         val kidsCount = rules.profiles.count { !it.unlimited }
         val rulesGroup = mutableListOf<Tile>()
         if (!rules.enabled) rulesGroup += Tile("enable", "✅", "Activer les règles", "Pas à pas, en 2 minutes", mint) {
             startActivity(Intent(c, RulesWizardActivity::class.java).putExtra(RulesWizardActivity.EXTRA_ID, device.id))
         }
-        if (rules.enabled) rulesGroup += Tile("advice", "💡", "Conseils", if (advices.isEmpty()) "Tout est cohérent" else "${advices.size} à regarder", amber) { openDetail("advice") }
-        rulesGroup += Tile("all", "📋", "Toutes les règles", if (device.isChildDevice) "Applis et horaires" else "Applis, programmes, horaires", indigo) { openRules(-2) }
+        // Les conseils n'apparaissent que s'il y a quelque chose à regarder
+        if (rules.enabled && advices.isNotEmpty()) rulesGroup += Tile("advice", "💡", "Conseils", "${advices.size} à regarder", amber) { openDetail("advice") }
         rulesGroup += Tile("add", "➕", "Ajouter un enfant", "$kidsCount enfant" + if (kidsCount > 1) "s" else "", mint) { openRules(-1) }
-        if (rules.enabled) rulesGroup += Tile("wizard", "🧭", "Pas à pas", "Tout régler, une question à la fois", sky) {
+        if (rules.enabled) rulesGroup += Tile("wizard", "🧭", "Tout régler pas à pas", "Une question à la fois", sky) {
             startActivity(Intent(c, RulesWizardActivity::class.java).putExtra(RulesWizardActivity.EXTRA_ID, device.id))
         }
-        val tv = listOfNotNull(
-            familyTile(),
-            Tile("health", "🩺", "Santé ${ecran.de}", if (device.isChildDevice) "Incidents, redémarrages" else "Mémoire, stockage, connexion", mint) { BoxActions.diagnostics(c, device) },
-            Tile("privacy", "🔒", "Vos données", "Restent chez vous", indigo) { openDetail("privacy") },
-            Tile("unpair", "⛓️", "Appairage", "Retirer ${ecran.cette}", rose) { openDetail("unpair") }
-        )
+        rulesGroup += Tile("all", "📋", "Toutes les règles", if (device.isChildDevice) "Applis et horaires" else "Applis, programmes, horaires", indigo) { openRules(-2) }
+        val screen = Tile("device", ecran.emoji, ecran.Cette, device.name, Ui.color(c, R.color.surface2)) { openDetail("device") }
 
-        // À la manière de « Temps d'écran » : deux résumés en widgets, puis des listes groupées
-        val widgets = forKid.filter { it.id == "today" || it.id == "week" }
-        root.addView(heading(if (p != null) "Pour ${p.name}" else "Ce qui a été ${ecran.vu}"), Ui.lp(c, 22))
-        tileGrid(widgets)
-        val rest = forKid.filter { it.id != "today" && it.id != "week" }
-        if (rest.isNotEmpty()) root.addView(entryList(rest), Ui.lp(c, 14))
+        if (p != null) root.addView(heading("Pour ${p.name}"), Ui.lp(c, 22))
+        root.addView(entryList(forKid), Ui.lp(c, if (p != null) 12 else 22))
         root.addView(Ui.groupTitle(c, "Les règles de la maison"), Ui.lp(c, 26))
         root.addView(entryList(rulesGroup), Ui.lp(c, 0))
-        root.addView(Ui.groupTitle(c, ecran.Cette), Ui.lp(c, 26))
-        root.addView(entryList(tv), Ui.lp(c, 0))
+        root.addView(entryList(listOf(screen)), Ui.lp(c, 22))
+    }
+
+    /** L'onglet Activité, sur l'enfant choisi ici. */
+    private fun openActivity(p: fr.paul.telecommande.shared.Profile?) {
+        AuroraNav.setKidsDevice(this, device)
+        startActivity(Intent(this, BoxDashboardActivity::class.java).putExtra(EXTRA_ID, device.id).putExtra(EXTRA_MODE, MODE_ACTIVITY)
+            .apply { if (p != null) putExtra(EXTRA_PROFILE, p.id) })
+        finish()
+        overridePendingTransition(R.anim.tab_in, R.anim.tab_out)
     }
 
     /** Liste groupée des entrées (icône teintée, titre, valeur du moment, chevron). */
     private fun entryList(tiles: List<Tile>): LinearLayout {
         val g = Ui.group(this)
-        tiles.forEach { t ->
-            Ui.addRow(g, Ui.row(this, t.emoji, t.title, null, t.value, danger = t.id == "unpair") { t.open() }.also { r ->
-                (r.getChildAt(0)?.background as? android.graphics.drawable.GradientDrawable)?.setColor(t.tint)
-            })
-        }
+        tiles.forEach { t -> Ui.addRow(g, Ui.row(this, t.emoji, t.title, null, t.value, danger = t.id == "unpair", tint = t.tint) { t.open() }) }
         return g
-    }
-
-    /** Grille de tuiles, deux par ligne. */
-    private fun tileGrid(tiles: List<Tile>) {
-        val c = this
-        tiles.chunked(2).forEach { pair ->
-            val row = LinearLayout(c)
-            pair.forEachIndexed { i, t ->
-                row.addView(tileView(t), LinearLayout.LayoutParams(0, -1, 1f).apply { if (i == 0) marginEnd = Ui.dp(c, 6) else marginStart = Ui.dp(c, 6) })
-            }
-            if (pair.size == 1) row.addView(android.view.View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = Ui.dp(c, 6) })
-            root.addView(row, Ui.lp(c, 12))
-        }
-    }
-
-    /** Une tuile : pastille colorée avec son icône, le nom de l'écran, et sa valeur du moment. */
-    private fun tileView(t: Tile) = LinearLayout(this).apply {
-        val c = this@BoxDashboardActivity
-        orientation = LinearLayout.VERTICAL
-        background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.color(c, R.color.accent_soft)),
-            android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = Ui.dp(c, 24).toFloat(); setColor(Ui.color(c, R.color.surface)); setStroke(Ui.dp(c, 1), Ui.color(c, R.color.line))
-            }, null)
-        elevation = Ui.dp(c, 1).toFloat()
-        setPadding(Ui.dp(c, 16), Ui.dp(c, 16), Ui.dp(c, 16), Ui.dp(c, 16))
-        minimumHeight = Ui.dp(c, 132)
-        addView(android.widget.TextView(c).apply {
-            text = t.emoji; textSize = 22f; gravity = Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = Ui.dp(c, 14).toFloat(); setColor(t.tint) }
-            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(Ui.dp(c, 46), Ui.dp(c, 46)))
-        addView(android.view.View(c), LinearLayout.LayoutParams(1, 0, 1f))
-        addView(Ui.text(c, t.title, 16f).apply { typeface = Ui.bold; maxLines = 2 }, Ui.lp(c, 14))
-        addView(Ui.text(c, t.value, 13f, muted = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, Ui.lp(c, 3))
-        isClickable = true; isFocusable = true
-        contentDescription = "${t.title} : ${t.value}"
-        setOnClickListener { t.open() }
-        Motion.pressable(this, 0.96f)
     }
 
     /** L'écran d'une tuile. */
@@ -717,19 +658,28 @@ class BoxDashboardActivity : AppCompatActivity() {
                     root.addView(Premium.adviceCard(c, adv, onFix = { f -> applyFix(f) }, onDismiss = { Premium.dismiss(c, device.id, adv.id); render() }), Ui.lp(c, 12))
                 }
             }
-            "privacy" -> {
+            "device" -> {
+                // Tout ce qui concerne l'écran lui-même, rangé ici plutôt qu'au milieu des règles des enfants
+                val g = Ui.group(c)
+                familyTile()?.let { t -> Ui.addRow(g, Ui.row(c, t.emoji, t.title, t.value, tint = t.tint) { t.open() }) }
+                Ui.addRow(g, Ui.row(c, "🩺", "Santé ${ecran.de}", if (device.isChildDevice) "Incidents, redémarrages" else "Mémoire, stockage, connexion",
+                    tint = 0x2634F5C5) { BoxActions.diagnostics(c, device) })
+                Ui.addRow(g, Ui.row(c, "⛓️", "Retirer ${ecran.cette}", "${ecran.La} n'appliquera plus vos règles", danger = true) {
+                    sheet?.push(detailPage("unpair"))
+                })
+                root.addView(g, Ui.lp(c, 12))
                 val since = week?.optLong("since")?.takeIf { it > 0 }
-                val card = Ui.card(c)
-                card.addView(Ui.text(c, "Tout reste sur la box et sur ce téléphone, échangé en chiffré sur votre Wi-Fi. Aucun compte, aucun serveur, aucune publicité." +
-                    (if (since != null) "\n\nMesuré depuis le " + DateFormat.getDateInstance(DateFormat.LONG, Locale.FRANCE).format(Date(since)) + "." else ""), 15f).apply { setLineSpacing(0f, 1.25f) })
-                root.addView(card, Ui.lp(c, 12))
+                root.addView(Ui.text(c, "Vos données restent chez vous : tout est sur ${ecran.la} et sur ce téléphone, échangé en chiffré sur votre Wi-Fi. " +
+                    "Aucun compte, aucun serveur, aucune publicité." +
+                    (if (since != null) " Mesuré depuis le " + DateFormat.getDateInstance(DateFormat.LONG, Locale.FRANCE).format(Date(since)) + "." else ""),
+                    13f, muted = true).apply { val pd = Ui.dp(c, 6); setPadding(pd, 0, pd, 0) }, Ui.lp(c, 16))
             }
             "unpair" -> {
                 val card = Ui.card(c)
-                card.addView(Ui.text(c, (if (device.isChildDevice) "Retirer l'appairage : cet appareil n'appliquera plus vos règles à jour, et ce téléphone ne le verra plus. Vous pourrez le réappairer plus tard."
-                    else "Retirer l'appairage : cette TV n'appliquera plus vos règles à jour, et ce téléphone ne la verra plus. Vous pourrez la réappairer plus tard."), 15f).apply { setLineSpacing(0f, 1.2f) })
-                card.addView(Ui.button(c, "Retirer l'appairage") {
-                    Ui.requirePin(c, "Retirer l'appairage ? ${ecran.La} n'appliquera plus vos règles à jour.") {
+                card.addView(Ui.text(c, (if (device.isChildDevice) "Cet appareil n'appliquera plus vos règles à jour, et ce téléphone ne le verra plus. Vous pourrez le relier à nouveau plus tard."
+                    else "Cette TV n'appliquera plus vos règles à jour, et ce téléphone ne la verra plus. Vous pourrez la relier à nouveau plus tard."), 15f).apply { setLineSpacing(0f, 1.2f) })
+                card.addView(Ui.button(c, "Retirer ${ecran.cette}") {
+                    Ui.requirePin(c, "Retirer ${ecran.cette} ? ${ecran.La} n'appliquera plus vos règles à jour.") {
                         lifecycleScope.launch {
                             runCatching { BoxClient.of(c, device).call("unpair") }
                             device.boxFp = ""; DeviceStore(c).save(device); BoxLink.sync(c); finish()
@@ -888,7 +838,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         lifecycleScope.launch {
             when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
                 BoxLink.SendResult.Sent -> Ui.toast(this@BoxDashboardActivity, "Règle corrigée ${ecran.sur} ✓")
-                BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "${ecran.nom} injoignable : la correction partira à sa prochaine connexion")
+                BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "${ecran.La} ne répond pas : la correction partira à sa prochaine connexion")
                 BoxLink.SendResult.Conflict -> render()
             }
         }
@@ -912,7 +862,7 @@ class BoxDashboardActivity : AppCompatActivity() {
             render()
             lifecycleScope.launch {
                 when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
-                    BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "${ecran.nom} injoignable : la nouvelle limite sera envoyée à sa prochaine connexion")
+                    BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "${ecran.La} ne répond pas : la nouvelle limite sera envoyée à sa prochaine connexion")
                     BoxLink.SendResult.Conflict -> render()
                     BoxLink.SendResult.Sent -> Unit
                 }
@@ -1082,7 +1032,7 @@ class BoxDashboardActivity : AppCompatActivity() {
                 render()
                 lifecycleScope.launch {
                     when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
-                        BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "${ecran.nom} injoignable : le contrat sera envoyé à sa prochaine connexion")
+                        BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "${ecran.La} ne répond pas : le contrat sera envoyé à sa prochaine connexion")
                         BoxLink.SendResult.Conflict -> render()
                         BoxLink.SendResult.Sent -> Unit
                     }
@@ -1219,7 +1169,7 @@ class BoxDashboardActivity : AppCompatActivity() {
                     // Gardé dans le contrat pour les bilans (« 6 bonus devoirs en 2 mois »)
                     editProfile(p.id, "") { _, q -> q.contract?.bonuses?.add(fr.paul.telecommande.shared.ContractBonus(System.currentTimeMillis(), minutes, reason)) }
                 }
-                .onFailure { Ui.toast(this@BoxDashboardActivity, "${ecran.nom} injoignable : réessayez dans un instant") }
+                .onFailure { Ui.toast(this@BoxDashboardActivity, "${ecran.La} ne répond pas : réessayez dans un instant") }
             load()
         }
     }

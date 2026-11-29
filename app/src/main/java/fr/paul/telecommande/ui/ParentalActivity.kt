@@ -74,12 +74,12 @@ class ParentalActivity : AppCompatActivity() {
         root.addView(Ui.title(c, "Contrôle parental"))
         // L'appli Box d'abord : c'est elle qui rend les règles solides (téléphone éteint, écran « Temps écoulé »)
         if (device.isSmartBox) {
-            root.addView(Ui.label(c, "Appli Box sur la TV"), Ui.lp(c, 18))
+            root.addView(Ui.label(c, "Appli TV"), Ui.lp(c, 18))
             val boxGroup = Ui.group(c)
-            Ui.addRow(boxGroup, Ui.row(c, "📲", "Installer l'appli Box", "Les règles marchent même téléphone éteint") {
+            Ui.addRow(boxGroup, Ui.row(c, "📲", "Installer l'appli TV", "Les règles marchent même téléphone éteint") {
                 startActivity(android.content.Intent(c, InstallBoxActivity::class.java).putExtra(InstallBoxActivity.EXTRA_ID, device.id))
             })
-            Ui.addRow(boxGroup, Ui.row(c, "🔗", "Déjà installée : appairer", "Un code s'affiche sur la TV") {
+            Ui.addRow(boxGroup, Ui.row(c, "🔗", "Déjà installée : la relier", "Un code s'affiche sur la TV") {
                 BoxPairing.start(c, lifecycleScope, device) {
                     startActivity(android.content.Intent(c, BoxDashboardActivity::class.java).putExtra(BoxDashboardActivity.EXTRA_ID, device.id)); finish()
                 }

@@ -138,7 +138,7 @@ object AdminMenu {
 
         // ----- Appli Box sur la TV -----
         if (device != null && device.hasBoxApp) {
-            section("Appli Box de ${device.name}")
+            section("Appli TV de ${device.name}")
             group(
                 Triple("🩺", "Santé de la TV", "Mémoire, stockage, connexion, événements"),
                 Triple("🎬", "Lecture des programmes", "Ce que la TV sait lire des films et séries"),
@@ -157,7 +157,7 @@ object AdminMenu {
             section("Box de ${device.name}")
             group(
                 Triple("📊", "Temps d'écran (suivi du téléphone)", null),
-                Triple("📦", "Installer l'appli Box sur la TV", null),
+                Triple("📦", "Installer l'appli TV", null),
                 actions = listOf(
                     { a.startActivity(Intent(a, StatsActivity::class.java).putExtra(StatsActivity.EXTRA_ID, device.id)) },
                     { a.startActivity(Intent(a, InstallBoxActivity::class.java).putExtra(InstallBoxActivity.EXTRA_ID, device.id)) }

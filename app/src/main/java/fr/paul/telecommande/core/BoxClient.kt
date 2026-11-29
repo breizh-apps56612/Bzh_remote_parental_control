@@ -24,7 +24,7 @@ class BoxClient(private val context: Context, private val host: String, private 
             raw.connect(InetSocketAddress(host, BoxProtocol.PORT), timeoutMs)
         } catch (e: Exception) {
             runCatching { raw.close() }
-            throw RemoteException("Appli Box injoignable sur $host (TV éteinte, ou appli non installée / protection non activée).", e)
+            throw RemoteException("L'appli TV ne répond pas sur $host (TV éteinte, ou appli non installée / protection non activée).", e)
         }
         val s = BoxProtocol.sslContext(key, cert).socketFactory.createSocket(raw, host, BoxProtocol.PORT, true) as SSLSocket
         s.soTimeout = 30_000
@@ -32,7 +32,7 @@ class BoxClient(private val context: Context, private val host: String, private 
         val boxFp = BoxProtocol.fingerprint(s.session.peerCertificates[0] as X509Certificate)
         if (pinnedFp != null && !BoxProtocol.safeEquals(pinnedFp, boxFp)) {
             runCatching { s.close() }
-            throw RemoteException("Sécurité : la box ne présente pas l'identité attendue. Connexion refusée (réappairez si l'appli Box a été réinstallée).")
+            throw RemoteException("Sécurité : la box ne présente pas l'identité attendue. Connexion refusée (reliez-la à nouveau si l'appli TV a été réinstallée).")
         }
         return s to boxFp
     }
@@ -65,7 +65,7 @@ class BoxClient(private val context: Context, private val host: String, private 
         val (s, _) = open()
         val r = s.use { exchange(it, "pair_start", JSONObject()) }
         // Appli Box trop ancienne : elle ne connaît que l'ancien appairage, que l'on n'utilise plus (code devinable hors ligne).
-        if (!r.optBoolean("spake")) throw RemoteException("Mettez d'abord à jour l'appli Box sur la TV (écran d'accueil de l'appli Box › Mises à jour › Rechercher), puis recommencez.")
+        if (!r.optBoolean("spake")) throw RemoteException("Mettez d'abord à jour l'appli TV (écran d'accueil de l'appli TV › Mises à jour › Rechercher), puis recommencez.")
         r.optString("box") to r.optString("message").ifBlank { null }
     }
 

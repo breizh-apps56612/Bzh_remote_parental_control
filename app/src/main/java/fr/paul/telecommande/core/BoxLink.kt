@@ -449,7 +449,7 @@ class RequestReceiver : BroadcastReceiver() {
         DriverHub.scope.launch {
             val r = BoxLink.respond(context, d, rid, false, intent.getIntExtra("minutes", 15))
             if (r.isFailure) withContext(Dispatchers.Main) {
-                android.widget.Toast.makeText(context, "Box injoignable : réponse non envoyée", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(context, "La TV ne répond pas : réponse non envoyée", android.widget.Toast.LENGTH_LONG).show()
             }
             pending.finish()
         }
@@ -464,7 +464,7 @@ class GraceReceiver : BroadcastReceiver() {
         DriverHub.scope.launch {
             val r = runCatching { BoxClient.of(context, d).call("end_grace") }
             withContext(Dispatchers.Main) {
-                android.widget.Toast.makeText(context, if (r.isSuccess) "TV coupée" else "Box injoignable", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, if (r.isSuccess) "TV coupée" else "La TV ne répond pas", android.widget.Toast.LENGTH_SHORT).show()
             }
             pending.finish()
         }

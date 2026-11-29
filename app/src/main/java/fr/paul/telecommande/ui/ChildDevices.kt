@@ -133,7 +133,7 @@ object ChildDevices {
             Ui.toast(a, when (r) {
                 BoxLink.SendResult.Sent -> "Contrat appliqué sur ${d.name}"
                 BoxLink.SendResult.Conflict -> "Règles mises à jour depuis l'appareil : refaites votre choix"
-                BoxLink.SendResult.Offline -> "Appareil injoignable : le contrat partira dès qu'il répondra"
+                BoxLink.SendResult.Offline -> "L'appareil ne répond pas : le contrat partira dès qu'il répondra"
             })
             openDashboard(a, d)
         }
@@ -153,7 +153,7 @@ object ChildDevices {
             sheet.dismiss(); Ui.requirePin(a, "Changer le contrat de « ${d.name} » ?") { chooseOwner(a, d, refresh) }
         }
         tiles += TileSheet.Tile("✏️", "Renommer", "Ex. « Tablette de Léo »", TileSheet.AMBER) { sheet.dismiss(); rename(a, d, refresh) }
-        tiles += TileSheet.Tile("🔁", "Réappairer", "Si l'appareil ne répond plus", TileSheet.VIOLET) { sheet.dismiss(); pair(a, d, refresh) }
+        tiles += TileSheet.Tile("🔁", "Relier à nouveau", "Si l'appareil ne répond plus", TileSheet.VIOLET) { sheet.dismiss(); pair(a, d, refresh) }
         tiles += TileSheet.Tile("🗑️", "Supprimer", "Retirer cet appareil de l'appli", TileSheet.ROSE) {
             sheet.dismiss()
             Ui.requirePin(a, "Supprimer « ${d.name} » ?") {

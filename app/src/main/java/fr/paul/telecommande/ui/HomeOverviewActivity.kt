@@ -35,7 +35,7 @@ class HomeOverviewActivity : AppCompatActivity() {
 
     private fun refresh() = lifecycleScope.launch {
         boxes().map { d -> d to async { runCatching { BoxClient.of(this@HomeOverviewActivity, d).call("status") } } }.forEach { (d, job) ->
-            job.await().onSuccess { status[d.id] = it; errors.remove(d.id) }.onFailure { status[d.id] = null; errors[d.id] = "Injoignable (TV éteinte ?)" }
+            job.await().onSuccess { status[d.id] = it; errors.remove(d.id) }.onFailure { status[d.id] = null; errors[d.id] = "Ne répond pas (TV éteinte ?)" }
         }
         render()
     }
@@ -46,7 +46,7 @@ class HomeOverviewActivity : AppCompatActivity() {
         root.addView(Ui.label(c, "Ma maison"))
         root.addView(Ui.title(c, "Toutes les TV"), Ui.lp(c, 4))
         val list = boxes()
-        if (list.isEmpty()) { root.addView(Ui.text(c, "Aucune TV avec l'appli Box reliée pour l'instant.", 15f, muted = true), Ui.lp(c, 16)); return }
+        if (list.isEmpty()) { root.addView(Ui.text(c, "Aucune TV reliée pour l'instant.", 15f, muted = true), Ui.lp(c, 16)); return }
         var total = 0L
         list.forEach { d ->
             val st = status[d.id]

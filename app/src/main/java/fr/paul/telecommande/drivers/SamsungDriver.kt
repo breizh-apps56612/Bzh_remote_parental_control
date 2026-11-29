@@ -47,7 +47,7 @@ class SamsungDriver(device: Device) : Driver(device) {
                 last = e
             }
         }
-        throw RemoteException("TV Samsung injoignable. Vérifiez l'IP et que la TV est allumée. (${last?.message})", last)
+        throw RemoteException("La TV Samsung ne répond pas. Vérifiez l'IP et que la TV est allumée. (${last?.message})", last)
     }
 
     private suspend fun waitForConnect(s: WsSession) {

@@ -26,7 +26,7 @@ object BoxPairing {
         // Appareil d'enfant trouvé sur le Wi-Fi : son appli est déjà ouverte, on passe directement au code
         if (device.isChildDevice) { Ui.createPinIfNeeded(a) { askCode(a, scope, device, done) }; return }
         AlertDialog.Builder(a)
-            .setTitle("Appli Box sur la TV")
+            .setTitle("Appli TV")
             .setMessage(
                 "1. Sur la TV, installez « Contrat parental TV » et ouvrez-la.\n" +
                     "2. Activez la protection (une seule étape, guidée à l'écran).\n" +
@@ -42,18 +42,18 @@ object BoxPairing {
             val client = BoxClient(a, device.host, null)
             val child = device.isChildDevice
             val (box, approvalMsg) = runCatching { client.pairStart() }.getOrElse {
-                AlertDialog.Builder(a).setTitle(if (child) "Appareil injoignable" else "Box injoignable").setMessage(it.message).setPositiveButton("OK", null).show()
+                AlertDialog.Builder(a).setTitle(if (child) "L'appareil ne répond pas" else "La TV ne répond pas").setMessage(it.message).setPositiveButton("OK", null).show()
                 return@launch
             }
             val input = EditText(a).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = "Code à 6 chiffres" }
             val box2 = FrameLayout(a).apply { setPadding(Ui.dp(a, 20), 0, Ui.dp(a, 20), 0); addView(input) }
             AlertDialog.Builder(a).setTitle(if (child) "Code affiché sur l'appareil de l'enfant" else "Code affiché sur la TV ($box)")
                 .apply { (approvalMsg ?: if (child) box else null)?.let { setMessage(it) } }.setView(box2)
-                .setPositiveButton("Appairer") { _, _ ->
+                .setPositiveButton("Relier") { _, _ ->
                     scope.launch {
                         runCatching { client.pairConfirm(input.text.toString()) }
                             .onSuccess { fp -> finish(a, device, fp); done() }
-                            .onFailure { e -> AlertDialog.Builder(a).setTitle("Appairage refusé").setMessage(e.message).setPositiveButton("OK", null).show() }
+                            .onFailure { e -> AlertDialog.Builder(a).setTitle("Liaison refusée").setMessage(e.message).setPositiveButton("OK", null).show() }
                     }
                 }
                 .setNegativeButton("Annuler", null).show()
@@ -84,9 +84,9 @@ object BoxPairing {
         BoxLink.sync(a)
         AssistantService.start(a)
         Ui.toast(a, when {
-            device.isChildDevice -> if (joined) "Appareil appairé : règles récupérées" else "Appareil appairé"
-            joined -> "Appli Box appairée : règles de la maison récupérées depuis la TV"
-            else -> "Appli Box appairée : la TV applique maintenant les règles elle-même"
+            device.isChildDevice -> if (joined) "Appareil relié : règles récupérées" else "Appareil relié"
+            joined -> "Appli TV reliée : règles de la maison récupérées depuis la TV"
+            else -> "Appli TV reliée : la TV applique maintenant les règles elle-même"
         })
     }
 }

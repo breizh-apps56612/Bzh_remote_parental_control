@@ -51,7 +51,7 @@ class ProgramApproveActivity : AppCompatActivity() {
             }.onSuccess {
                 DiagLog.log("PARENTAL", "Programme « $what » : ${scopeLabel(scope, always)}")
                 Ui.toast(this@ProgramApproveActivity, if (scope == "refuse") "Refusé" else "Autorisé sur ${device.name}")
-            }.onFailure { Ui.toast(this@ProgramApproveActivity, it.message ?: "TV injoignable") }
+            }.onFailure { Ui.toast(this@ProgramApproveActivity, it.message ?: "La TV ne répond pas") }
             finish()
         }
 

@@ -285,7 +285,7 @@ class EnfantOverlays(private val ctx: Context) {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                 background = EnfantUi.round(ctx, EnfantUi.NIGHT, 28); setPadding(dp(24), dp(24), dp(24), dp(22))
             }
-            c.addView(EnfantUi.label(ctx, "Appairage avec le téléphone du parent", EnfantUi.NIGHT_SOFT))
+            c.addView(EnfantUi.label(ctx, "Relier le téléphone du parent", EnfantUi.NIGHT_SOFT))
             val t = EnfantUi.title(ctx, shown, 52f, Color.WHITE, center = true).apply { letterSpacing = 0.08f }
             c.addView(t, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
             c.addView(EnfantUi.body(ctx, "Tapez ce code dans l'appli Contrat parental du téléphone du parent. Ne le donnez à personne d'autre.", 14f, EnfantUi.NIGHT_SOFT, center = true),

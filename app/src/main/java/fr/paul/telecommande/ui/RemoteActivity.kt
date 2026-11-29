@@ -387,7 +387,7 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
     }
 
     private fun renderOffline(error: String) {
-        header("Appareil injoignable", device.host.ifBlank { device.type.label.substringBefore(" (") })
+        header("L'appareil ne répond pas", device.host.ifBlank { device.type.label.substringBefore(" (") })
         panel.addView(TextView(this).apply {
             text = error; textSize = 13f; setTextColor(color(R.color.muted)); setPadding(0, dp(8), 0, 0)
         })
@@ -1314,7 +1314,7 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
             val res = runCatching { fr.paul.telecommande.core.BoxClient.of(this@RemoteActivity, device).call("continue_watching") }
             val items = res.getOrNull()?.optJSONArray("items")
             if (items == null) {
-                Ui.toast(this@RemoteActivity, res.getOrNull()?.optString("error")?.ifBlank { null } ?: "La TV ne répond pas (mettez l'appli Box à jour)")
+                Ui.toast(this@RemoteActivity, res.getOrNull()?.optString("error")?.ifBlank { null } ?: "La TV ne répond pas (mettez l'appli TV à jour)")
                 return@launch
             }
             if (items.length() == 0) { Ui.toast(this@RemoteActivity, "Rien à reprendre pour l'instant"); return@launch }

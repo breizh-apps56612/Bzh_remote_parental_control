@@ -50,7 +50,7 @@ class LoungeClient(private val deviceId: String, private val name: String = "Té
                     r.code to (r.body?.string().orEmpty())
                 }
             } catch (e: Exception) {
-                throw RemoteException("YouTube injoignable : ${e.message}", e)
+                throw RemoteException("YouTube ne répond pas : ${e.message}", e)
             }
         }
 

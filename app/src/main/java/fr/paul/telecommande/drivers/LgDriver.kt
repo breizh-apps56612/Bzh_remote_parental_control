@@ -43,7 +43,7 @@ class LgDriver(device: Device) : Driver(device) {
                 main?.close(); main = null
             }
         }
-        throw RemoteException("TV LG injoignable : ${last?.message}", last)
+        throw RemoteException("La TV LG ne répond pas : ${last?.message}", last)
     }
 
     private suspend fun register(s: WsSession, ui: PairingUi, signed: Boolean) {

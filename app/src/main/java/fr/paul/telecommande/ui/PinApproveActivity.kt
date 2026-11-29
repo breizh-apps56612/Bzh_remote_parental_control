@@ -39,7 +39,7 @@ class PinApproveActivity : AppCompatActivity() {
                 Ui.toast(this@PinApproveActivity, when {
                     ok -> "Validé sur ${device.name} ✓"
                     why is fr.paul.telecommande.core.RemoteException -> why.message ?: "Refusé par ${device.words.la}"
-                    else -> "${device.words.nom} injoignable"
+                    else -> "${device.words.La} ne répond pas"
                 })
                 finish()
             }

@@ -24,7 +24,7 @@ class RequestApproveActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 BoxLink.respond(this@RequestApproveActivity, device, rid, true, minutes)
                     .onSuccess { Ui.toast(this@RequestApproveActivity, "Temps accordé") }
-                    .onFailure { Ui.toast(this@RequestApproveActivity, "Box injoignable : réponse non envoyée") }
+                    .onFailure { Ui.toast(this@RequestApproveActivity, "La TV ne répond pas : réponse non envoyée") }
                 finish()
             }
         }

@@ -100,6 +100,7 @@ class MainActivity : AppCompatActivity() {
         list.addView(header())
         if (devices.isEmpty()) {
             list.addView(welcomeCard(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+            list.addView(howItWorks(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
             list.addView(AuroraNav.spacer(this))
             return
         }
@@ -114,18 +115,12 @@ class MainActivity : AppCompatActivity() {
         // Demandes de temps venues des téléphones et tablettes des enfants
         children.forEach { d -> pendingCards(d).forEach { list.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }) } }
 
-        // Les autres écrans de la maison
-        val head = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
-        head.addView(TextView(this).apply { text = "Mes écrans"; textSize = 18f; typeface = Ui.bold; setTextColor(col(R.color.ink)) }, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(TextView(this).apply {
-            text = "+ Ajouter"; textSize = 14f; typeface = Ui.medium; setTextColor(col(R.color.accent))
-            setPadding(dp(12), dp(10), dp(4), dp(10)); isClickable = true; isFocusable = true
-            setOnClickListener { showAddMenu() }
-        })
-        list.addView(head, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
+        // Les écrans de la maison (un seul « Ajouter », en bas de la liste)
+        list.addView(TextView(this).apply { text = "Mes écrans"; textSize = 18f; typeface = Ui.bold; setTextColor(col(R.color.ink)) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
         val grid = Ui.group(this)
         devices.forEach { d -> Ui.addRow(grid, deviceTile(d, d.id == main?.id)) }
-        Ui.addRow(grid, Ui.row(this, "➕", "Ajouter un écran", "TV, box, infrarouge ou appareil d'enfant") { showAddMenu() })
+        Ui.addRow(grid, Ui.row(this, "➕", "Ajouter un écran", "Une TV, une box, ou l'appareil d'un enfant") { showAddMenu() })
         list.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         list.addView(AuroraNav.spacer(this))
     }
@@ -154,11 +149,26 @@ class MainActivity : AppCompatActivity() {
         val card = heroBase()
         card.addView(TextView(this).apply { text = "Bienvenue"; textSize = 26f; typeface = Ui.bold; setTextColor(Color.WHITE) })
         card.addView(TextView(this).apply {
-            text = "Ajoutez votre TV ou votre box : l'appli la trouve toute seule sur le Wi-Fi. Vous aurez la télécommande et le contrôle parental."
+            text = "Des règles d'écran claires pour vos enfants, et la télécommande de votre TV dans votre poche. On commence par votre TV : l'appli la trouve toute seule sur le Wi-Fi."
             textSize = 14.5f; setTextColor(HERO_MUTED); setLineSpacing(0f, 1.15f)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         card.addView(heroButton("Ajouter ma TV") { showAddMenu() }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(18) })
         return card
+    }
+
+    /** Premier lancement : comment ça marche, en trois étapes numérotées (et l'Aide pour en savoir plus). */
+    private fun howItWorks(): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(Ui.groupTitle(this, "Comment ça marche"))
+        val g = Ui.group(this)
+        listOf(
+            "Ajoutez votre TV" to "L'appli la trouve toute seule sur le Wi-Fi. La télécommande marche tout de suite.",
+            "Installez l'appli TV dessus" to "Depuis ce téléphone, guidé pas à pas, en quelques minutes. C'est elle qui fait respecter les règles.",
+            "Réglez le contrat de chaque enfant" to "Temps par jour, heure du coucher, bonus. La TV l'applique seule, même téléphone éteint."
+        ).forEachIndexed { i, (t, s) -> Ui.addRow(g, Ui.row(this, "${i + 1}", t, s).apply { (getChildAt(0) as? TextView)?.typeface = Ui.bold }) }
+        Ui.addRow(g, Ui.row(this, "❓", "En savoir plus", "Les questions qu'on se pose, en mots simples") { startActivity(Intent(this, HelpActivity::class.java)) })
+        box.addView(g, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        return box
     }
 
     private val HERO_MUTED = 0xFFDCDDF5.toInt()
@@ -209,7 +219,7 @@ class MainActivity : AppCompatActivity() {
         val state = when {
             !d.hasBoxApp -> d.name
             !known -> d.name + " · connexion…"
-            st == null -> d.name + " · injoignable"
+            st == null -> d.name + " · ne répond pas"
             on -> d.name + " · en direct"
             else -> d.name + " · en veille"
         }
@@ -306,7 +316,7 @@ class MainActivity : AppCompatActivity() {
             val over = today >= limit * 60_000L
             t1.addView(Ui.progress(this, today.toFloat() / (limit * 60_000L), over), LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(10) })
             t1.addView(small("sur " + fr.paul.telecommande.core.Usage.format(limit * 60_000L) + (watcher?.let { " · ${it.name}" } ?: " aujourd'hui")), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
-        } else t1.addView(small(when { today == null && !tracking -> "Suivi désactivé"; today == null -> "TV injoignable"; else -> "aujourd'hui · sans limite" }),
+        } else t1.addView(small(when { today == null && !tracking -> "Suivi désactivé"; today == null -> "La TV ne répond pas"; else -> "aujourd'hui · sans limite" }),
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
         t1.setOnClickListener { AuroraNav.open(this, AuroraNav.Tab.ACTIVITY) }
         t1.contentDescription = "Temps de TV aujourd'hui, voir l'activité"
@@ -389,12 +399,12 @@ class MainActivity : AppCompatActivity() {
         val st = status[d.id]
         val detail = when {
             d.hasBoxApp && status.containsKey(d.id) -> when {
-                st == null -> "Injoignable"
+                st == null -> "Ne répond pas"
                 d.isChildDevice -> childState(st)
                 st.optBoolean("interactive") -> "Allumée · " + st.optString("label").ifBlank { "accueil" }
                 else -> "En veille"
             }
-            d.isChildDevice -> if (d.hasBoxApp) "Connexion…" else "À appairer"
+            d.isChildDevice -> if (d.hasBoxApp) "Connexion…" else "À relier"
             d.type == DeviceType.IR -> "Infrarouge"
             else -> d.type.label.substringBefore(" (")
         }
@@ -432,7 +442,7 @@ class MainActivity : AppCompatActivity() {
             background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(if (on) col(R.color.ok) else 0xFF8B8DB0.toInt()) }
         }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) })
         top.addView(TextView(this).apply {
-            text = d.name + when { !d.hasBoxApp -> " · à appairer"; !known -> " · connexion…"; st == null -> " · injoignable"; on -> " · écran allumé"; else -> " · écran éteint" }
+            text = d.name + when { !d.hasBoxApp -> " · à relier"; !known -> " · connexion…"; st == null -> " · ne répond pas"; on -> " · écran allumé"; else -> " · écran éteint" }
             textSize = 13.5f; setTextColor(HERO_MUTED); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(6), 0, dp(6))
         }, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(top)
@@ -468,19 +478,24 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent(this, RemoteActivity::class.java).putExtra(RemoteActivity.EXTRA_ID, d.id))
     }
 
-    /** Ajouter un écran : trois tuiles claires. */
+    /**
+     * Ajouter un écran : les deux cas courants en premier (la TV, trouvée seule sur le Wi-Fi ; l'appareil d'un enfant),
+     * les autres façons rangées dessous, en plus petit. L'infrarouge n'est proposé que si le téléphone en a un.
+     */
     private fun showAddMenu() {
         val sheet = TileSheet(this)
-        sheet.show(TileSheet.Page("➕", "Ajouter un écran", "TV, box, infrarouge, ou l'appareil d'un enfant") { sh, col ->
+        sheet.show(TileSheet.Page("➕", "Ajouter un écran", "Choisissez ce que vous voulez ajouter") { sh, col ->
             sh.sections(col, TileSheet.Section(null, listOf(
-                TileSheet.Tile("📡", getString(R.string.scan), "L'appli cherche toute seule sur le Wi-Fi (conseillé)", TileSheet.MINT) { sheet.dismiss(); scan() },
-                TileSheet.Tile("📱", "Téléphone ou tablette d'un enfant", "Avec l'appli Contrat parental Enfant : son contrat s'y applique", TileSheet.SKY) {
+                TileSheet.Tile("📺", "Une TV ou une box", "L'appli la trouve toute seule sur le Wi-Fi (conseillé)", TileSheet.MINT) { sheet.dismiss(); scan() },
+                TileSheet.Tile("📱", "Le téléphone ou la tablette d'un enfant", "Avec l'appli Contrat parental Enfant : son contrat s'y applique", TileSheet.SKY) {
                     sheet.dismiss(); addChild()
-                },
-                TileSheet.Tile("✍️", getString(R.string.manual), "Choisir la marque et saisir l'adresse", TileSheet.INDIGO) { sheet.dismiss(); editDevice(null, null) },
-                TileSheet.Tile("🔴", "Infrarouge", "Ce téléphone devient une télécommande à infrarouge", TileSheet.ROSE) {
-                    sheet.dismiss(); editDevice(null, Device(name = "TV (infrarouge)", type = DeviceType.IR, irBrand = IrBrands.AUTO))
-                }), 1))
+                }), 1, grid = false))
+            val other = mutableListOf(
+                TileSheet.Tile("✍️", "Ma TV n'est pas trouvée", "Choisir sa marque et saisir son adresse", TileSheet.INDIGO) { sheet.dismiss(); editDevice(null, null) })
+            if (hasIr(this)) other += TileSheet.Tile("🔴", "Télécommande infrarouge", "Ce téléphone a un émetteur infrarouge : il pilote la TV sans Wi-Fi", TileSheet.ROSE) {
+                sheet.dismiss(); editDevice(null, Device(name = "TV (infrarouge)", type = DeviceType.IR, irBrand = IrBrands.AUTO))
+            }
+            sh.sections(col, TileSheet.Section("Autres façons", other, 1, grid = false))
         })
     }
 
@@ -512,9 +527,10 @@ class MainActivity : AppCompatActivity() {
             val fresh = found.filter { it.host !in known }
             if (fresh.isEmpty()) {
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Aucun nouvel appareil")
-                    .setMessage("Vérifiez que le téléphone est sur le même Wi-Fi que la TV et qu'elle est allumée. Vous pouvez aussi l'ajouter manuellement avec son adresse IP (Réglages réseau de la TV).")
-                    .setPositiveButton(R.string.manual) { _, _ -> editDevice(null, null) }
+                    .setTitle("Aucune nouvelle TV trouvée")
+                    .setMessage("Vérifiez que :\n\n• la TV est allumée (pas en veille profonde) ;\n• ce téléphone est sur le même Wi-Fi que la TV (pas en 4G, pas sur un Wi-Fi invité).\n\nPuis réessayez.")
+                    .setPositiveButton("Réessayer") { _, _ -> scan() }
+                    .setNeutralButton(R.string.manual) { _, _ -> editDevice(null, null) }
                     .setNegativeButton("Fermer", null).show()
                 return@launch
             }
@@ -537,10 +553,10 @@ class MainActivity : AppCompatActivity() {
         }
         if (d.type == DeviceType.VESTEL) tiles += TileSheet.Tile("🧪", "Tester la télécommande", "Vérifier les touches", TileSheet.SKY) { sheet.dismiss(); VestelSetup.start(this, d) { refresh() } }
         tiles += TileSheet.Tile("✏️", "Modifier", "Nom, marque, adresse", TileSheet.AMBER) { sheet.dismiss(); Ui.requirePin(this, "Modifier « ${d.name} » ?") { editDevice(d, null) } }
-        tiles += TileSheet.Tile("🔁", "Réappairer", "Si la TV ne répond plus", TileSheet.VIOLET) {
+        tiles += TileSheet.Tile("🔁", "Relier à nouveau", "Si la TV ne répond plus", TileSheet.VIOLET) {
             sheet.dismiss()
             d.token = ""; if (d.type == DeviceType.SONY || d.type == DeviceType.FREEBOX || d.type == DeviceType.VESTEL) d.secret = ""
-            store.save(d); Toast.makeText(this, "Appairage réinitialisé", Toast.LENGTH_SHORT).show()
+            store.save(d); Toast.makeText(this, "Liaison effacée : elle se refera au prochain usage", Toast.LENGTH_SHORT).show()
         }
         tiles += TileSheet.Tile("🗑️", "Supprimer", "Retirer cet écran de l'appli", TileSheet.ROSE) {
             sheet.dismiss()
@@ -650,12 +666,12 @@ class MainActivity : AppCompatActivity() {
         DeviceType.IR -> "Fonctionne sans réseau si le téléphone possède un émetteur IR (Xiaomi, Redmi, POCO, Huawei, Honor…). « Toutes marques » envoie le code Samsung, LG, Sony, Philips et Toshiba."
         DeviceType.SAMSUNG -> "Au premier envoi, la TV affiche une demande d'autorisation : choisissez « Autoriser »."
         DeviceType.LG -> "Activez « LG Connect Apps » / « Allumer via Wi-Fi » dans Réglages > Réseau. Acceptez la demande affichée sur la TV."
-        DeviceType.ANDROID_TV -> "La TV affiche un code à 6 caractères lors du premier appairage. Fonctionne avec Sony, Philips, TCL, Hisense, Xiaomi, Shield, Chromecast Google TV et box Android TV."
+        DeviceType.ANDROID_TV -> "La TV affiche un code à 6 caractères la première fois. Fonctionne avec Sony, Philips, TCL, Hisense, Xiaomi, Shield, Chromecast Google TV et box Android TV."
         DeviceType.ROKU -> "Aucun réglage nécessaire. Le contrôle réseau doit être autorisé (Réglages > Système > Contrôle par applis mobiles)."
         DeviceType.SONY -> "Bravia non Android : activez Contrôle IP > Clé pré-partagée. Les Bravia Android/Google TV : préférez le type « Android TV »."
         DeviceType.PHILIPS -> "TV Philips non Android (JointSpace). Les Philips Android TV : choisissez « Android TV »."
         DeviceType.PANASONIC -> "Activez « Contrôle TV par appareil réseau » dans Réglages réseau > Paramètres TV Remote App."
-        DeviceType.VESTEL -> "Smart TV non Android fabriquées par Vestel (Edenwood d'Électro Dépôt, Toshiba, Telefunken, Hitachi, JVC…). Pas d'appairage : un test « Volume + » trouve la bonne façon de lui parler. La TV doit être connectée au même Wi-Fi."
+        DeviceType.VESTEL -> "Smart TV non Android fabriquées par Vestel (Edenwood d'Électro Dépôt, Toshiba, Telefunken, Hitachi, JVC…). Rien à relier : un test « Volume + » trouve la bonne façon de lui parler. La TV doit être connectée au même Wi-Fi."
         DeviceType.FREEBOX -> "Le code à 8 chiffres sera demandé (Réglages > Système > Informations Freebox Player et Server). Laisser l'IP vide pour hd1.freebox.fr."
         DeviceType.KODI -> "Kodi : Paramètres > Services > Contrôle > « Autoriser le contrôle à distance via HTTP »."
         DeviceType.ENFANT -> "Ajoutez-le avec « Téléphone ou tablette d'un enfant » : l'appli le trouve toute seule sur le Wi-Fi."

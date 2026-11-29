@@ -119,7 +119,27 @@ for m in re.finditer(r"<node [^>]*>", x):
         a=list(map(int,bb.groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2); break' "$1")
   [ -n "$b" ] && timeout 20 adb -s $PH shell input tap $b && sleep 2
 }
-x=$(ecran); toucher "Passer" "$x"; x=$(ecran)
+x=$(ecran)
+# ---------- 2a. L'appli expliquée (Téléphone 2.7.2) : visite guidée en 6 écrans, puis « Comment ça marche » sur l'accueil vide ----------
+if zone menus; then
+  if [[ $x == *"Deux applis en une"* && $x == *"1 SUR 6"* ]]; then ok "Visite guidée : l'appli expliquée dès l'ouverture" "écran 1 sur 6, contrat parental d'abord"
+  else ko "Visite guidée : l'appli expliquée dès l'ouverture" "texte de la nouvelle visite absent"; fi
+fi
+# le schéma de l'écran 2 (« Vous réglez, les écrans appliquent »), en capture
+zone menus && toucher "Suivant" "$x" && { sleep 1; cap $PH 01a-telephone-visite-schema; x=$(ecran); }
+toucher "Passer" "$x"; x=$(ecran)
+if zone menus; then
+  cap $PH 01b-telephone-accueil-vide
+  if [[ $x == *"COMMENT ÇA MARCHE"* && $x == *"Installez l"*"appli TV dessus"* ]]; then ok "Accueil vide : comment ça marche, en 3 étapes" "Ajoutez votre TV · Installez l'appli TV · Réglez le contrat"
+  else ko "Accueil vide : comment ça marche, en 3 étapes" "étapes absentes de l'accueil"; fi
+  # « Ajouter un écran » : le cas conseillé d'abord, les autres façons dessous
+  if toucher "Ajouter ma TV" "$x"; then
+    y=$(ecran); cap $PH 01c-telephone-ajouter-un-ecran
+    if [[ $y == *"Une TV ou une box"* && $y == *"AUTRES FAÇONS"* ]]; then ok "Ajouter un écran : le cas conseillé d'abord" "Une TV ou une box · l'appareil d'un enfant · autres façons"
+    else ko "Ajouter un écran : le cas conseillé d'abord" "choix attendus absents"; fi
+    timeout 20 adb -s $PH shell input keyevent KEYCODE_BACK; sleep 2; x=$(ecran)
+  fi
+fi
 if ! zone menus; then :
 elif toucher "Réglages" "$x"; then
   x=$(ecran); cap $PH 02-telephone-reglages

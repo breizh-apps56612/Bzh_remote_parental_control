@@ -171,7 +171,7 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
                 manualLabel = "Downloader est ouvert",
                 detect = { tvApp == DOWNLOADER || received() })
         )),
-        Step("Télécharger l'appli Box", listOf(
+        Step("Télécharger l'appli TV", listOf(
             // Downloader 2 accepte les liens « downloader://adresse » : la TV ouvre Downloader ET charge l'adresse, sans rien taper.
             Sub("direct", "Envoyer l'appli à Downloader",
                 "Downloader s'ouvre sur la TV et télécharge l'appli tout seul. Si Downloader affiche une page, cliquez sur « Download ».",
@@ -201,21 +201,21 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
                 manualLabel = "La TV propose d'installer",
                 detect = { received() })
         ), only = { if (manualPath) listOf("open", "bar", "paste", "go", "recv") else listOf("direct", "recv") }),
-        Step("Installer l'appli Box", listOf(
+        Step("Installer l'appli TV", listOf(
             Sub("allow", "Autoriser Downloader (si demandé)",
                 "Si la TV affiche « Paramètres » : ouvrez-les, activez « Downloader », puis faites ↩ Retour.",
                 manualLabel = "Fait / pas demandé",
                 detect = { tvApp == BOX || boxUp }),
             Sub("install", "Installer, puis ouvrir",
                 "Sur la TV, choisissez « Installer », puis « Ouvrir ».",
-                manualLabel = "L'appli Box est ouverte",
+                manualLabel = "L'appli TV est ouverte",
                 detect = { tvApp == BOX || boxUp })
         )),
         Step("Activer la protection", listOf(
-            Sub("openbox", "Ouvrir l'appli Box sur la TV",
+            Sub("openbox", "Ouvrir l'appli TV",
                 "Revenez à l'accueil de la TV, allez dans « Applications », puis ouvrez « Contrat parental TV » avec OK. Cette ligne se coche toute seule.",
                 "Aller à l'accueil de la TV", { tv?.send(RemoteKey.HOME) },
-                manualLabel = "L'appli Box est ouverte",
+                manualLabel = "L'appli TV est ouverte",
                 detect = { tvApp == BOX || boxUp }),
             Sub("protect", "Activer la protection",
                 "Sur la TV : « Activer », choisissez « Contrat parental TV » puis activez-la.",
@@ -303,7 +303,7 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
         val cur = currentStepIndex()
 
         content.addView(Ui.text(c, device.name, 13f, muted = true))
-        content.addView(Ui.title(c, "Installer l'appli Box"))
+        content.addView(Ui.title(c, "Installer l'appli TV"))
         content.addView(Ui.text(c, when {
             cur >= steps.size -> "Terminé"
             cur == 0 -> "Étape 1 sur ${steps.size} · environ 10 minutes en tout"
@@ -311,7 +311,7 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
         }, 14f, muted = true), Ui.lp(c, 4))
         content.addView(Ui.progress(c, cur.toFloat() / steps.size, false), LinearLayout.LayoutParams(-1, Ui.dp(c, 6)).apply { topMargin = Ui.dp(c, 8) })
 
-        if (!ApkServer.bundled(c)) { content.addView(Ui.text(c, "Cette version ne contient pas l'appli Box.", 15f), Ui.lp(c, 12)); renderRemote(false); return }
+        if (!ApkServer.bundled(c)) { content.addView(Ui.text(c, "Cette version ne contient pas l'appli TV.", 15f), Ui.lp(c, 12)); renderRemote(false); return }
         if (st() == ApkServer.State.ERROR) {
             content.addView(Ui.text(c, "Connectez le téléphone au Wi-Fi de la maison.", 15f).apply { setTextColor(Ui.color(c, R.color.danger)) }, Ui.lp(c, 12))
         }
@@ -345,7 +345,7 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
 
     private fun appName(): String? = when (tvApp) {
         DOWNLOADER -> "Downloader ouvert"
-        BOX -> "Appli Box ouverte"
+        BOX -> "Appli TV ouverte"
         in STORE -> "Play Store ouvert"
         "" -> null
         else -> null
