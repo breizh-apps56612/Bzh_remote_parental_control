@@ -100,6 +100,17 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   « Missive » quand ils sont fiables. Nouveau groupe : une ligne dans `GROUPES` (groupes.py).
 - « Run workflow » à la main possible ; essai réduit (2 émulateurs, 2 groupes, sans stress) : envoi sur une branche `veille/…`.
 
+### La règle d'or des bancs et la boucle (Paul, 30/11/2026)
+- **Tout est reproduit comme une utilisation humaine : de la manipulation.** Agir seulement au doigt (téléphone,
+  tablette) ou à la télécommande (TV), dans les vraies applis ; regarder ce qu'un humain voit ; le protocole (`boxcli.py`)
+  ne sert que de **juge** après coup, jamais à faire à la place de l'humain. Une étape pas encore manipulée porte
+  « (par le protocole) » dans son nom.
+- **Carnet des bancs** : `tools/analyse/carnet-des-bancs.md` — règle d'or, leçons datées, écrans connus, ce qui reste à
+  rendre humain. **À lire avant de toucher un banc, à compléter après chaque lecture de résultats.**
+- **Revue du matin** (tâche planifiée « Revue des bancs ») : lit la missive et les traces de la nuit, trie chaque rouge
+  (bug de l'appli / bug du banc / instable), corrige le banc, écrit ses leçons au carnet. Bug de l'appli : expliqué à
+  Paul dans le ticket, pas corrigé en douce.
+
 ### Toujours
 - **Écran en direct** (appli Banc, dépôt `breizh-apps56612/banc-de-test`) : chaque job à émulateurs (tests ciblés « Émulateurs »,
   veille « matrice », « Banc complet », « Tour des écrans ») lance d'abord en arrière-plan `tools/analyse/ecran-direct.sh` :

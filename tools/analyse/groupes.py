@@ -65,7 +65,11 @@ APPLIS = ("com.android.calendar", "com.android.calculator2", "com.android.galler
           "com.google.android.youtube.tv", "com.android.tv", "com.android.tv.settings")
 
 
+PROTOCOLE = [False]   # étape pas encore manipulée comme un humain : « (par le protocole) » ajouté au nom (carnet des bancs)
+
+
 def ligne(etat, nom, detail=""):
+    if PROTOCOLE[0] and etat in ("OK", "KO") and "(par le protocole)" not in nom: nom += " (par le protocole)"
     print("%s|%s|%s" % (etat, nom, str(detail).replace("|", "/").replace("\n", " ")[:170]), flush=True)
 
 
@@ -310,6 +314,13 @@ class Ecran:
     def lire(self):
         self.sh("uiautomator", "dump", "/sdcard/ui.xml")
         self.xml = self.sh("cat", "/sdcard/ui.xml")
+        # Écrans vus, pour la revue du matin (carnet des bancs › Écrans connus) : les textes de l'écran, dans l'ordre
+        textes = [t for t, _, _ in self.noeuds() if t.strip()]
+        if textes:
+            try:
+                with open(os.path.join(OUT, "journaux", "ecrans-parent.jsonl"), "a", encoding="utf-8") as f:
+                    f.write(json.dumps({"t": int(time.time()), "textes": textes[:60]}, ensure_ascii=False) + "\n")
+            except OSError: pass
         return self.xml
 
     def noeuds(self):
@@ -765,14 +776,15 @@ def main():
     info("Groupe", "%s — appareils : %s ; enfants : %s ; parents : %d" % (
         GROUPE["nom"], ", ".join(a.nom for a in APP), ", ".join(ENFANTS[e][0] for e in ENFANTS_GROUPE), GROUPE["parents"]))
     reveiller()
-    etape_appairage()
+    PROTOCOLE[0] = True; etape_appairage(); PROTOCOLE[0] = False   # téléphone de test : l'observateur, relié en premier
     if not all("A" in a.parents for a in APP):
         ko("Groupe", "un appareil n'est pas appairé : la suite du crible n'est pas faite"); return
     etapes = [("famille", etape_famille), ("vraie appli du parent", etape_appli_parent), ("contrats", etape_contrats), ("temps", etape_temps), ("quota épuisé", etape_quota_epuise), ("récompense", etape_bonus),
               ("hors ligne", etape_hors_ligne), ("deux parents", etape_deux_parents), ("intrus", etape_intrus),
               ("arrêt forcé", etape_relance), ("redémarrage", etape_redemarrage), ("minuit", etape_minuit)]
+    par_protocole = {"famille", "contrats", "temps", "quota épuisé", "récompense", "deux parents"}   # à rendre humain
     for nom, f in etapes:
-        t0 = time.time()
+        t0 = time.time(); PROTOCOLE[0] = nom in par_protocole
         try: f()
         except Exception as e: ko("Étape « %s »" % nom, "erreur du banc : %s" % str(e)[:140])
         info("Durée de l'étape « %s »" % nom, "%d s" % (time.time() - t0))
