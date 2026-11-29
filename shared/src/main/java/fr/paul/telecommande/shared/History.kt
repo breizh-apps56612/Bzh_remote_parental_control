@@ -131,9 +131,11 @@ object HistoryReport {
             if (d > 0) byApp[s.pkg] = (byApp[s.pkg] ?: 0L) + d
             if (s.label.isNotBlank()) labels[s.pkg] = s.label
         }
-        val days = ((to - from) / (24 * 3_600_000L)).toInt().coerceIn(1, 31)
         val hourly = LongArray(24)
         val dayStart = startOfDay(from)
+        // Chaque jour touché par la période, aujourd'hui compris (l'écran, lui, oubliait le jour en cours sur 7 jours)
+        var days = 0
+        while (days < 400 && addDays(dayStart, days) < to) days++
         for (d in 0 until days) {
             val base = addDays(dayStart, d)
             for (h in 0 until 24) {

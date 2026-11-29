@@ -82,7 +82,7 @@ class HelpActivity : AppCompatActivity() {
         "Couvre-feu" to "L'heure où les écrans s'éteignent le soir, jusqu'au matin.",
         "Code parent" to "Le code qui protège les règles. Chaque parent a le sien, sur son téléphone.",
         "Relier" to "Associer une TV ou une tablette à votre téléphone, une seule fois, avec un code affiché à l'écran.",
-        "TV principale" to "Celle qu'ouvre directement le bouton Télécommande, quand vous en avez plusieurs.",
+        "TV principale" to "Celle affichée en grand sur l'accueil, avec sa télécommande, quand vous en avez plusieurs.",
         "Appli TV" to "« Contrat parental TV », installée sur la TV : c'est elle qui fait respecter les règles."
     )
 
