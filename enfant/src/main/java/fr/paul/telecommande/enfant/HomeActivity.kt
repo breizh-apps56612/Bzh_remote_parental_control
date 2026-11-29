@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
 import fr.paul.telecommande.enfant.EnfantUi.Style
+import fr.paul.telecommande.shared.PhonePins
 import fr.paul.telecommande.shared.PinThrottle
 import fr.paul.telecommande.shared.RulesEngine
 
@@ -216,7 +217,7 @@ class HomeActivity : Activity() {
             root.add(EnfantUi.button(this, "Lire mon contrat", Style.TEXT) { svc.showContractNow() }, 8)
             if (s.optBoolean("shared")) root.add(EnfantUi.button(this, "Changer d'utilisateur", Style.SOFT) { svc.askWhoUses() }, 4)
         }
-        root.add(EnfantUi.body(this, "Tes parents ont choisi ces règles. Si tu n'es pas d'accord, parles-en avec eux.", 13f, center = true), 18)
+        root.add(EnfantUi.body(this, "Tes parents ont choisi ces règles. Si tu n'es pas d'accord, parle-en avec eux.", 13f, center = true), 18)
         root.add(EnfantUi.button(this, "Espace parent", Style.TEXT) { withPin { parentSpace() } }, 12)
     }
 
@@ -242,7 +243,17 @@ class HomeActivity : Activity() {
     /** Le code parent (choisi sur le téléphone du parent) protège les actions sensibles. */
     private fun withPin(action: () -> Unit) {
         val store = EnfantStore.get(this)
-        if (!store.hasPin()) { action(); return }
+        when (PhonePins.parentSpace(store.hasPin(), store.phones().size)) {
+            PhonePins.ParentSpace.OPEN -> { action(); return }
+            PhonePins.ParentSpace.REFUSE -> {
+                AlertDialog.Builder(this).setTitle("Code parent pas encore reçu")
+                    .setMessage("Ouvrez l'appli Contrat parental sur votre téléphone, sur le même Wi-Fi : le code parent arrive tout seul sur cet appareil. " +
+                        "En attendant, tout se règle depuis votre téléphone.")
+                    .setPositiveButton("OK", null).show()
+                return
+            }
+            PhonePins.ParentSpace.ASK_PIN -> Unit
+        }
         val input = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD; hint = "Code parent" }
         AlertDialog.Builder(this).setTitle("Code parent").setView(FrameLayout(this).apply { setPadding(dp(20), 0, dp(20), 0); addView(input) })
             .setPositiveButton("Valider") { _, _ ->

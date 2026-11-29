@@ -65,7 +65,7 @@ def call(cmd, **p):
     try: return send(f, cmd, **p)
     finally: s.close()
 
-def pair(code):
+def pair(code, pin_hash=None):
     s, box = conn(); f = s.makefile("rwb"); phone = my_fp()
     w = int.from_bytes(sha(("telecommande-pair:" + code).encode()), "big") % Q
     x = secrets.randbelow(Q - 1) + 1
@@ -78,6 +78,8 @@ def pair(code):
     mac = lambda l: hmac.new(key, l.encode(), hashlib.sha256).hexdigest()
     r2 = send(f, "pair_spake_confirm", confirm=mac("confirm-phone"), name="Test Analyse")
     if r2.get("ok"): r2["box_prouve_le_code"] = hmac.compare_digest(r2.get("confirm", ""), mac("confirm-box"))
+    # Comme l'appli du parent : code parent envoyé sur la même connexion, seulement après la preuve de l'appareil
+    if pin_hash and r2.get("ok") and r2.get("box_prouve_le_code"): r2["set_pin"] = send(f, "set_pin", pinHash=pin_hash)
     s.close(); return r2
 
 # ---------- Stress test ----------

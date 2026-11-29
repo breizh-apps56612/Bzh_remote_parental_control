@@ -20,6 +20,7 @@ OUT = os.environ.get("OUT", ".")
 AUTRE = os.environ.get("AUTRE", "127.0.0.1:7366")
 PKG = "fr.paul.telecommande.enfant"
 PIN = "1234"
+PIN_HASH = hashlib.sha256(("telecommande-pin:" + PIN).encode()).hexdigest()
 boxcli.ensure_id()
 
 
@@ -117,7 +118,7 @@ for essai in (1, 2, 3):
         faux_fait = True
         rf = boxcli.pair("%06d" % ((int(code) + 1) % 1000000))
         verdict(not rf.get("ok"), "Enfant : mauvais code d'appairage refusé", "", json.dumps(rf)[:120])
-    rp = boxcli.pair(code)
+    rp = boxcli.pair(code, PIN_HASH)
     if rp.get("ok"): appaire = True; break
     info("Enfant : code mal lu, nouvel essai", "essai %d (lu : %s)" % (essai, code))
 if not appaire:
@@ -127,6 +128,9 @@ verdict(rp.get("box_prouve_le_code") is True, "Enfant : appairage SPAKE2 avec le
 st, vu = attendre(lambda s: not ecrans(s).get("pairing"), 8)
 verdict(st.get("ok") and st.get("kind") == "enfant", "Enfant : téléphone appairé accepté", "format : %s" % st.get("form"), json.dumps(st)[:140])
 verdict(vu, "Enfant : code d'appairage retiré de l'écran", "", "toujours affiché après l'appairage")
+gr = appel("get_rules")
+verdict((rp.get("set_pin") or {}).get("ok") and gr.get("hasPin") and gr.get("myPin"), "Enfant : code parent reçu avec l'appairage",
+        "Espace parent protégé dès la liaison", "réponse %s, get_rules hasPin=%s myPin=%s" % (json.dumps(rp)[:80], gr.get("hasPin"), gr.get("myPin")))
 
 # ---------- 3. Résistance : un autre appareil du Wi-Fi ouvre 12 connexions muettes ----------
 h, p = AUTRE.split(":")
@@ -189,7 +193,7 @@ if vu:
                 "réponse %s, appli %s, blocage %s" % (json.dumps(r)[:60], st.get("pkg"), ecrans(st).get("block")))
 
 # ---------- 6. Paramètres protégés par le code parent ----------
-r = appel("set_pin", pinHash=hashlib.sha256(("telecommande-pin:" + PIN).encode()).hexdigest())
+r = appel("set_pin", pinHash=PIN_HASH)
 regles(profiles=[])   # plus de couvre-feu ; Paramètres protégés
 touche("HOME"); time.sleep(1)
 sh("am", "start", "-a", "android.settings.SETTINGS")

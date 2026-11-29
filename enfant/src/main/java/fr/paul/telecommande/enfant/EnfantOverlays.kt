@@ -417,7 +417,7 @@ class EnfantOverlays(private val ctx: Context) {
             column(Gravity.START) {
                 add(EnfantUi.label(ctx, "Mon contrat"))
                 add(EnfantUi.title(ctx, "Voici ton contrat, $name", 26f), 6)
-                add(EnfantUi.body(ctx, "Tes parents ont choisi ces règles. Si tu n'es pas d'accord, parles-en avec eux.", 15f), 8)
+                add(EnfantUi.body(ctx, "Tes parents ont choisi ces règles. Si tu n'es pas d'accord, parle-en avec eux.", 15f), 8)
                 val card = EnfantUi.card(ctx)
                 lines.forEachIndexed { i, (t, sub) ->
                     card.addView(EnfantUi.heading(ctx, t, 16f), LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = dp(14) })

@@ -32,4 +32,20 @@ object PhonePins {
 
     /** Ne garde que les codes des téléphones encore appairés. */
     fun prune(pins: Map<String, String>, phones: Set<String>): Map<String, String> = pins.filterKeys { it in phones }
+
+    /** Ce que fait le bouton « Espace parent » de l'appareil protégé. */
+    enum class ParentSpace {
+        /** Mise en route : aucun téléphone de parent relié, le menu sert à finir l'installation. */
+        OPEN,
+        /** Cas normal : le code parent est demandé. */
+        ASK_PIN,
+        /** Un parent est relié mais son code n'est pas encore arrivé : rien ne s'ouvre (l'enfant pourrait retirer le parent). */
+        REFUSE
+    }
+
+    fun parentSpace(hasPin: Boolean, pairedPhones: Int): ParentSpace = when {
+        hasPin -> ParentSpace.ASK_PIN
+        pairedPhones <= 0 -> ParentSpace.OPEN
+        else -> ParentSpace.REFUSE
+    }
 }

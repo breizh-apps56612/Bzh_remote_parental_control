@@ -86,6 +86,11 @@ class BoxClient(private val context: Context, private val host: String, private 
             // La box prouve à son tour qu'elle connaît le code : sinon ce n'est pas la vraie box, on n'enregistre rien.
             if (!BoxProtocol.safeEquals(session.boxConfirm(), r2.optString("confirm")))
                 throw RemoteException("Sécurité : la TV n'a pas prouvé qu'elle affichait ce code. Appairage annulé.")
+            // Code parent envoyé sur la même connexion, juste après la preuve de l'appareil (jamais avant : un faux appareil
+            // n'en apprend rien) : l'appareil n'est pas relié sans code. En cas d'échec, set_pin repart à la connexion suivante.
+            ParentalStore(context).boxPinHash.takeIf { h -> h.isNotBlank() }?.let { h ->
+                runCatching { exchange(it, "set_pin", JSONObject().put("pinHash", h)) }
+            }
         }
         boxFp
     }

@@ -1,14 +1,14 @@
 {
   "phone": {
-    "versionCode": 214,
-    "notes": "La barre du bas est plus simple : Maison, Enfants, Activité, Réglages. La télécommande s'ouvre depuis l'accueil, avec le bouton « Télécommande » de la carte de votre TV."
+    "versionCode": 215,
+    "notes": "Plus sûr : quand vous reliez le téléphone ou la tablette d'un enfant (ou la TV), votre code parent part tout de suite, dans la même liaison, et pas seulement à la connexion suivante. Et le temps d'écran des appareils arrive en direct sur votre téléphone."
   },
   "box": {
     "versionCode": 183,
     "notes": "Prête pour les versions d'essai : la TV suit le réglage choisi sur le téléphone du parent (le jour même, ou après la vérification de la nuit)."
   },
   "enfant": {
-    "versionCode": 5,
-    "notes": "Prête pour les versions d'essai : l'appareil suit le réglage choisi sur le téléphone du parent (le jour même, ou après la vérification de la nuit)."
+    "versionCode": 6,
+    "notes": "« Espace parent » ne s'ouvre plus sans code parent dès qu'un téléphone de parent est relié : l'enfant ne peut plus retirer le téléphone du parent. Et une faute corrigée : « parle-en avec eux »."
   }
 }
