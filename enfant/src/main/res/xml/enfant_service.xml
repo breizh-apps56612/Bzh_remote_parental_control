@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Événements : changement d'écran (appli ouverte) et fenêtres changées (appli au premier plan relue).
+     Contenu des fenêtres : seulement le nom de l'appli de la fenêtre active (jamais les textes). -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/a11y_desc"
+    android:isAccessibilityTool="false"
+    android:notificationTimeout="100" />

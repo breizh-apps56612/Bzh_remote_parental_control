@@ -31,7 +31,7 @@ class HomeOverviewActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); refresh() }
 
-    private fun boxes() = DeviceStore(this).all().filter { it.hasBoxApp }
+    private fun boxes() = DeviceStore(this).all().filter { it.hasBoxApp && it.isSmartBox }
 
     private fun refresh() = lifecycleScope.launch {
         boxes().map { d -> d to async { runCatching { BoxClient.of(this@HomeOverviewActivity, d).call("status") } } }.forEach { (d, job) ->

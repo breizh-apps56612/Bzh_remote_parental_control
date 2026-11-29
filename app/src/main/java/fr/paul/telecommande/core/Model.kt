@@ -29,7 +29,9 @@ enum class DeviceType(val label: String, val needsHost: Boolean, val defaultPort
     PANASONIC("Panasonic Viera (avant 2019)", true, 55000),
     VESTEL("TV Vestel : Edenwood, Toshiba, Telefunken, Hitachi, JVC… (Smart TV non Android)", true, 56789),
     FREEBOX("Freebox Player (code télécommande réseau)", true, 80),
-    KODI("Kodi / LibreELEC / OSMC", true, 8080);
+    KODI("Kodi / LibreELEC / OSMC", true, 8080),
+    /** Téléphone ou tablette d'un enfant, avec l'appli « Contrat parental Enfant » (pas de télécommande, seulement le contrat). */
+    ENFANT("Téléphone ou tablette d'un enfant", true, 7363);
 }
 
 /** Appareil enregistré par l'utilisateur. Les jetons d'appairage sont stockés ici. */
@@ -50,10 +52,17 @@ data class Device(
     var monitorEnabled: Boolean = false, // suivi du temps d'écran en continu
     var boxFp: String = ""              // empreinte épinglée de l'appli Box appairée
 ) {
-    val hasBoxApp get() = isSmartBox && boxFp.isNotBlank()
+    /** Appli de protection appairée (appli Box sur une TV, appli Contrat parental Enfant sur l'appareil d'un enfant). */
+    val hasBoxApp get() = (isSmartBox || isChildDevice) && boxFp.isNotBlank()
 
     /** Fonctions avancées (assistant contextuel) : réservées aux box Android TV / Google TV. */
     val isSmartBox get() = type == DeviceType.ANDROID_TV
+
+    /** Téléphone ou tablette d'un enfant : pas de télécommande, seulement le contrat parental. */
+    val isChildDevice get() = type == DeviceType.ENFANT
+
+    /** Les mots pour parler de cet écran dans l'appli (« la TV » ou « l'appareil »). */
+    val words get() = ScreenWords(isChildDevice)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name); put("type", type.name); put("host", host)
@@ -89,3 +98,22 @@ data class Device(
 
 /** Erreur de pilote. [unreachable] : l'appareil ne répond pas du tout (éteint, veille profonde, hors du Wi-Fi). */
 class RemoteException(message: String, cause: Throwable? = null, val unreachable: Boolean = false) : Exception(message, cause)
+
+/**
+ * Les mots pour parler de l'écran protégé, avec l'accord qui va avec : « la TV » (appli Box) ou
+ * « l'appareil » (téléphone ou tablette d'un enfant). Ex. « Vérifiez que ${w.la} est allumé${w.e}. »
+ */
+class ScreenWords(child: Boolean) {
+    val la = if (child) "l'appareil" else "la TV"
+    @get:JvmName("getLaMaj") val La = if (child) "L'appareil" else "La TV"
+    val cette = if (child) "cet appareil" else "cette TV"
+    @get:JvmName("getCetteMaj") val Cette = if (child) "Cet appareil" else "Cette TV"
+    val de = if (child) "de l'appareil" else "de la TV"
+    val sur = if (child) "sur l'appareil" else "sur la TV"
+    /** « temps de TV » / « temps d'écran » */
+    val temps = if (child) "temps d'écran" else "temps de TV"
+    /** « regardées » / « utilisées » (heures passées devant l'écran) */
+    val vues = if (child) "utilisées" else "regardées"
+    /** Accord au féminin (la TV) : « allumé${e} » */
+    val e = if (child) "" else "e"
+}

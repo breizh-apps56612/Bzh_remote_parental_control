@@ -63,10 +63,11 @@ object BoxLink {
                     try {
                         syncRules(ctx, dev)
                         withContext(Dispatchers.IO) {
-                            DiagLog.log("BOX", "Lien avec ${dev.name} ouvert (alertes de la TV)")
+                            val w = dev.words
+                            DiagLog.log("BOX", "Lien avec ${dev.name} ouvert (alertes ${w.de})")
                             BoxClient.of(ctx, dev).subscribe { ev ->
                                 if (outage.success()) notifyInfo(ctx, dev, "Protection de nouveau active sur ${dev.name}",
-                                    "L'appli Box répond de nouveau. La durée de la coupure s'affiche dans les alertes de la TV.", PROTECTION_NOTIF)
+                                    "L'appli de protection répond de nouveau. La durée de la coupure s'affiche dans les alertes ${w.de}.", PROTECTION_NOTIF)
                                 if (ev.optString("event") !in setOf("app", "field")) DiagLog.log("BOX", "Événement ${dev.name} : ${ev.optString("event")} ${ev.optString("text", ev.optString("title"))}".trim())
                                 backoff = 5_000L
                                 when (ev.optString("event")) {
@@ -87,9 +88,9 @@ object BoxLink {
                                     (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(PIN_NOTIF)
                                     pinClosed.tryEmit(ev.optString("id"))
                                 }
-                                    "message_seen" -> notifyInfo(ctx, dev, "Message vu sur la TV", "« ${ev.optString("title")} » : quelqu'un a répondu « J'arrive ! »", 7900)
-                                    "parent_unlock" -> notifyInfo(ctx, dev, "Code parent utilisé sur la TV", "+${ev.optInt("minutes")} min sur ${ev.optString("label")}", 7901)
-                                    "contract_seen" -> notifyInfo(ctx, dev, "Contrat lu sur la TV", "${ev.optString("name")} a lu son contrat et a appuyé sur « J'ai compris ».", 7902)
+                                    "message_seen" -> notifyInfo(ctx, dev, "Message vu ${w.sur}", "« ${ev.optString("title")} » : quelqu'un a répondu « J'arrive ! »", 7900)
+                                    "parent_unlock" -> notifyInfo(ctx, dev, "Code parent utilisé ${w.sur}", "+${ev.optInt("minutes")} min sur ${ev.optString("label")}", 7901)
+                                    "contract_seen" -> notifyInfo(ctx, dev, "Contrat lu ${w.sur}", "${ev.optString("name")} a lu son contrat et a appuyé sur « J'ai compris ».", 7902)
                                     "contract_question" -> notifyInfo(ctx, dev, "${ev.optString("name")} a une question sur son contrat", "Prenez un moment pour en parler ensemble.", 7903)
                                 }
                                 events.tryEmit(dev.id to ev)
@@ -102,9 +103,11 @@ object BoxLink {
                         val refused = fr.paul.telecommande.shared.OutageWatch.isRefused(e)
                         if (refused) backoff = minOf(backoff, 15_000L)
                         if (outage.failure(refused, System.currentTimeMillis())) {
-                            DiagLog.log("BOX", "${dev.name} allumée mais l'appli Box ne répond plus depuis 2 min : alerte au parent")
-                            notifyInfo(ctx, dev, "Protection coupée sur ${dev.name}",
-                                "La TV est allumée mais l'appli de la TV ne répond plus : elle a peut-être été arrêtée ou désactivée. " +
+                            DiagLog.log("BOX", "${dev.name} allumé(e) mais l'appli de protection ne répond plus depuis 2 min : alerte au parent")
+                            notifyInfo(ctx, dev, "Protection coupée sur ${dev.name}", if (dev.isChildDevice)
+                                "L'appareil est allumé mais Contrat parental Enfant ne répond plus : la protection a peut-être été désactivée " +
+                                    "dans les réglages d'accessibilité. Ouvrez l'appli sur l'appareil et touchez « Activer la protection »."
+                            else "La TV est allumée mais l'appli de la TV ne répond plus : elle a peut-être été arrêtée ou désactivée. " +
                                 "Redémarrez la TV (débranchez-la 10 secondes) pour relancer la protection.", PROTECTION_NOTIF)
                         }
                     }
@@ -276,7 +279,7 @@ object BoxLink {
         val pid = ev.optString("id")
         if (pid.isNotBlank() && !shownPins.add(pid)) return   // déjà présentée (lien + vérification)
         synchronized(shownPins) { while (shownPins.size > 50) shownPins.remove(shownPins.first()) }
-        DiagLog.log("BOX", "La TV demande le code parent : ${ev.optString("title")}")
+        DiagLog.log("BOX", "${d.name} demande le code parent : ${ev.optString("title")}")
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Demandes de temps", NotificationManager.IMPORTANCE_HIGH))
@@ -333,8 +336,8 @@ object BoxLink {
         val open = PendingIntent.getActivity(ctx, nid(rid), Intent(ctx, StatsActivity::class.java).putExtra(StatsActivity.EXTRA_ID, d.id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val what = when (ev.optString("kind")) {
-            "total" -> "du temps de TV en plus"
-            "bedtime" -> "à regarder la TV pendant le couvre-feu"
+            "total" -> "du ${d.words.temps} en plus"
+            "bedtime" -> if (d.isChildDevice) "à utiliser l'appareil pendant le couvre-feu" else "à regarder la TV pendant le couvre-feu"
             "schedule" -> "à utiliser ${ev.optString("label")} en dehors des horaires"
             else -> "$minutes min de plus sur ${ev.optString("label")}"
         }
@@ -346,7 +349,7 @@ object BoxLink {
         nm.notify(nid(rid), NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif)
             .setContentTitle("${d.name} : demande de temps")
-            .setContentText("Quelqu'un demande $what.")
+            .setContentText((ev.optString("profileName").ifBlank { null } ?: "Quelqu'un") + " demande $what.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)
             .setAutoCancel(true)
@@ -359,8 +362,8 @@ object BoxLink {
     fun notifyDiag(ctx: Context, d: Device, ev: JSONObject) {
         DiagLog.log("BOX", "Diagnostic ${d.name} : ${ev.optString("kind")} ${ev.optString("text")}")
         val (title, text) = when (ev.optString("kind")) {
-            "crash" -> "Une appli a planté sur ${d.name}" to "« ${ev.optString("text").take(80)} ». Si ça se répète : Paramètres de la TV › Applications › cette appli › Vider le cache."
-            "reboot" -> "${d.name} a redémarré" to "La protection est de nouveau active. Si la box redémarre souvent, vérifiez son alimentation."
+            "crash" -> "Une appli a planté sur ${d.name}" to "« ${ev.optString("text").take(80)} ». Si ça se répète : Paramètres ${d.words.de} › Applications › cette appli › Vider le cache."
+            "reboot" -> "${d.name} a redémarré" to if (d.isChildDevice) "La protection est de nouveau active." else "La protection est de nouveau active. Si la box redémarre souvent, vérifiez son alimentation."
             "sleep" -> "${d.name} mise en veille" to "Personne n'a répondu à « Vous êtes toujours là ? »."
             "clock" -> "L'heure de ${d.name} a été changée" to ev.optString("text")
             "protection_off" -> "Protection désactivée sur ${d.name}" to ev.optString("text")

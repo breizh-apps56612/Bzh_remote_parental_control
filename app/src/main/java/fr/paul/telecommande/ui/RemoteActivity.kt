@@ -142,6 +142,8 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
         store = DeviceStore(this)
         val dev = intent.getStringExtra(EXTRA_ID)?.let { store.get(it) }
         if (dev == null) { finish(); return }
+        // Téléphone ou tablette d'un enfant : pas de télécommande, son contrat à la place
+        if (dev.isChildDevice) { ChildDevices.openDashboard(this, dev); finish(); return }
         device = dev
         driver = DriverHub.driver(this, device)
         atv = driver as? AndroidTvDriver
@@ -1114,7 +1116,7 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
     /** Changer d'appareil sans repasser par la liste. */
     /** Pilule du nom de la TV : changer d'écran, en tuiles. */
     private fun showDeviceSwitcher() {
-        val all = store.all()
+        val all = store.all().filter { !it.isChildDevice }   // rien à piloter sur l'appareil d'un enfant
         val sheet = TileSheet(this)
         sheet.show(TileSheet.Page("📺", "Quel écran ?", "Touchez l'écran à piloter") { sh, col ->
             sh.sections(col, TileSheet.Section(null, all.map { d ->

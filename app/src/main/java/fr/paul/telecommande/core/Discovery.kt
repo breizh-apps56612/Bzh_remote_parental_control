@@ -24,8 +24,13 @@ private val VESTEL_BRANDS = listOf("edenwood", "vestel", "toshiba", "telefunken"
 
 data class Found(val host: String, val type: DeviceType, val name: String)
 
-/** Recherche des appareils du réseau local : SSDP/UPnP + mDNS (Android TV Remote). */
+/** Recherche des appareils du réseau local : SSDP/UPnP + mDNS (Android TV Remote, appli Contrat parental Enfant). */
 class Discovery(private val context: Context) {
+    companion object {
+        /** Service annoncé par l'appli Contrat parental Enfant (même valeur que EnfantServer.SERVICE_TYPE). */
+        const val CHILD_SERVICE = "_contratenfant._tcp."
+    }
+
 
     suspend fun scan(durationMs: Long = 4000): List<Found> = coroutineScope {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -192,7 +197,20 @@ class Discovery(private val context: Context) {
         return try { runCatching { mdns(durationMs) }.getOrDefault(emptyList()) } finally { runCatching { lock?.release() } }
     }
 
-    private suspend fun mdns(durationMs: Long): List<Found> {
+    /**
+     * Téléphones et tablettes des enfants : l'appli « Contrat parental Enfant » s'annonce sur le Wi-Fi
+     * ([CHILD_SERVICE]), on la trouve sans adresse IP à taper. Nom affiché : le modèle de l'appareil.
+     */
+    suspend fun children(durationMs: Long = 6000): List<Found> {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val lock = wifi?.createMulticastLock("telecommande-enfant")?.apply { setReferenceCounted(false); runCatching { acquire() } }
+        return try {
+            runCatching { mdns(durationMs, CHILD_SERVICE) }.getOrDefault(emptyList())
+                .map { it.copy(type = DeviceType.ENFANT, name = it.name.removeSuffix(" (Android TV)").substringAfter(" · ").ifBlank { "Appareil d'enfant" }) }
+        } finally { runCatching { lock?.release() } }
+    }
+
+    private suspend fun mdns(durationMs: Long, type: String = "_androidtvremote2._tcp."): List<Found> {
         val nsd = context.applicationContext.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return emptyList()
         val services = mutableListOf<NsdServiceInfo>()
         val listener = object : NsdManager.DiscoveryListener {
@@ -204,7 +222,7 @@ class Discovery(private val context: Context) {
             override fun onServiceLost(info: NsdServiceInfo) {}
         }
         withContext(Dispatchers.Main) {
-            runCatching { nsd.discoverServices("_androidtvremote2._tcp.", NsdManager.PROTOCOL_DNS_SD, listener) }
+            runCatching { nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener) }
         }
         delay(durationMs)
         withContext(Dispatchers.Main) { runCatching { nsd.stopServiceDiscovery(listener) } }

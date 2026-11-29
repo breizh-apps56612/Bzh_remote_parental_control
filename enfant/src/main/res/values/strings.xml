@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Contrat parental Enfant</string>
+    <string name="admin_desc">Empêche la désinstallation du contrat parental sans le parent.</string>
+    <string name="a11y_desc">Contrat parental de cet appareil : sert uniquement à savoir quelle appli est ouverte, à mesurer son temps d\'utilisation et à afficher l\'écran « Temps écoulé » quand une limite fixée par le parent est atteinte. Le contenu des applis, des messages et ce qui est tapé ne sont jamais lus, et aucune donnée ne quitte votre domicile.</string>
+</resources>

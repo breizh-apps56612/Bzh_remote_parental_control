@@ -1,0 +1,50 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// Appli « Contrat parental Enfant » : le contrat parental sur le téléphone ou la tablette d'un enfant.
+// Même protocole que l'appli Box de la TV : l'appli du parent la gère avec les mêmes écrans.
+android {
+    namespace = "fr.paul.telecommande.enfant"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "fr.paul.telecommande.enfant"
+        minSdk = 23          // Android 6.0+ : téléphones et tablettes
+        targetSdk = 34
+        // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    val ksFile = System.getenv("ANDROID_KEYSTORE_PATH")
+    signingConfigs {
+        if (!ksFile.isNullOrBlank() && file(ksFile).exists()) {
+            create("release") {
+                storeFile = file(ksFile)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    lint { abortOnError = false }
+}
+
+dependencies {
+    implementation(project(":shared"))
+    implementation("androidx.core:core-ktx:1.12.0")
+    implementation("androidx.security:security-crypto:1.0.0")
+}

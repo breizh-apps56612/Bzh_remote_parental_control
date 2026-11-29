@@ -50,13 +50,18 @@ class SettingsActivity : AppCompatActivity() {
         body.addView(Ui.text(c, "La TV principale est celle que la touche Télécommande ouvre directement.", 13f, muted = true), Ui.lp(c, 4))
         val screens = Ui.group(c)
         devices.forEach { d ->
-            val sub = listOfNotNull(d.type.label.substringBefore(" ("), if (d.hasBoxApp) "appli TV installée" else null).joinToString(" · ")
-            Ui.addRow(screens, Ui.row(c, "📺", d.name, sub, value = if (d.id == main?.id) "Principale" else null) { deviceMenu(d) })
+            val sub = when {
+                d.isChildDevice -> if (d.hasBoxApp) "Appli Contrat parental Enfant reliée" else "À appairer"
+                else -> listOfNotNull(d.type.label.substringBefore(" ("), if (d.hasBoxApp) "appli TV installée" else null).joinToString(" · ")
+            }
+            Ui.addRow(screens, Ui.row(c, if (d.isChildDevice) "📱" else "📺", d.name, sub, value = if (d.id == main?.id) "Principale" else null) {
+                if (d.isChildDevice) editDevice(d) else deviceMenu(d)
+            })
         }
-        Ui.addRow(screens, Ui.row(c, "➕", "Ajouter un écran", "TV, box ou appareil infrarouge : l'appli cherche toute seule sur le Wi-Fi") {
+        Ui.addRow(screens, Ui.row(c, "➕", "Ajouter un écran", "TV, box, infrarouge ou appareil d'enfant : l'appli cherche toute seule sur le Wi-Fi") {
             startActivity(Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_ADD, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         })
-        if (devices.size > 1) Ui.addRow(screens, Ui.row(c, "🏠", "Toutes mes TV en un coup d'œil", "Ce qui passe sur chaque écran") {
+        if (devices.count { it.isSmartBox } > 1) Ui.addRow(screens, Ui.row(c, "🏠", "Toutes mes TV en un coup d'œil", "Ce qui passe sur chaque écran") {
             startActivity(Intent(c, HomeOverviewActivity::class.java))
         })
         body.addView(screens, Ui.lp(c, 10))
@@ -93,6 +98,12 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /** Un écran de la liste : en faire la TV principale, ouvrir sa télécommande, ou le modifier / supprimer. */
+    /** Volet « Modifier, réappairer ou supprimer » (celui de l'accueil, pour une TV comme pour l'appareil d'un enfant). */
+    private fun editDevice(d: Device) {
+        startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_EDIT, d.id)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+
     private fun deviceMenu(d: Device) {
         val items = listOf(
             "Ouvrir sa télécommande" to {
@@ -100,10 +111,7 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(Intent(this, RemoteActivity::class.java).putExtra(RemoteActivity.EXTRA_ID, d.id))
             },
             "En faire la TV principale" to { AuroraNav.setPrimary(this, d); Ui.toast(this, "${d.name} est la TV principale"); render() },
-            "Modifier, réappairer ou supprimer" to {
-                startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_EDIT, d.id)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            }
+            "Modifier, réappairer ou supprimer" to { editDevice(d) }
         )
         val icons = listOf("🎮" to TileSheet.MINT, "⭐" to TileSheet.AMBER, "✏️" to TileSheet.INDIGO)
         val sheet = TileSheet(this)

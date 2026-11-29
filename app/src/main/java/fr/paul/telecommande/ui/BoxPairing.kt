@@ -16,10 +16,15 @@ import fr.paul.telecommande.shared.AppRule
 import fr.paul.telecommande.shared.BoxRules
 import kotlinx.coroutines.launch
 
-/** Appairage sécurisé téléphone ↔ appli Box, avec code affiché sur la TV. */
+/**
+ * Appairage sécurisé téléphone ↔ appli de protection, avec le code affiché sur l'écran protégé :
+ * l'appli Box sur la TV, ou l'appli Contrat parental Enfant sur le téléphone ou la tablette d'un enfant.
+ */
 object BoxPairing {
 
     fun start(a: Activity, scope: LifecycleCoroutineScope, device: Device, done: () -> Unit) {
+        // Appareil d'enfant trouvé sur le Wi-Fi : son appli est déjà ouverte, on passe directement au code
+        if (device.isChildDevice) { Ui.createPinIfNeeded(a) { askCode(a, scope, device, done) }; return }
         AlertDialog.Builder(a)
             .setTitle("Appli Box sur la TV")
             .setMessage(
@@ -35,13 +40,15 @@ object BoxPairing {
     private fun askCode(a: Activity, scope: LifecycleCoroutineScope, device: Device, done: () -> Unit) {
         scope.launch {
             val client = BoxClient(a, device.host, null)
+            val child = device.isChildDevice
             val (box, approvalMsg) = runCatching { client.pairStart() }.getOrElse {
-                AlertDialog.Builder(a).setTitle("Box injoignable").setMessage(it.message).setPositiveButton("OK", null).show()
+                AlertDialog.Builder(a).setTitle(if (child) "Appareil injoignable" else "Box injoignable").setMessage(it.message).setPositiveButton("OK", null).show()
                 return@launch
             }
             val input = EditText(a).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = "Code à 6 chiffres" }
             val box2 = FrameLayout(a).apply { setPadding(Ui.dp(a, 20), 0, Ui.dp(a, 20), 0); addView(input) }
-            AlertDialog.Builder(a).setTitle("Code affiché sur la TV ($box)").apply { approvalMsg?.let { setMessage(it) } }.setView(box2)
+            AlertDialog.Builder(a).setTitle(if (child) "Code affiché sur l'appareil de l'enfant" else "Code affiché sur la TV ($box)")
+                .apply { (approvalMsg ?: if (child) box else null)?.let { setMessage(it) } }.setView(box2)
                 .setPositiveButton("Appairer") { _, _ ->
                     scope.launch {
                         runCatching { client.pairConfirm(input.text.toString()) }
@@ -76,6 +83,10 @@ object BoxPairing {
         }
         BoxLink.sync(a)
         AssistantService.start(a)
-        Ui.toast(a, if (joined) "Appli Box appairée : règles de la maison récupérées depuis la TV" else "Appli Box appairée : la TV applique maintenant les règles elle-même")
+        Ui.toast(a, when {
+            device.isChildDevice -> if (joined) "Appareil appairé : règles récupérées" else "Appareil appairé"
+            joined -> "Appli Box appairée : règles de la maison récupérées depuis la TV"
+            else -> "Appli Box appairée : la TV applique maintenant les règles elle-même"
+        })
     }
 }

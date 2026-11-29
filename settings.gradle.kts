@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "TelecommandeUniverselle"
-include(":app", ":shared", ":box")
+include(":app", ":shared", ":box", ":enfant")

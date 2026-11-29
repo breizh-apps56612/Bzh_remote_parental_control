@@ -12,7 +12,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val parental = ParentalStore(context)
         val needed = DeviceStore(context).all().any {
-            it.isSmartBox && (it.hasBoxApp || it.monitorEnabled || parental.rules(it.id).enabled ||
+            it.hasBoxApp || it.isSmartBox && (it.monitorEnabled || parental.rules(it.id).enabled ||
                 (it.ytScreenId.isNotBlank() && (it.ytAutoSkipAds || it.ytSkipSponsors)))
         }
         if (needed) AssistantService.start(context)

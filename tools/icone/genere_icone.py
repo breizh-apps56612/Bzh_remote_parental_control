@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Génère l'icône « Contrat parental » (téléphone + Box) et la bannière Android TV, en vecteurs Android + aperçus SVG.
+"""Génère l'icône « Contrat parental » (téléphone, Box, appli enfant) et la bannière Android TV, en vecteurs Android + aperçus SVG.
 
 Emblème : un pavé de télécommande blanc (repères haut/bas/gauche/droite) au centre duquel deux cercles,
 l'un indigo, l'autre sarcelle, se chevauchent : le parent et l'enfant qui se mettent d'accord.
-Fond : dégradé signature indigo → sarcelle (API 24+), couleur indigo unie en dessous.
+Fond : dégradé signature indigo → sarcelle (API 24+), couleur indigo unie en dessous. Appli enfant : même emblème,
+dégradé inversé (sarcelle → indigo), pour la reconnaître d'un coup d'œil sur un appareil qui a les deux.
 
 Usage : python3 tools/icone/genere_icone.py [dossier_apercus]
 """
@@ -69,9 +70,9 @@ def svg_paths(items):
     return "\n".join(xs)
 
 
-def grad_android(x1, y1, x2, y2):
+def grad_android(x1, y1, x2, y2, debut=A, fin=B):
     return (f'<aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="{x1}" android:startY="{y1}" '
-            f'android:endX="{x2}" android:endY="{y2}" android:startColor="{A}" android:endColor="{B}"/></aapt:attr>')
+            f'android:endX="{x2}" android:endY="{y2}" android:startColor="{debut}" android:endColor="{fin}"/></aapt:attr>')
 
 
 def vector(w, h, body, aapt=False):
@@ -119,6 +120,16 @@ for mod in ("app", "box"):
     write(f"{mod}/src/main/res/drawable/ic_launcher_fg.xml", fg)
     write(f"{mod}/src/main/res/drawable/ic_launcher_mono.xml", mono)
     write(f"{mod}/src/main/res/drawable-anydpi-v26/ic_launcher.xml", adaptive)
+
+# ---------- Appli enfant (téléphone, tablette) : dégradé inversé ----------
+write("enfant/src/main/res/drawable/ic_launcher.xml", vector(108, 108, f'<path android:pathData="{squircle}" android:fillColor="{B}"/>\n    '
+                                                          + vec_paths(emblem(54, 54, 31))))
+write("enfant/src/main/res/drawable-v24/ic_launcher_bg.xml", vector(108, 108,
+      f'<path android:pathData="M0,0h108v108h-108z">{grad_android(0, 0, 108, 108, B, A)}</path>', aapt=True))
+write("enfant/src/main/res/drawable/ic_launcher_bg.xml", vector(108, 108, f'<path android:pathData="M0,0h108v108h-108z" android:fillColor="{B}"/>'))
+write("enfant/src/main/res/drawable/ic_launcher_fg.xml", fg)
+write("enfant/src/main/res/drawable/ic_launcher_mono.xml", mono)
+write("enfant/src/main/res/drawable-anydpi-v26/ic_launcher.xml", adaptive)
 
 # ---------- Bannière Android TV 320×180 ----------
 ban_emb = emblem(64, 90, 36)

@@ -40,6 +40,12 @@ abstract class Driver(val device: Device) {
             DeviceType.VESTEL -> VestelDriver(device)
             DeviceType.FREEBOX -> FreeboxDriver(device)
             DeviceType.KODI -> KodiDriver(device)
+            DeviceType.ENFANT -> NoRemoteDriver(device)
         }
     }
+}
+
+/** Téléphone ou tablette d'un enfant : rien à piloter à distance (seulement le contrat parental, par l'appli enfant). */
+class NoRemoteDriver(device: Device) : Driver(device) {
+    override suspend fun send(key: RemoteKey): Boolean = false
 }
