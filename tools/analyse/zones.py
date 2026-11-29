@@ -11,6 +11,7 @@ plantages) passe toujours dès qu'une partie (téléphone ou TV) est testée.
 Zones TV : code-parent, multi (plusieurs téléphones), accueil (Qui regarde ?, pastille, vraies touches),
 protection (contournements par l'enfant), activite (détail des séances). Zones téléphone : menus, theme,
 appuis (appuis au hasard). Appli enfant (téléphone ou tablette d'un enfant, sur l'émulateur téléphone) : enfant.
+Famille (la TV et la tablette partagent contrat et temps du jour, entre elles) : famille, qui demande la TV et l'appli enfant.
 Site : site. « tout » : tout (changement du banc lui-même ou de la compilation).
 
 À chaque nouvelle fonction ou nouveau fichier : ajouter sa ligne dans la carte (et son test dans ci-emulateurs.sh).
@@ -21,7 +22,8 @@ import sys
 TV = {"code-parent", "multi", "accueil", "protection", "activite"}
 TEL = {"menus", "theme", "appuis"}
 ENFANT = {"enfant"}
-TOUT = TV | TEL | ENFANT | {"site"}
+FAMILLE = {"famille"}
+TOUT = TV | TEL | ENFANT | FAMILLE | {"site"}
 A = "app/src/main/java/fr/paul/telecommande/"
 B = "box/src/main/java/fr/paul/telecommande/box/"
 E = "enfant/src/main/java/fr/paul/telecommande/enfant/"
@@ -39,6 +41,7 @@ CARTE = [
     (r"tools/analyse/boxcli\.py$", {"socle-tv", "code-parent", "multi", "activite", "enfant"}),
     (r"tools/analyse/lire_code\.py$", {"socle-tv", "multi", "enfant"}),   # lecture du code d'appairage sur les captures
     (r"tools/analyse/test_enfant\.py$", {"enfant"}),
+    (r"tools/analyse/test_famille\.py$", {"famille"}),
     (r"tools/analyse/site_navigateurs\.py$", {"site"}),
     # veille de nuit seulement (stress, tous les Android, tour des écrans, missive) : rien de ciblé
     (r"tools/analyse/(stress\.sh|matrice\.py|matrice-lib\.sh|tour\.py|tour\.sh|missive\.py)$", set()),
@@ -47,10 +50,10 @@ CARTE = [
     (r"site/", {"site"}),
     (r"tools/build_site\.py$", {"site"}),
     # --- Box (TV) ---
-    (B + r"GuardService\.kt$", {"protection", "accueil"}),
+    (B + r"GuardService\.kt$", {"protection", "accueil", "famille"}),
     (B + r"Overlays\.kt$", {"protection", "code-parent"}),
-    (B + r"Server\.kt$", {"socle-tv", "code-parent", "multi", "activite"}),
-    (B + r"BoxStore\.kt$", {"code-parent", "multi", "protection", "accueil"}),
+    (B + r"Server\.kt$", {"socle-tv", "code-parent", "multi", "activite", "famille"}),
+    (B + r"BoxStore\.kt$", {"code-parent", "multi", "protection", "accueil", "famille"}),
     (B + r"(ProfileBadge|BoxUi|SetupActivity|TvGuide|Media)\.kt$", {"accueil"}),
     (B + r"UsageLog\.kt$", {"activite", "protection"}),
     (B + r"(UpdateActivity|BoxLog)\.kt$", {"socle-tv"}),
@@ -58,6 +61,7 @@ CARTE = [
     (r"box/src/main/(AndroidManifest\.xml|res/xml/)", {"socle-tv", "protection"}),
     (r"box/src/main/res/", {"socle-tv", "accueil"}),
     # --- Appli enfant (téléphone ou tablette d'un enfant) : une seule zone, toute l'appli ---
+    (E + r"(EnfantService|EnfantServer|EnfantStore)\.kt$", {"enfant", "famille"}),
     (E, {"enfant"}),
     (r"enfant/", {"enfant"}),
     # --- Code commun (téléphone + TV + appli enfant) ---
@@ -65,7 +69,8 @@ CARTE = [
     (S + r"PhonePins\.kt$", {"code-parent", "multi", "enfant"}),
     (S + r"RulesSync\.kt$", {"multi", "enfant"}),
     (S + r"(ClockGuard|Guards|OutageWatch)\.kt$", {"protection", "enfant"}),
-    (S + r"(BoxRules|Contract|Programs|RulesAdvisor)\.kt$", {"protection", "multi", "menus", "enfant"}),
+    (S + r"(BoxRules|Contract|Programs|RulesAdvisor)\.kt$", {"protection", "multi", "menus", "enfant", "famille"}),
+    (S + r"FamilySync\.kt$", {"famille", "enfant", "multi"}),
     (S + r"Updater\.kt$", {"socle-tv", "socle-tel", "enfant"}),
     (r"shared/build\.gradle\.kts$", {"socle-tv", "socle-tel", "enfant"}),
     (r"shared/src/test/", set()),   # tests JUnit du code commun : passent dans le build Android
@@ -73,7 +78,7 @@ CARTE = [
     (A + r"ui/(SettingsActivity|AdminMenu|MainActivity|AuroraNav|HomeOverviewActivity|Tour|HelpActivity|Premium|Ui|Motion|TileSheet|SegmentBar|ChildDevices)\.kt$", {"menus", "theme", "appuis"}),
     (A + r"(ui/(RemoteActivity|TouchpadView|KeyboardSheet|MouseHold|BtMouseActivity|VestelSetup)\.kt|drivers/|youtube/|service/|core/(BtMouse|DriverHub|Discovery|AppCatalog|AppIcons)\.kt)", {"theme", "appuis"}),
     (A + r"ui/(ParentAuth|PinApproveActivity|PinResetActivity|RequestApproveActivity|ProgramApproveActivity)\.kt$", {"code-parent", "appuis"}),
-    (A + r"(core/(BoxClient|BoxLink|BoxSession|PhoneIdentity|ApkServer)|ui/(BoxPairing|InstallBoxActivity))\.kt$", {"socle-tv", "multi", "appuis"}),
+    (A + r"(core/(BoxClient|BoxLink|BoxSession|PhoneIdentity|ApkServer)|ui/(BoxPairing|InstallBoxActivity))\.kt$", {"socle-tv", "multi", "appuis", "famille"}),
     (A + r"(ui/(StatsActivity|ActivityChartView|BarChartView|PieChartView)|core/(UsageDb|TvMonitor))\.kt$", {"activite", "appuis"}),
     (A + r"(ui/(ContractActivity|RulesWizardActivity|FaderView|BoxRulesActivity|ParentalActivity|BoxDashboardActivity|BoxActions|ShareToTvActivity)|core/(Parental|Model|DeviceStore))\.kt$", {"multi", "menus", "appuis"}),
     (A + r"(ui/PhoneUpdate|core/DiagLog|App)\.kt$", {"socle-tel"}),
@@ -113,9 +118,9 @@ def main():
         lignes.append("| `%s` | %s |" % (f, (", ".join(sorted(z)) or "rien à tester") + (" *(hors carte : tous les tests de l'appli)*" if hors else "")))
     if tout:
         zones = set(TOUT) | {"socle-tv", "socle-tel"}
-    tv = bool(zones & (TV | {"socle-tv"}))
+    tv = bool(zones & (TV | FAMILLE | {"socle-tv"}))
     tel = bool(zones & (TEL | {"socle-tel"}))
-    enfant = bool(zones & ENFANT)
+    enfant = bool(zones & (ENFANT | FAMILLE))
     site = "site" in zones
     liste = " ".join(sorted(z for z in zones if not z.startswith("socle"))) or "aucune"
     if tout:

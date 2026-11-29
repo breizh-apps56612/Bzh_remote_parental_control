@@ -412,6 +412,7 @@ class MainActivity : AppCompatActivity() {
     private fun childState(st: org.json.JSONObject): String {
         val left = st.optJSONObject("profileUsage")?.let { u -> st.optJSONObject("profile")?.optString("id")?.let { u.optJSONObject(it) } }
             ?.takeIf { it.has("left") }?.optLong("left")
+        // « left » compte déjà le temps du même enfant sur ses autres appareils (TV comprise)
         val time = when { left == null -> null; left <= 0 -> "temps écoulé"; else -> fr.paul.telecommande.shared.RulesEngine.fmt(left) + " restantes" }
         val screen = if (st.optBoolean("interactive")) "Écran allumé" + st.optString("label").takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty() else "Écran éteint"
         return listOfNotNull(screen, time).joinToString(" · ")

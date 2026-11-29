@@ -154,7 +154,9 @@ class Server(private val guard: GuardService) {
             c.soTimeout = 30_000
             val peer = c.session.peerCertificates.firstOrNull() as? X509Certificate ?: return
             val clientFp = BoxProtocol.fingerprint(peer)
-            if (!store.phones().containsKey(clientFp)) {
+            // Appareil d'un enfant de la famille (donné par le téléphone du parent) : seulement « family_sync »
+            val sibling = !store.phones().containsKey(clientFp) && guard.isFamily(clientFp)
+            if (!store.phones().containsKey(clientFp) && !sibling) {
                 countedUntrusted = true
                 if (untrusted.incrementAndGet() > MAX_UNTRUSTED) return
                 c.soTimeout = 15_000
@@ -177,6 +179,7 @@ class Server(private val guard: GuardService) {
                         cmd == "pair_spake_confirm" -> pairSpakeConfirm(req, spake, clientFp).also { spake = null }
                         // Ancien appairage (preuve HMAC) : le code pouvait être retrouvé hors ligne par une fausse box.
                         cmd == "pair_confirm" -> err("Mettez à jour l'appli Contrat parental du téléphone : l'appairage a été rendu plus sûr.")
+                        cmd == "family_sync" && sibling -> guard.familySync(req, clientFp, c.inetAddress?.hostAddress)
                         !trusted -> err("Téléphone non appairé")
                         cmd == "subscribe" -> {
                             c.soTimeout = 0
@@ -190,8 +193,8 @@ class Server(private val guard: GuardService) {
                     err(e.message ?: "Erreur")
                 }
                 synchronized(out) { BoxProtocol.write(out, res.put("id", id)) }
-                // Téléphone inconnu : seulement l'appairage, quelques messages, puis on ferme
-                if (!store.phones().containsKey(clientFp) && (cmd !in PAIR_CMDS || lines >= 6)) break
+                // Téléphone inconnu : seulement l'appairage, quelques messages, puis on ferme ; appareil de la famille : un échange
+                if (!store.phones().containsKey(clientFp) && (sibling || cmd !in PAIR_CMDS || lines >= 6)) break
                 // Téléphone qui vient de se (re)connecter : on lui renvoie la demande de code en cours.
                 if (cmd == "subscribe" && subscribed != null) guard.overlays.pendingPin?.let { (pid, title) ->
                     synchronized(out) { runCatching { BoxProtocol.write(out, JSONObject().put("event", "pin_request").put("id", pid).put("title", title)) } }

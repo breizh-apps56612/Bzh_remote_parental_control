@@ -22,7 +22,8 @@ import kotlin.coroutines.resume
 private val VESTEL_BRANDS = listOf("edenwood", "vestel", "toshiba", "telefunken", "hitachi", "jvc", "finlux",
     "techwood", "regal", "smartcenter")
 
-data class Found(val host: String, val type: DeviceType, val name: String)
+/** Appareil trouvé ; [fp] : empreinte annoncée par l'appli Contrat parental Enfant (vide pour les TV). */
+data class Found(val host: String, val type: DeviceType, val name: String, val fp: String = "")
 
 /** Recherche des appareils du réseau local : SSDP/UPnP + mDNS (Android TV Remote, appli Contrat parental Enfant). */
 class Discovery(private val context: Context) {
@@ -241,7 +242,8 @@ class Discovery(private val context: Context) {
                 }
             }
             val host = resolved?.let { ipv4Of(it) ?: it.host?.hostAddress } ?: continue
-            found += Found(host, DeviceType.ANDROID_TV, "${s.serviceName} (Android TV)")
+            val fp = runCatching { resolved.attributes["fp"]?.let { String(it) }?.lowercase() }.getOrNull().orEmpty()
+            found += Found(host, DeviceType.ANDROID_TV, "${s.serviceName} (Android TV)", fp)
         }
         return found
     }

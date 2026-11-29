@@ -141,20 +141,34 @@ class Overlays(private val ctx: Context) {
 
     // ---------- Code d'appairage ----------
 
+    /** Chiffres du code affiché, et numéro de l'affichage en cours (un ancien délai ne ferme pas le nouveau code). */
+    private var codeDigits: TextView? = null
+    private var codeShow = 0
+
     fun showPairingCode(codeText: String, durationMs: Long) = ui {
-        remove(code)
-        val c = card()
-        c.addView(BoxUi.label(ctx, "Appairage d'un téléphone"))
-        c.addView(text(codeText.chunked(3).joinToString("  "), 64f, bold = true).apply { letterSpacing = 0.08f; setTextColor(BoxUi.INK) },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14); bottomMargin = dp(8) })
-        c.minimumWidth = dp(620)
-        c.addView(text("Saisissez ce code dans l'appli Contrat parental du téléphone.\nNe le communiquez à personne d'autre.", 16f, muted), LinearLayout.LayoutParams(-1, -2))
-        add(c, params(focusable = false, fullscreen = false))
-        code = c
-        main.postDelayed({ if (code === c) { remove(c); code = null } }, durationMs)
+        val shown = codeText.chunked(3).joinToString("  ")
+        val digits = codeDigits
+        if (code != null && digits != null) {
+            // Nouveau code alors que l'ancien est encore affiché : même fenêtre, nouveau texte. Retirer puis remettre la
+            // fenêtre aussitôt faisait planter l'affichage d'Android (EGL_BAD_CONTEXT, vu au banc le 29/11/2026).
+            digits.text = shown
+        } else {
+            remove(code)
+            val c = card()
+            c.addView(BoxUi.label(ctx, "Appairage d'un téléphone"))
+            val d = text(shown, 64f, bold = true).apply { letterSpacing = 0.08f; setTextColor(BoxUi.INK) }
+            c.addView(d, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14); bottomMargin = dp(8) })
+            c.minimumWidth = dp(620)
+            c.addView(text("Saisissez ce code dans l'appli Contrat parental du téléphone.\nNe le communiquez à personne d'autre.", 16f, muted), LinearLayout.LayoutParams(-1, -2))
+            add(c, params(focusable = false, fullscreen = false))
+            code = c; codeDigits = d
+        }
+        val c = code
+        val n = ++codeShow
+        main.postDelayed({ if (code === c && codeShow == n) { remove(c); code = null; codeDigits = null } }, durationMs)
     }
 
-    fun hidePairingCode() = ui { remove(code); code = null }
+    fun hidePairingCode() = ui { remove(code); code = null; codeDigits = null }
 
     // ---------- Code parent (protection des Paramètres) ----------
 

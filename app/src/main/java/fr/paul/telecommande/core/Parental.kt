@@ -120,8 +120,12 @@ class ParentalStore(context: Context) {
     fun syncedVersion(deviceId: String) = prefs.getLong("boxSynced_$deviceId", 0L)
     fun setSyncedVersion(deviceId: String, v: Long) = prefs.edit().putLong("boxSynced_$deviceId", v).apply()
 
+    /** Empreinte de la dernière liste « famille » envoyée à cet appareil (les autres appareils protégés de la maison). */
+    fun familySent(deviceId: String): String? = prefs.getString("familySent_$deviceId", null)
+    fun setFamilySent(deviceId: String, sig: String) = prefs.edit().putString("familySent_$deviceId", sig).apply()
+
     /** Oublie l'état de synchronisation (box retirée ou réappairée) : la TV fera foi à la prochaine connexion. */
-    fun forgetSync(deviceId: String) = prefs.edit().remove("boxSynced_$deviceId").remove("pinSent_$deviceId").apply()
+    fun forgetSync(deviceId: String) = prefs.edit().remove("boxSynced_$deviceId").remove("pinSent_$deviceId").remove("familySent_$deviceId").apply()
 
     fun checkPin(pin: String): Boolean {
         val ok = prefs.getString("pin", null) == hash(pin)

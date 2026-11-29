@@ -53,7 +53,12 @@ data class Profile(
     /** Minutes de rab quand le temps est fini (-1 = réglage de la famille). */
     var graceMin: Int = -1,
     /** Contrat parental de cet enfant (null = mode simple). */
-    var contract: Contract? = null
+    var contract: Contract? = null,
+    /**
+     * Révision du profil (heure du changement, posée par le téléphone du parent) : entre les appareils d'une famille,
+     * le profil le plus récent gagne ([FamilySync]). 0 = jamais modifié depuis la synchronisation de la famille.
+     */
+    var rev: Long = 0
 ) {
     /** Âge actuel (à un an près), ou null si inconnu. */
     fun age(year: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)): Int? =
@@ -65,13 +70,14 @@ data class Profile(
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("emoji", emoji)
         .put("dailyTotalMin", dailyTotalMin).put("unlimited", unlimited).put("maxAge", maxAge).put("birthYear", birthYear)
         .put("weekendMin", weekendMin).put("bedtime", bedtime).put("graceMin", graceMin)
-        .put("contract", contract?.toJson() ?: JSONObject.NULL)
+        .put("contract", contract?.toJson() ?: JSONObject.NULL).put("rev", rev)
 
     companion object {
         fun fromJson(o: JSONObject) = Profile(o.optString("id"), o.optString("name"), o.optString("emoji", "🙂"),
             o.optInt("dailyTotalMin").coerceIn(0, AppRule.DAY_MIN), o.optBoolean("unlimited"), o.optInt("maxAge").coerceIn(0, 18), o.optInt("birthYear").let { if (it in 1990..2100) it else 0 },
             o.optInt("weekendMin").coerceIn(0, AppRule.DAY_MIN), o.optInt("bedtime", -1).let { if (it in 0 until AppRule.DAY_MIN) it else -1 },
-            o.optInt("graceMin", -1).let { if (it in 0..30) it else -1 }, Contract.fromJson(o.optJSONObject("contract")))
+            o.optInt("graceMin", -1).let { if (it in 0..30) it else -1 }, Contract.fromJson(o.optJSONObject("contract")),
+            o.optLong("rev").coerceAtLeast(0))
     }
 }
 
@@ -115,7 +121,12 @@ data class BoxRules(
      * Au démarrage de la TV : "" = demander « Qui regarde ? » à chaque allumage (par défaut),
      * sinon l'id du profil appliqué d'office (changeable ensuite depuis l'appli Box de la TV ou le téléphone).
      */
-    var defaultProfile: String = ""
+    var defaultProfile: String = "",
+    /**
+     * Révision des horaires de la famille (temps par jour, couvre-feu, plage des règles, durée d'une demande) :
+     * partagés entre la TV et les appareils des enfants, les plus récents gagnent ([FamilySync]).
+     */
+    var scheduleRev: Long = 0
 ) {
     /** Profil appliqué d'office à l'allumage, ou null s'il faut demander « Qui regarde ? ». */
     fun startProfile(): Profile? = defaultProfile.takeIf { it.isNotBlank() }?.let { id -> profiles.firstOrNull { it.id == id } }
@@ -150,7 +161,7 @@ data class BoxRules(
             .put("maxAge", maxAge).put("blockedContents", org.json.JSONArray(blockedContents))
             .put("unknownPolicy", unknownPolicy)
             .put("allowedPrograms", org.json.JSONArray().apply { allowedPrograms.forEach { put(it.toJson()) } })
-            .put("defaultProfile", defaultProfile)
+            .put("defaultProfile", defaultProfile).put("scheduleRev", scheduleRev)
     }
 
     companion object {
@@ -174,7 +185,8 @@ data class BoxRules(
                 o.optJSONArray("blockedContents")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it in RatingReader.CONTENTS.keys }.toMutableList() } ?: mutableListOf(),
                 o.optString("unknownPolicy", "ask").takeIf { it in setOf("allow", "ask", "block") } ?: "ask",
                 o.optJSONArray("allowedPrograms")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(AllowedProgram::fromJson) }.take(500).toMutableList() } ?: mutableListOf(),
-                o.optString("defaultProfile").take(64)
+                o.optString("defaultProfile").take(64),
+                o.optLong("scheduleRev").coerceAtLeast(0)
             )
         }
     }

@@ -14,6 +14,7 @@ import fr.paul.telecommande.core.Device
 import fr.paul.telecommande.core.DeviceStore
 import fr.paul.telecommande.core.DeviceType
 import fr.paul.telecommande.core.Discovery
+import fr.paul.telecommande.core.Found
 import fr.paul.telecommande.core.ParentalStore
 import fr.paul.telecommande.shared.BoxRules
 import fr.paul.telecommande.shared.Profile
@@ -43,13 +44,16 @@ object ChildDevices {
             if (a.isFinishing || a.isDestroyed) return@launch
             val store = DeviceStore(a)
             val known = store.all().filter { it.isChildDevice }
-            val fresh = found.filter { f -> known.none { it.host == f.host && it.boxFp.isNotBlank() } }
+            fun same(d: Device, f: Found) = if (f.fp.isNotBlank() && d.boxFp.isNotBlank()) d.boxFp == f.fp else d.host == f.host
+            // Appareil déjà appairé qui a changé d'adresse sur le Wi-Fi : sa fiche est mise à jour, sans doublon
+            found.forEach { f -> known.firstOrNull { it.boxFp.isNotBlank() && same(it, f) && it.host != f.host }?.let { d -> d.host = f.host; store.save(d); BoxLink.sync(a) } }
+            val fresh = found.filter { f -> known.none { it.boxFp.isNotBlank() && same(it, f) } }
             if (fresh.isEmpty()) { notFound(a, onDone); return@launch }
             AlertDialog.Builder(a).setTitle("Appareils d'enfant trouvés")
                 .setItems(fresh.map { "📱  ${it.name}\nAppli Contrat parental Enfant" }.toTypedArray()) { _, i ->
                     val f = fresh[i]
                     // Même appareil déjà connu (adresse changée, ou appairage à refaire) : on garde sa fiche
-                    val d = known.firstOrNull { it.host == f.host } ?: Device(name = f.name, type = DeviceType.ENFANT, host = f.host, port = DeviceType.ENFANT.defaultPort)
+                    val d = known.firstOrNull { same(it, f) }?.also { it.host = f.host } ?: Device(name = f.name, type = DeviceType.ENFANT, host = f.host, port = DeviceType.ENFANT.defaultPort)
                     store.save(d)
                     pair(a, d, onDone)
                 }.setNegativeButton("Fermer", null).show()
@@ -115,7 +119,7 @@ object ChildDevices {
         enabled = true, bedtimeEnabled = src.bedtimeEnabled, bedtimeStart = src.bedtimeStart, bedtimeEnd = src.bedtimeEnd,
         protectSettings = true, requestMinutes = src.requestMinutes, profiles = profiles.map { Profile.fromJson(it.toJson()) }.toMutableList(),
         graceMin = 0, showTimer = true, stillThereMin = 0, activeFrom = src.activeFrom, activeTo = src.activeTo, activeDays = src.activeDays,
-        defaultProfile = defaultId
+        defaultProfile = defaultId, dailyTotalMin = src.dailyTotalMin, scheduleRev = src.scheduleRev
     )
 
     /** Applique le contrat choisi et nomme l'appareil (« Tablette de Léo », « Téléphone de Zoé ») d'après sa taille d'écran. */

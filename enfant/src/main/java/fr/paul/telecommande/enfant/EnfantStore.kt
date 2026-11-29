@@ -216,6 +216,10 @@ class EnfantStore private constructor(context: Context) {
         prefs.edit().putString("requests", a.toString()).apply()
     }
 
+    /** Famille (autres appareils protégés, temps du jour partagé) : voir FamilyHub. */
+    @Synchronized fun family(key: String): String? = prefs.getString(key, null)
+    @Synchronized fun setFamily(key: String, value: String) = prefs.edit().putString(key, value).apply()
+
     companion object {
         const val META = "enfant_meta"
         @Volatile private var inst: EnfantStore? = null

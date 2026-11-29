@@ -312,12 +312,15 @@ class BoxDashboardActivity : AppCompatActivity() {
         h.addView(top)
     }
 
-    /** Temps du jour d'un profil (ms) et temps restant (ms, null = sans limite), mesurés par la TV si elle les donne. */
+    /**
+     * Temps du jour d'un profil (ms) et temps restant (ms, null = sans limite), mesurés par la TV si elle les donne.
+     * Tous écrans confondus : le temps du même enfant sur ses autres appareils de la famille est compris.
+     */
     private fun profileTime(rules: fr.paul.telecommande.shared.BoxRules, p: fr.paul.telecommande.shared.Profile?): Pair<Long, Long?> {
         val st = status
         val u = st?.optJSONObject("profileUsage")?.optJSONObject(p?.id ?: "*")
         // Ancienne appli TV (sans temps par profil) : à défaut, le temps de toute la TV
-        val used = u?.optLong("ms") ?: st?.optLong("todayTotal") ?: 0L
+        val used = (u?.optLong("ms") ?: st?.optLong("todayTotal") ?: 0L) + (u?.optLong("family") ?: 0L)
         val eff = rules.forProfile(p)
         if (!rules.enabled || !eff.enabled) return used to null
         if (u != null && u.has("left")) return used to u.optLong("left").takeIf { it >= 0 }
@@ -416,8 +419,10 @@ class BoxDashboardActivity : AppCompatActivity() {
         h.addView(Premium.bigNumber(c, big, unit, if (big.length > 4) 52f else 72f), Ui.lp(c, 4))
         if (limit > 0) h.addView(Premium.heroProgress(c, used.toFloat() / (limit * 60_000L)), LinearLayout.LayoutParams(-1, Ui.dp(c, 6)).apply { topMargin = Ui.dp(c, 16) })
         val eff = rules.forProfile(p)
+        val elsewhere = elsewhere(p)
         val cap = listOfNotNull(
             if (limit > 0) "${Usage.format(used)} ${ecran.vues} sur ${Usage.format(limit * 60_000L)}" else if (!p.unlimited) "${Usage.format(used)} ${ecran.vues} aujourd'hui" else null,
+            elsewhere,
             if (eff.enabled && eff.bedtimeEnabled) (if (device.isChildDevice) "Écran éteint à " else "TV éteinte à ") + fr.paul.telecommande.shared.ContractWizard.clock(eff.bedtimeStart) else null
         ).joinToString(" · ")
         if (cap.isNotBlank()) h.addView(Premium.heroText(c, cap, 12.5f, soft = true), Ui.lp(c, 8))
@@ -427,6 +432,43 @@ class BoxDashboardActivity : AppCompatActivity() {
         btns.addView(Premium.heroButton(c, "Plus", false) { moreActions(rules) }, LinearLayout.LayoutParams(0, Ui.dp(c, 52), 1f).apply { marginStart = Ui.dp(c, 8) })
         h.addView(btns, Ui.lp(c, 20))
         return h
+    }
+
+    /**
+     * « dont 20 min sur Tablette de Léo » : la part du temps du jour passée sur ses autres appareils de la famille
+     * (la TV et les appareils des enfants partagent un seul temps d'écran). Null s'il n'y en a pas.
+     */
+    private fun elsewhere(p: fr.paul.telecommande.shared.Profile): String? {
+        val d = status?.optJSONObject("profileUsage")?.optJSONObject(p.id)?.optJSONObject("familyDetail") ?: return null
+        val parts = d.keys().asSequence().map { it to d.optLong(it) }.filter { it.second >= 60_000L }.sortedByDescending { it.second }
+            .map { (name, ms) -> "${Usage.format(ms)} sur $name" }.toList()
+        return if (parts.isEmpty()) null else "dont " + parts.joinToString(", ")
+    }
+
+    /**
+     * Famille : avec qui cet écran partage le contrat et le temps du jour des enfants (TV, téléphones et tablettes),
+     * et depuis quand il ne s'est pas synchronisé. Rien tant qu'il est seul.
+     */
+    private fun familyTile(): Tile? {
+        val members = status?.optJSONObject("family")?.optJSONArray("members") ?: return null
+        if (members.length() == 0) return null
+        val now = System.currentTimeMillis()
+        val parts = (0 until members.length()).mapNotNull { members.optJSONObject(it) }.map { m ->
+            val last = m.optLong("last")
+            val ago = when {
+                last <= 0 -> "pas encore joint"
+                now - last < 3 * 60_000L -> "à l'instant"
+                now - last < 60 * 60_000L -> "il y a ${(now - last) / 60_000L} min"
+                else -> "il y a plus d'une heure"
+            }
+            "${m.optString("name")} ($ago)"
+        }
+        return Tile("family", "🔄", "Synchronisé avec", parts.joinToString(" · "), 0x222563EB) {
+            AlertDialog.Builder(this).setTitle("Famille")
+                .setMessage("${device.name} partage directement le contrat et le temps du jour de chaque enfant avec : ${parts.joinToString(", ")}.\n\n" +
+                    "Un seul temps d'écran par jour, tous écrans confondus, même quand ce téléphone est éteint ou loin de la maison.")
+                .setPositiveButton("OK", null).show()
+        }
     }
 
     /** Titre de partie, en phrase simple. */
@@ -554,7 +596,8 @@ class BoxDashboardActivity : AppCompatActivity() {
         if (rules.enabled) rulesGroup += Tile("wizard", "🧭", "Pas à pas", "Tout régler, une question à la fois", sky) {
             startActivity(Intent(c, RulesWizardActivity::class.java).putExtra(RulesWizardActivity.EXTRA_ID, device.id))
         }
-        val tv = listOf(
+        val tv = listOfNotNull(
+            familyTile(),
             Tile("health", "🩺", "Santé ${ecran.de}", if (device.isChildDevice) "Incidents, redémarrages" else "Mémoire, stockage, connexion", mint) { BoxActions.diagnostics(c, device) },
             Tile("privacy", "🔒", "Vos données", "Restent chez vous", indigo) { openDetail("privacy") },
             Tile("unpair", "⛓️", "Appairage", "Retirer ${ecran.cette}", rose) { openDetail("unpair") }

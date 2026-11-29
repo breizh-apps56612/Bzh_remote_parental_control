@@ -19,6 +19,8 @@ import android.view.inputmethod.InputMethodManager
 import fr.paul.telecommande.shared.BoxRules
 import fr.paul.telecommande.shared.ClockGuard
 import fr.paul.telecommande.shared.ContractWizard
+import fr.paul.telecommande.shared.FamilyHub
+import fr.paul.telecommande.shared.FamilyMember
 import fr.paul.telecommande.shared.PinThrottle
 import fr.paul.telecommande.shared.Profile
 import fr.paul.telecommande.shared.ProfileSwitch
@@ -62,8 +64,54 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
     private var lastActive: Boolean? = null
 
     private val tick = object : Runnable {
-        override fun run() { watchClock(); verifyForeground(); evaluate(); maybeOfferUpdate(); heartbeat(); main.postDelayed(this, 4_000) }
+        override fun run() { watchClock(); verifyForeground(); evaluate(); maybeOfferUpdate(); heartbeat(); familyTick(); main.postDelayed(this, 4_000) }
     }
+
+    // ---------- Famille : TV et autres appareils des enfants, temps et contrat partagés sur le Wi-Fi ----------
+
+    lateinit var family: FamilyHub
+        private set
+    /** Échanges avec les autres appareils : jamais sur le fil principal, un seul à la fois. */
+    private val familyExec = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "famille").apply { isDaemon = true } }
+    /** Règles changées par un téléphone ou reprises d'un autre appareil : une seule écriture à la fois. */
+    private val rulesLock = Any()
+
+    private val familyPort = object : FamilyHub.Port {
+        override fun identity() = store.identity()
+        override fun load(key: String) = store.family(key)
+        override fun save(key: String, value: String) = store.setFamily(key, value)
+        override fun now() = nowMs()
+        override fun ownUsage(now: Long): Map<String, Long> {
+            val day = Stats.startOfDay(now)
+            return store.rules().profiles.associate { p -> p.id to log.totals(day, now, p.id).filterKeys { it !in exempt }.values.sum() }
+        }
+        override fun rules() = store.rules()
+        override fun updateRules(from: String, transform: (BoxRules) -> BoxRules?) {
+            val r = synchronized(rulesLock) {
+                val cur = store.rules()
+                val next = transform(cur) ?: return
+                next.version = RulesSync.nextVersion(cur.version, System.currentTimeMillis())
+                store.saveRules(next)
+                next
+            }
+            EnfantLog.log("FAMILLE", "Contrat ou horaires plus récents repris de $from (règles v${r.version})")
+            server.push(JSONObject().put("event", "rules").put("version", r.version).put("by", from))
+            main.post { lastBlockPkg = null; evaluate(); maybeShowContract(profileOf(r)) }
+        }
+        override fun countersChanged() { main.post { evaluate() } }
+        override fun log(msg: String) = EnfantLog.log("FAMILLE", msg)
+    }
+
+    /** Échange avec les autres appareils : chaque minute quand l'enfant se sert de l'appareil, tout de suite après un changement. */
+    private fun familyTick() {
+        if (!::family.isInitialized) return
+        val active = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive &&
+            !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+        runCatching { familyExec.execute { runCatching { family.maybeSync(active) } } }
+    }
+
+    override fun isFamily(fp: String) = ::family.isInitialized && family.isMember(fp)
+    override fun familySync(req: JSONObject, fp: String, ip: String?): JSONObject = family.handle(req, fp, ip)
     private val verifyLater = Runnable { verifyForeground() }
     private fun verifySoon() { main.removeCallbacks(verifyLater); main.postDelayed(verifyLater, 250) }
 
@@ -133,6 +181,7 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
         clock.observe(System.currentTimeMillis(), SystemClock.elapsedRealtime(), autoTime())
         store.setClockOffset(clock.offsetMs)
         log = UsageLog.get(this)
+        family = FamilyHub(familyPort)
         comms = SystemApps.comms(this)
         exempt = SystemApps.exempt(this, comms)
         if (::server.isInitialized) server.stop()   // service reconnecté sans être détruit : pas de second serveur
@@ -160,6 +209,7 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
 
     override fun onDestroy() {
         instance = null
+        runCatching { familyExec.shutdown() }
         runCatching { unregisterReceiver(screenReceiver) }
         main.removeCallbacksAndMessages(null)
         if (sessionId >= 0 && ::log.isInitialized) log.extend(sessionId, nowMs())
@@ -377,10 +427,12 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
     private fun usage(pkg: String, now: Long, allRules: BoxRules, profile: Profile?): UsageContext {
         val day = Stats.startOfDay(now)
         val totals = log.totals(day, now, if (allRules.profiles.isEmpty()) null else profile?.id ?: "").filterKeys { it !in exempt }
+        // Temps et bonus du même enfant sur ses autres appareils (TV, autre tablette…) : un seul temps d'écran par jour
+        val fam = family.others(profile?.id, now)
         return UsageContext(
             minuteOfDay = Stats.minuteOfDay(now), dayOfWeek = Stats.dayOfWeek(now),
-            usedMs = totals[pkg] ?: 0L, totalMs = totals.values.sum(),
-            bonusMs = store.bonusMs(day, pkg), totalBonusMs = store.bonusMs(day, "*"),
+            usedMs = totals[pkg] ?: 0L, totalMs = totals.values.sum() + fam[0],
+            bonusMs = store.bonusMs(day, pkg), totalBonusMs = store.bonusMs(day, "*") + fam[1],
             scheduleOverride = store.overrideUntil(pkg) > now, bedtimeOverride = store.overrideUntil("*") > now
         )
     }
@@ -394,7 +446,7 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
         val g = RulesEngine.grants(rules, label(pkg), rules.apps[pkg], usage(pkg, now, allRules, profile), ms)
             .ifEmpty { if (fallback == Verdict.KIND_BLOCKED) emptyMap() else mapOf(fallback to ms) }
         for ((k, amount) in g) when (k) {
-            Verdict.KIND_TOTAL -> store.addBonus(Stats.startOfDay(now), "*", amount)
+            Verdict.KIND_TOTAL -> { store.addBonus(Stats.startOfDay(now), "*", amount); profile?.let { family.addBonus(it.id, amount) } }
             Verdict.KIND_SCHEDULE -> store.setOverride(pkg, now + amount)
             Verdict.KIND_BEDTIME -> store.setOverride("*", now + amount)
             else -> store.addBonus(Stats.startOfDay(now), pkg, amount)
@@ -520,7 +572,11 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
                     if (shared(store.rules())) store.setActiveProfile(null)   // tablette partagée : on redemandera qui l'utilise
                     main.post { evaluate() }
                 }
-                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> main.post { evaluate() }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    // Déverrouillé : le temps passé sur la TV et les autres appareils est relu avant tout
+                    if (i.action == Intent.ACTION_USER_PRESENT && ::family.isInitialized) { family.soon(); familyTick() }
+                    main.post { evaluate() }
+                }
             }
         }
     }
@@ -598,9 +654,11 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
             .put("enabled", all.enabled && rules.enabled).put("shared", shared(all))
         if (!o.getBoolean("enabled")) return o
         val day = Stats.startOfDay(now)
-        val used = log.totals(day, now, if (all.profiles.isEmpty()) null else p?.id ?: "").filterKeys { it !in exempt }.values.sum()
+        // Temps du jour tous écrans confondus (TV et autres appareils de l'enfant compris)
+        val fam = family.others(p?.id, now)
+        val used = log.totals(day, now, if (all.profiles.isEmpty()) null else p?.id ?: "").filterKeys { it !in exempt }.values.sum() + fam[0]
         val left = leftFor(all, p, now)
-        o.put("usedMs", used).put("leftMs", left ?: -1L).put("limitMs", if (rules.dailyTotalMin > 0) rules.dailyTotalMin * 60_000L + store.bonusMs(day, "*") else -1L)
+        o.put("usedMs", used).put("leftMs", left ?: -1L).put("limitMs", if (rules.dailyTotalMin > 0) rules.dailyTotalMin * 60_000L + store.bonusMs(day, "*") + fam[1] else -1L)
         o.put("lines", JSONArray().apply { p?.let { childLines(all, it) }?.forEach { (t, s) -> put(JSONObject().put("title", t).put("sub", s)) } })
         o.put("pending", store.requests().any { it.optString("status") == "pending" && it.optString("pkg") == packageName })
         return o
@@ -674,6 +732,7 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
                 val pkg = req.optString("pkg", "*").ifBlank { "*" }
                 val minutes = req.optInt("minutes").coerceIn(1, 240)
                 store.addBonus(Stats.startOfDay(now), pkg, minutes * 60_000L)
+                if (pkg == "*") profileOf(store.rules())?.let { family.addBonus(it.id, minutes * 60_000L) }   // aussi sur ses autres appareils
                 val shown = lastBlockPkg ?: current
                 if (pkg == "*" && shown != null) {
                     val all = store.rules(); val p = profileOf(all); val rules = all.forProfile(p)
@@ -685,6 +744,11 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
                 if (reason.isNotBlank()) overlays.showReward("Bravo${if (who != null) " $who" else ""} ! +$minutes min", reason)
                 else overlays.showBanner("Bonus : +$minutes min" + if (pkg == "*") "" else " sur ${label(pkg)}")
                 JSONObject().put("ok", true)
+            }
+            "set_family" -> {
+                family.setMembers(FamilyMember.listFrom(req.optJSONArray("members")))
+                familyTick()
+                JSONObject().put("ok", true).put("members", family.members().size)
             }
             "requests" -> JSONObject().put("ok", true).put("requests", JSONArray(store.requests()))
             "respond" -> respond(req.optString("rid"), req.optBoolean("accept"), req.optInt("minutes", 15), phoneName)
@@ -709,8 +773,11 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
             EnfantLog.log("RÈGLES", "Changement de $phoneName refusé : copie dépassée ($base < ${stored.version})")
             return JSONObject().put("ok", true).put("conflict", true).put("rules", store.rules().toJson()).put("version", stored.version)
         }
-        incoming.version = RulesSync.nextVersion(stored.version, incoming.version)
-        store.saveRules(incoming)
+        synchronized(rulesLock) {
+            incoming.version = RulesSync.nextVersion(store.rules().version, incoming.version)
+            store.saveRules(incoming)
+        }
+        family.soon()   // le nouveau contrat part tout de suite vers la TV et les autres appareils
         lastBlockPkg = null
         main.post { evaluate(); maybeShowContract(profileOf(incoming)) }
         EnfantLog.log("RÈGLES", "Règles v${incoming.version} reçues de $phoneName (${incoming.profiles.size} profil(s), " + if (incoming.enabled) "actives)" else "désactivées)")
@@ -740,6 +807,7 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
             .put("rulesVersion", all.version)
             .put("profile", profileOf(all)?.toJson() ?: JSONObject.NULL)
             .put("profileUsage", profileUsage(now))
+            .put("family", familyState())
             .put("overlays", overlays.state())
     }
 
@@ -763,10 +831,19 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
         o.put("*", JSONObject().put("ms", log.totals(day, now).filterKeys { it !in exempt }.values.sum())
             .put("left", if (all.profiles.isEmpty()) leftFor(all, null, now) ?: -1L else -1L))
         all.profiles.forEach { p ->
-            o.put(p.id, JSONObject().put("ms", log.totals(day, now, p.id).filterKeys { it !in exempt }.values.sum()).put("left", leftFor(all, p, now) ?: -1L))
+            val fam = family.others(p.id, now)
+            o.put(p.id, JSONObject().put("ms", log.totals(day, now, p.id).filterKeys { it !in exempt }.values.sum()).put("left", leftFor(all, p, now) ?: -1L)
+                // Temps du même enfant sur ses autres appareils (compris dans « left »)
+                .put("family", fam[0]).put("familyBonus", fam[1])
+                .put("familyDetail", JSONObject().apply { family.detail(p.id, now).forEach { (n, ms) -> put(n, ms) } }))
         }
         return o
     }
+
+    /** Autres appareils de la famille et dernier échange avec chacun (pour le téléphone du parent). */
+    private fun familyState(): JSONObject = JSONObject().put("members", JSONArray().apply {
+        family.members().forEach { m -> put(JSONObject().put("name", m.name).put("fp", m.fp).put("last", family.lastOk(m.fp))) }
+    })
 
     private fun usageReport(from: Long, to: Long, profile: String?): JSONObject {
         val sessions = log.sessions(from, to).filter { it.pkg !in exempt && (profile == null || it.profile == profile) }

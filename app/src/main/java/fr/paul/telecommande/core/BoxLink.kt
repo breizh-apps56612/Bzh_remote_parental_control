@@ -52,16 +52,20 @@ object BoxLink {
         jobs.keys.filter { it !in ids }.forEach { jobs.remove(it)?.cancel() }
         pollers.keys.filter { it !in ids }.forEach { pollers.remove(it)?.cancel() }
         boxes.forEach { d -> if (pollers[d.id]?.isActive != true) pollers[d.id] = DriverHub.scope.launch { pollPin(ctx, d.id) } }
+        // Appareil ajouté, retiré ou renommé : chaque appareil protégé reçoit la nouvelle liste de la famille
+        boxes.forEach { d -> DriverHub.scope.launch { runCatching { syncFamily(ctx, d) } } }
         boxes.forEach { d ->
             if (jobs[d.id]?.isActive == true) return@forEach
             jobs[d.id] = DriverHub.scope.launch {
                 var backoff = 5_000L
+                var misses = 0
                 val outage = fr.paul.telecommande.shared.OutageWatch()
                 while (isActive) {
                     val dev = DeviceStore(ctx).get(d.id) ?: break
                     if (!dev.hasBoxApp) break
                     try {
                         syncRules(ctx, dev)
+                        syncFamily(ctx, dev)
                         withContext(Dispatchers.IO) {
                             val w = dev.words
                             DiagLog.log("BOX", "Lien avec ${dev.name} ouvert (alertes ${w.de})")
@@ -102,6 +106,8 @@ object BoxLink {
                         // TV allumée mais appli Box arrêtée (arrêt forcé, accessibilité coupée…) : le parent est prévenu
                         val refused = fr.paul.telecommande.shared.OutageWatch.isRefused(e)
                         if (refused) backoff = minOf(backoff, 15_000L)
+                        // Téléphone ou tablette d'un enfant muet à son adresse : il a peut-être changé d'adresse sur le Wi-Fi
+                        if (dev.isChildDevice && !refused && ++misses % 3 == 0 && relocate(ctx, dev)) backoff = 1_000L
                         if (outage.failure(refused, System.currentTimeMillis())) {
                             DiagLog.log("BOX", "${dev.name} allumé(e) mais l'appli de protection ne répond plus depuis 2 min : alerte au parent")
                             notifyInfo(ctx, dev, "Protection coupée sur ${dev.name}", if (dev.isChildDevice)
@@ -129,6 +135,8 @@ object BoxLink {
      */
     fun stage(ctx: Context, d: Device, r: fr.paul.telecommande.shared.BoxRules) {
         val ps = ParentalStore(ctx)
+        // Profils et horaires changés : datés, pour que la TV et les appareils des enfants reprennent les plus récents
+        fr.paul.telecommande.shared.FamilySync.stamp(ps.boxRules(d.id), r, System.currentTimeMillis())
         // Ancienne appli TV : le code parent voyage dans les règles. La nouvelle le range à part, téléphone par téléphone.
         r.pinHash = ps.boxPinHash
         r.version = maxOf(System.currentTimeMillis(), ps.boxRules(d.id).version + 1, ps.syncedVersion(d.id) + 1)
@@ -201,6 +209,40 @@ object BoxLink {
             fr.paul.telecommande.shared.RulesSync.Action.Pull -> pullRules(ctx, d)
             fr.paul.telecommande.shared.RulesSync.Action.InSync -> ps.setSyncedVersion(d.id, remote)
             fr.paul.telecommande.shared.RulesSync.Action.Nothing -> Unit
+        }
+    }
+
+    /** Appareil d'un enfant retrouvé sur le Wi-Fi par son empreinte (annoncée par l'appli), à une nouvelle adresse. */
+    private suspend fun relocate(ctx: Context, d: Device): Boolean {
+        val f = runCatching { Discovery(ctx).children(4_000) }.getOrDefault(emptyList())
+            .firstOrNull { it.fp.isNotBlank() && it.fp == d.boxFp && it.host != d.host } ?: return false
+        val store = DeviceStore(ctx)
+        val cur = store.get(d.id) ?: return false
+        cur.host = f.host; store.save(cur)
+        DiagLog.log("BOX", "${d.name} retrouvé à une nouvelle adresse sur le Wi-Fi")
+        sync(ctx)   // les autres appareils de la famille reçoivent la nouvelle adresse
+        return true
+    }
+
+    /**
+     * Famille : chaque appareil protégé (TV avec l'appli Box, téléphones et tablettes des enfants) reçoit la liste des
+     * autres, pour partager directement entre eux le temps du jour et le contrat de chaque enfant, même ce téléphone
+     * éteint ou absent. Envoyée seulement quand elle change (appareil ajouté, retiré, renommé, nouvelle adresse).
+     */
+    suspend fun syncFamily(ctx: Context, d: Device) {
+        val ps = ParentalStore(ctx)
+        val others = DeviceStore(ctx).all().filter { it.hasBoxApp && it.id != d.id && it.host.isNotBlank() }.sortedBy { it.id }
+        val members = org.json.JSONArray().apply {
+            others.forEach { e -> put(fr.paul.telecommande.shared.FamilyMember(e.boxFp.lowercase(), e.name, e.host).toJson()) }
+        }
+        val sig = fr.paul.telecommande.shared.BoxProtocol.sha256Hex(members.toString().toByteArray())
+        val sent = ps.familySent(d.id)
+        if (sent == sig || (sent == null && others.isEmpty())) return
+        // Ancienne appli (« Commande inconnue ») : réessayé à la prochaine connexion, rien d'autre ne change
+        val res = withContext(Dispatchers.IO) { runCatching { BoxClient.of(ctx, d).call("set_family", JSONObject().put("members", members)) }.getOrNull() } ?: return
+        if (res.optBoolean("ok")) {
+            ps.setFamilySent(d.id, sig)
+            DiagLog.log("BOX", "Famille envoyée à ${d.name} : " + (others.joinToString { it.name }.ifEmpty { "aucun autre appareil" }))
         }
     }
 

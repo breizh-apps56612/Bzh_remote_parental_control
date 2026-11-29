@@ -252,6 +252,10 @@ class BoxStore private constructor(context: Context) {
         prefs.edit().putString("requests", a.toString()).apply()
     }
 
+    /** Famille (appareils des enfants, temps du jour partagé) : voir FamilyHub. */
+    @Synchronized fun family(key: String): String? = prefs.getString(key, null)
+    @Synchronized fun setFamily(key: String, value: String) = prefs.edit().putString(key, value).apply()
+
     companion object {
         @Volatile private var inst: BoxStore? = null
         fun get(c: Context): BoxStore = inst ?: synchronized(this) { inst ?: BoxStore(c.applicationContext).also { inst = it } }

@@ -36,6 +36,9 @@ class EnfantServer(private val ctx: Context, private val host: Host) {
         /** Un téléphone est déjà appairé : un parent valide avant que le code s'affiche (sinon l'enfant appaire le sien). */
         fun approvePairing(onOk: () -> Unit, onCancel: () -> Unit)
         fun pendingPin(): Pair<String, String>?
+        /** Autre appareil protégé de la famille (TV, appareil d'un autre enfant) : seulement la commande « family_sync ». */
+        fun isFamily(fp: String): Boolean
+        fun familySync(req: JSONObject, fp: String, ip: String?): JSONObject
     }
 
     private val store = EnfantStore.get(ctx)
@@ -130,6 +133,8 @@ class EnfantServer(private val ctx: Context, private val host: Host) {
             serviceName = "Contrat parental Enfant · ${Build.MODEL ?: "Android"}".take(60)
             serviceType = SERVICE_TYPE
             port = BoxProtocol.PORT
+            // Empreinte de cet appareil : le téléphone du parent le retrouve même s'il a changé d'adresse sur le Wi-Fi
+            runCatching { setAttribute("fp", BoxProtocol.fingerprint(store.identity().second)) }
         }
         val l = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(i: NsdServiceInfo) { EnfantLog.log("RÉSEAU", "Annoncé sur le Wi-Fi : ${i.serviceName}") }
@@ -179,7 +184,8 @@ class EnfantServer(private val ctx: Context, private val host: Host) {
             c.soTimeout = 30_000
             val peer = c.session.peerCertificates.firstOrNull() as? X509Certificate ?: return
             val clientFp = BoxProtocol.fingerprint(peer)
-            if (!store.phones().containsKey(clientFp)) {
+            val sibling = !store.phones().containsKey(clientFp) && host.isFamily(clientFp)
+            if (!store.phones().containsKey(clientFp) && !sibling) {
                 countedUntrusted = true
                 if (untrusted.incrementAndGet() > MAX_UNTRUSTED) return
                 c.soTimeout = 15_000
@@ -201,6 +207,7 @@ class EnfantServer(private val ctx: Context, private val host: Host) {
                         cmd == "pair_spake" -> pairSpake(req, clientFp, myFp).also { spake = it.second }.first
                         cmd == "pair_spake_confirm" -> pairSpakeConfirm(req, spake, clientFp).also { spake = null }
                         cmd == "pair_confirm" -> err("Mettez à jour l'appli Contrat parental du téléphone : l'appairage a été rendu plus sûr.")
+                        cmd == "family_sync" && sibling -> host.familySync(req, clientFp, c.inetAddress?.hostAddress)
                         !trusted -> err("Téléphone non appairé")
                         cmd == "subscribe" -> { c.soTimeout = 0; subscribers += out; subscribed = out; JSONObject().put("ok", true) }
                         else -> host.command(cmd, req, store.phones()[clientFp] ?: "téléphone", clientFp)
@@ -209,7 +216,8 @@ class EnfantServer(private val ctx: Context, private val host: Host) {
                     err(e.message ?: "Erreur")   // jamais d'arrêt de l'appli sur une erreur
                 }
                 synchronized(out) { BoxProtocol.write(out, res.put("id", id)) }
-                if (!store.phones().containsKey(clientFp) && (cmd !in PAIR_CMDS || lines >= 6)) break
+                // Appareil inconnu : seulement l'appairage ; autre appareil de la famille : un seul échange par connexion
+                if (!store.phones().containsKey(clientFp) && (sibling || cmd !in PAIR_CMDS || lines >= 6)) break
                 if (cmd == "subscribe" && subscribed != null) host.pendingPin()?.let { (pid, title) ->
                     synchronized(out) { runCatching { BoxProtocol.write(out, JSONObject().put("event", "pin_request").put("id", pid).put("title", title)) } }
                 }
