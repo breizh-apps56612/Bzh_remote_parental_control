@@ -13,9 +13,11 @@ protection (contournements par l'enfant), activite (détail des séances). Zones
 appuis (appuis au hasard). Appli enfant (téléphone ou tablette d'un enfant, sur l'émulateur téléphone) : enfant.
 Famille (la TV et la tablette partagent contrat et temps du jour, entre elles) : famille, qui demande la TV et l'appli enfant.
 Site : site. « tout » : tout (changement du banc lui-même ou de la compilation).
+Sortie « lots » : les runners parallèles du job « Émulateurs » (protection puis famille à part, le reste dans « principal »).
 
 À chaque nouvelle fonction ou nouveau fichier : ajouter sa ligne dans la carte (et son test dans ci-emulateurs.sh).
 """
+import json
 import re
 import sys
 
@@ -44,7 +46,7 @@ CARTE = [
     (r"tools/analyse/test_famille\.py$", {"famille"}),
     (r"tools/analyse/site_navigateurs\.py$", {"site"}),
     # veille de nuit seulement (stress, tous les Android, tour des écrans, missive) : rien de ciblé
-    (r"tools/analyse/(stress\.sh|matrice\.py|matrice-lib\.sh|tour\.py|tour\.sh|missive\.py)$", set()),
+    (r"tools/analyse/(stress\.sh|matrice\.py|matrice-lib\.sh|tour\.py|tour\.sh|missive\.py|scenarios\.py)$", set()),
     (r"\.github/workflows/(veille|build-android)\.yml$", set()),
     # --- Site ---
     (r"site/", {"site"}),
@@ -100,6 +102,33 @@ def zones_de(fichier):
     return set()   # documentation, icônes, outils hors banc : rien à tester sur émulateur
 
 
+# Lots en parallèle (un runner chacun) : la zone protection (≈ 3 min 30, la plus longue) tourne à part, avec le socle TV,
+# et la famille après elle dans le même lot (les deux lots durent alors à peu près autant). Le reste (TV, téléphone,
+# appli enfant) dans le lot principal.
+A_PART = "protection"
+
+
+def lot(nom, zones_lot, tv, tel, enfant):
+    return {"lot": nom, "zones": zones_lot, "tv": int(tv), "tel": int(tel), "enfant": int(enfant)}
+
+
+def decouper(zones, tv, tel, enfant, liste):
+    if not (tv or tel or enfant):
+        return []
+    if A_PART not in zones:
+        return [lot("principal", liste if liste != "aucune" else "socle", tv, tel, enfant)]
+    part = {A_PART} | (zones & FAMILLE)
+    reste = zones - part
+    lots = [lot(A_PART, " ".join(sorted(part)), True, False, bool(part & FAMILLE))]
+    r_tv = bool(reste & TV)   # le socle TV seul est déjà fait par le lot protection
+    r_tel = bool(reste & (TEL | {"socle-tel"}))
+    r_enfant = bool(reste & ENFANT)
+    if r_tv or r_tel or r_enfant:
+        noms = " ".join(sorted(z for z in reste if not z.startswith("socle") and z != "site")) or "socle"
+        lots.insert(0, lot("principal", noms, r_tv, r_tel, r_enfant))
+    return lots
+
+
 def main():
     sortie = sys.argv[1] if len(sys.argv) > 1 else None
     resume = sys.argv[2] if len(sys.argv) > 2 else None
@@ -125,9 +154,11 @@ def main():
     liste = " ".join(sorted(z for z in zones if not z.startswith("socle"))) or "aucune"
     if tout:
         liste = "tout"
+    lots = decouper(zones, tv, tel, enfant, liste)
     if sortie:
         with open(sortie, "a", encoding="utf-8") as o:
             o.write("zones=%s\ntv=%d\ntel=%d\nenfant=%d\nsite=%d\n" % (liste if liste != "aucune" else "socle", tv, tel, enfant, site))
+            o.write("lots=%s\n" % json.dumps(lots, ensure_ascii=False))
     texte = ["## Tests ciblés : ce qui sera testé", ""]
     texte.append("- Partie TV : **%s** · partie téléphone : **%s** · appli enfant : **%s** · site : **%s**" % (
         "oui" if tv else "non", "oui" if tel else "non", "oui" if enfant else "non", "oui" if site else "non"))
