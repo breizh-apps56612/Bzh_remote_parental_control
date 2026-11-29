@@ -44,6 +44,8 @@ class GuardService : AccessibilityService() {
     @Volatile private var current: String? = null
     private var sessionId = -1L
     private var sessionPkg: String? = null
+    /** Profil de la session en cours : un changement de profil dans la même appli ouvre une nouvelle session. */
+    private var sessionProfile = ""
     private var settingsUnlockedUntil = 0L
     /** Heure murale du déverrouillage des Paramètres (repère des statistiques d'utilisation d'Android). */
     private var settingsUnlockedWall = 0L
@@ -905,10 +907,14 @@ class GuardService : AccessibilityService() {
         // journal (l'accueil et les Paramètres ne comptent pas comme du temps d'écran)
         val counted = pkg?.takeIf { it !in exempt && !ProtectedApps.isSettings(it) && !ProtectedApps.isInstaller(it) &&
             !(overlays.blockVisible && lastBlockPkg == it) }
-        if (counted != sessionPkg) {
+        // Nouvelle session quand l'appli OU le profil change (avant : Netflix gardé après « Qui regarde ? »
+        // restait compté pour l'ancien profil, rien n'apparaissait dans l'Activité de l'enfant choisi)
+        val profileId = profile?.id ?: ""
+        if (counted != sessionPkg || (counted != null && profileId != sessionProfile)) {
             if (sessionId >= 0) log.extend(sessionId, now)
-            sessionId = if (counted != null) log.open(counted, now, profile?.id ?: "") else -1L
+            sessionId = if (counted != null) log.open(counted, now, profileId) else -1L
             sessionPkg = counted
+            sessionProfile = profileId
         } else if (sessionId >= 0) log.extend(sessionId, now)
 
         stillThereCheck(allRules, now, interactive)
