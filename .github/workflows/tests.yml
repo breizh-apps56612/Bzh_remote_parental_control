@@ -6,7 +6,9 @@ name: Tests ciblés
 #  2. « Émulateurs » : le socle (installation, démarrage, sécurité et appairage, plantages) + les tests des zones touchées,
 #     sur les émulateurs « fantômes » (figés en cache, réveillés en quelques secondes). Pas de vidéo, pas de stress.
 #     L'appli enfant (téléphone ou tablette d'un enfant) se teste sur l'émulateur téléphone, après l'appli du parent.
+#     En lots parallèles (un runner chacun) : « protection » (la plus longue) à part, le reste dans « principal ».
 #  3. « Site » : seulement si le site change (Edge, Chrome, Firefox ; Windows, tablettes et téléphones Android).
+#  4. « Alerte » : un rouge sur main ouvre le ticket « Tests ciblés rouges sur main » (fermé tout seul au vert).
 # Le test lent et profond (tous les Android, stress, vidéos, tour des écrans) ne tourne que la nuit : .github/workflows/veille.yml.
 #
 # Sécurité : aucun secret (APK de test signés avec une clé de debug jetable), droits en lecture seule, jamais sur les
@@ -40,6 +42,7 @@ jobs:
       tel: ${{ steps.z.outputs.tel }}
       enfant: ${{ steps.z.outputs.enfant }}
       site: ${{ steps.z.outputs.site }}
+      lots: ${{ steps.z.outputs.lots }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,18 +79,23 @@ jobs:
           python3 -I tools/analyse/zones.py "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$f"
 
   emulateurs:
-    name: Émulateurs (socle + zones touchées)
+    # Un runner par lot, en parallèle (tools/analyse/zones.py, decouper) : « protection » à part, le reste dans « principal ».
+    name: Émulateurs (${{ matrix.lot }})
     needs: zones
-    if: needs.zones.outputs.tv == '1' || needs.zones.outputs.tel == '1' || needs.zones.outputs.enfant == '1'
+    if: needs.zones.outputs.lots != '[]' && needs.zones.outputs.lots != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.zones.outputs.lots) }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
       API_TV: "30"
       API_PHONE: "30"
-      PARTIE_TV: ${{ needs.zones.outputs.tv }}
-      PARTIE_TEL: ${{ needs.zones.outputs.tel }}
-      PARTIE_ENFANT: ${{ needs.zones.outputs.enfant }}
-      ZONES: ${{ needs.zones.outputs.zones }}
+      PARTIE_TV: ${{ matrix.tv }}
+      PARTIE_TEL: ${{ matrix.tel }}
+      PARTIE_ENFANT: ${{ matrix.enfant }}
+      ZONES: ${{ matrix.zones }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -186,7 +194,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: tests-cibles
+          name: ${{ matrix.lot == 'principal' && 'tests-cibles' || format('tests-cibles-{0}', matrix.lot) }}
           path: ${{ runner.temp }}/emu-resultats
           retention-days: 7
           if-no-files-found: warn
@@ -229,3 +237,55 @@ jobs:
           path: ${{ runner.temp }}/site-resultats
           retention-days: 7
           if-no-files-found: warn
+
+  # Alerte de journée : un rouge sur main ouvre (ou rouvre) le ticket « Tests ciblés rouges sur main » (étiquette rouge-main,
+  # e-mail + appli GitHub). La discussion suivante le lit au démarrage et corrige d'abord. Fermé tout seul au prochain vert.
+  alerte:
+    name: Alerte (ticket si rouge sur main)
+    needs: [ zones, emulateurs, site ]
+    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.zones.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Ouvrir ou fermer le ticket
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+          PROPRIO: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          R_ZONES: ${{ needs.zones.result }}
+          R_EMU: ${{ needs.emulateurs.result }}
+          R_SITE: ${{ needs.site.result }}
+        run: |
+          rouges=""
+          [ "$R_ZONES" = success ] || rouges="$rouges zones ($R_ZONES)"
+          case "$R_EMU" in success|skipped) ;; *) rouges="$rouges émulateurs ($R_EMU)";; esac
+          case "$R_SITE" in success|skipped) ;; *) rouges="$rouges site ($R_SITE)";; esac
+          gh label create rouge-main -R "$DEPOT" --color D93F0B --description "Tests ciblés rouges sur main" >/dev/null 2>&1 || true
+          num=; etat=
+          read -r num etat < <(gh issue list -R "$DEPOT" --label rouge-main --state all --limit 1 --json number,state -q '.[] | "\(.number) \(.state)"' 2>/dev/null) || true
+          titre=$(printf '%s' "$MESSAGE" | head -n1)
+          if [ -n "$rouges" ]; then
+            corps="Tests ciblés **rouges** sur \`main\` — commit \`${SHA:0:7}\` « $titre »
+
+          En échec :$rouges
+
+          Détail (lignes ECHEC dans le résumé et l'artefact « tests-cibles ») : $RUN_URL
+
+          Rien n'est publié tant que ce n'est pas vert. À corriger en premier par la prochaine discussion ; ce ticket se ferme tout seul au prochain vert."
+            if [ -z "$num" ]; then gh issue create -R "$DEPOT" --title "Tests ciblés rouges sur main" --label rouge-main --assignee "$PROPRIO" --body "$corps" >/dev/null
+            else
+              gh issue edit "$num" -R "$DEPOT" --body "$corps" >/dev/null
+              [ "$etat" = OPEN ] && gh issue comment "$num" -R "$DEPOT" --body "Toujours rouge : \`${SHA:0:7}\` « $titre » — $RUN_URL" >/dev/null || gh issue reopen "$num" -R "$DEPOT" >/dev/null
+            fi
+            echo "Ticket rouge-main ouvert :$rouges" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$etat" = OPEN ]; then
+            gh issue comment "$num" -R "$DEPOT" --body "Vert de nouveau : \`${SHA:0:7}\` « $titre » — $RUN_URL" >/dev/null
+            gh issue close "$num" -R "$DEPOT" --reason completed >/dev/null
+            echo "Ticket rouge-main fermé : vert de nouveau" >> "$GITHUB_STEP_SUMMARY"
+          fi

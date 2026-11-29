@@ -26,7 +26,13 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   (pas l'envoi précédent) : après un rouge ou un passage annulé, l'envoi suivant reteste aussi ce qui avait changé.
 - Émulateurs « fantômes » (figés en cache, réveillés en quelques secondes ; ne pas modifier `tools/analyse/emu-lib.sh`
   sans raison : son empreinte fait partie de la clé du cache). Pas de vidéo, pas de stress, 200 appuis au hasard.
-- Durée visée : ≈ 5 min pour le socle seul, jusqu'à ≈ 10 min si une zone lourde (protection, multi) est touchée.
+- **Lots en parallèle** (sortie `lots` de `zones.py`) : la zone protection tourne sur son propre runner (avec le socle TV),
+  le reste (TV, téléphone, appli enfant, famille) dans le lot « principal ». Artefacts : `tests-cibles` (principal),
+  `tests-cibles-protection`.
+- Durée visée : ≈ 5 min pour le socle seul, ≈ 9 min quand tout est testé (≈ 3 min 45 de mise en route par runner).
+- **Rouge sur `main`** : le job « Alerte » ouvre le ticket « Tests ciblés rouges sur main » (étiquette `rouge-main`,
+  e-mail + appli GitHub), fermé tout seul au prochain vert. **En début de discussion, le lire s'il est ouvert et corriger d'abord**
+  (`gh api "repos/breizh-apps56612/Bzh_remote_parental_control/issues?labels=rouge-main&state=open"`).
 - **Règle de rapidité** : envoyer, continuer à travailler, lire le résultat **une seule fois**
   (`gh run view <id> --log | grep -E "OK  |ECHEC|INFO "`). Au deuxième rouge sur le même problème : s'arrêter et expliquer.
 - On ne publie (site, `version.json`) que si les tests ciblés du commit **et** le build Android sont verts.
