@@ -103,8 +103,8 @@ def zones_de(fichier):
 
 
 # Lots en parallèle (un runner chacun) : la zone protection (≈ 3 min 30, la plus longue) tourne à part, avec le socle TV,
-# et la famille après elle dans le même lot (comme avant les lots : la famille passait après la protection ; testée juste
-# après l'accueil, elle a été rouge le 29/11, run 6612729). Le reste (TV, téléphone, appli enfant) dans le lot principal.
+# et la famille après elle dans le même lot (les deux lots durent alors à peu près autant). Le reste (TV, téléphone,
+# appli enfant) dans le lot principal.
 A_PART = "protection"
 
 
