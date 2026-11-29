@@ -114,15 +114,10 @@ class MainActivity : AppCompatActivity() {
         val front = if (main != null) heroCard(main, devices.count { !it.isChildDevice } > 1) else childHero(children.first())
         val frontId = main?.id ?: children.first().id
         list.addView(stack(devices.filter { it.id != frontId }, front), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-        if (main != null && main.isSmartBox) list.addView(tiles(main), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-
-        // Les écrans de la maison (un seul « Ajouter », en bas de la liste)
-        list.addView(TextView(this).apply { text = "Mes écrans"; textSize = 18f; typeface = Ui.bold; setTextColor(col(R.color.ink)) },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
-        val grid = Ui.group(this)
-        devices.forEach { d -> Ui.addRow(grid, deviceTile(d, d.id == main?.id)) }
-        Ui.addRow(grid, Ui.row(this, "➕", "Ajouter un écran", "Une TV, une box, ou l'appareil d'un enfant") { showAddMenu() })
-        list.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        // Recette « Verre » : rien d'autre sous la pile (ni tuiles ni liste) ; les écrans se règlent depuis leur fenêtre
+        list.addView(Ui.text(this, if (devices.size > 1) "Touchez une fenêtre de derrière pour la faire passer devant. Appui long : modifier l'écran."
+            else "Appui long sur la fenêtre : modifier l'écran. « + » en bas pour en ajouter un.", 12.5f, muted = true).apply { gravity = android.view.Gravity.CENTER },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
         list.addView(AuroraNav.spacer(this))
     }
 
@@ -226,7 +221,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun stack(others: List<Device>, front: View): View {
         val frame = android.widget.FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
-        val back = others.take(2).reversed()
+        val back = others.take(3).reversed()
         back.forEachIndexed { i, d ->
             val depth = back.size - i   // 2 = le plus loin
             val w = LinearLayout(this).apply {
@@ -234,7 +229,7 @@ class MainActivity : AppCompatActivity() {
                 setBackgroundResource(R.drawable.bg_card)
                 setPadding(dp(18), dp(12), dp(18), dp(30))
                 scaleX = 1f - 0.07f * depth; scaleY = scaleX; pivotY = 0f
-                alpha = if (depth == 2) 0.6f else 0.85f
+                alpha = when (depth) { 1 -> 0.88f; 2 -> 0.7f; else -> 0.5f }
                 elevation = dp(4 * (3 - depth)).toFloat()
                 addView(Ui.badge(this@MainActivity, if (d.isChildDevice) "📱" else "📺"), LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(12) })
                 val t = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
@@ -242,6 +237,7 @@ class MainActivity : AppCompatActivity() {
                 t.addView(TextView(this@MainActivity).apply { text = deviceDetail(d); textSize = 12.5f; setTextColor(col(R.color.muted)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
                 addView(t, LinearLayout.LayoutParams(0, -2, 1f))
                 isClickable = true; isFocusable = true
+                setOnLongClickListener { openMenu(d); true }
                 contentDescription = "${d.name}, ${deviceDetail(d)}, passer devant"
                 setOnClickListener {
                     if (d.isChildDevice) ChildDevices.openDashboard(this@MainActivity, d)
@@ -366,13 +362,16 @@ class MainActivity : AppCompatActivity() {
         if (who != null && on && st != null) card.addView(whoRow(who, st), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
         val actions = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
-        actions.addView(heroButton(if (d.hasBoxApp) "Règles et temps" else "Protéger cette TV") { openKids(d) }, LinearLayout.LayoutParams(0, dp(50), 1f))
+        actions.addView(heroButton(if (d.hasBoxApp) "Ouvrir la TV" else "Protéger cette TV") { if (d.hasBoxApp) TvActivity.open(this, d) else openKids(d) }, LinearLayout.LayoutParams(0, dp(50), 1f))
         if (d.hasBoxApp) {
             actions.addView(heroRound(R.drawable.ic_message, "Envoyer un message sur la TV") { BoxActions.message(this, d) },
                 LinearLayout.LayoutParams(dp(50), dp(50)).apply { marginStart = dp(10) })
         }
         card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
-        card.isClickable = true; card.setOnClickListener { openKids(d) }
+        card.isClickable = true
+        card.setOnClickListener { if (d.hasBoxApp) TvActivity.open(this, d) else openKids(d) }
+        card.setOnLongClickListener { openMenu(d); true }
+        card.contentDescription = "${d.name} : ouvrir la TV au premier plan"
         Motion.pressable(card, 0.98f)
         return card
     }
@@ -388,71 +387,6 @@ class MainActivity : AppCompatActivity() {
             }))
         })
     }
-
-    /** Deux tuiles : temps de TV du jour et couvre-feu / protection. */
-    private fun tiles(d: Device): View {
-        val parental = fr.paul.telecommande.core.ParentalStore(this)
-        val box = if (d.hasBoxApp) parental.boxRules(d.id) else null
-        val phone = parental.rules(d.id)
-        val enabled = box?.enabled ?: phone.enabled
-        // Les limites de temps sont propres au profil qui regarde (« Qui regarde ? » sur la TV)
-        val watcherId = status[d.id]?.optJSONObject("profile")?.optString("id")
-        val watcher = box?.profiles?.firstOrNull { it.id == watcherId }
-        val limit = if (!enabled || watcher?.unlimited == true) 0 else box?.forProfile(watcher)?.dailyTotalMin ?: phone.dailyTotalMin
-        val tracking = d.hasBoxApp || d.monitorEnabled || phone.enabled
-        val today: Long? = when {
-            d.hasBoxApp -> status[d.id]?.optLong("todayTotal")
-            tracking -> fr.paul.telecommande.core.TvMonitor.todayUsage(this, d.id).values.sum()
-            else -> null
-        }
-        val bedtimeOn = enabled && (box?.bedtimeEnabled ?: phone.bedtimeEnabled)
-        val bedtime = box?.bedtimeStart ?: phone.bedtimeStart
-
-        val row = LinearLayout(this)
-        val t1 = tile("Temps de TV", today?.let { fr.paul.telecommande.core.Usage.format(it) } ?: "—")
-        if (today != null && limit > 0) {
-            val over = today >= limit * 60_000L
-            t1.addView(Ui.progress(this, today.toFloat() / (limit * 60_000L), over), LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(10) })
-            t1.addView(small("sur " + fr.paul.telecommande.core.Usage.format(limit * 60_000L) + (watcher?.let { " · ${it.name}" } ?: " aujourd'hui")), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
-        } else t1.addView(small(when { today == null && !tracking -> "Suivi désactivé"; today == null -> "La TV ne répond pas"; else -> "aujourd'hui · sans limite" }),
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
-        t1.setOnClickListener { AuroraNav.open(this, AuroraNav.Tab.ACTIVITY) }
-        t1.contentDescription = "Temps de TV aujourd'hui, voir l'activité"
-
-        val t2 = tile(if (bedtimeOn) "Couvre-feu" else "Protection", if (bedtimeOn) hm(bedtime) else if (enabled) "Active" else "Inactive")
-        t2.addView(LinearLayout(this).apply {
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(android.widget.ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_shield)
-                imageTintList = android.content.res.ColorStateList.valueOf(col(if (enabled) R.color.accent2 else R.color.muted))
-            }, LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginEnd = dp(6) })
-            addView(TextView(this@MainActivity).apply {
-                text = if (enabled) "Protection active" else "Toucher pour régler"
-                textSize = 12f; typeface = Ui.medium; setTextColor(col(if (enabled) R.color.accent2 else R.color.muted)); maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            })
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        t2.setOnClickListener { AuroraNav.open(this, AuroraNav.Tab.KIDS) }
-        t2.contentDescription = "Contrôle parental, " + if (enabled) "actif" else "inactif"
-
-        row.addView(t1, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(6) })
-        row.addView(t2, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(6) })
-        return row
-    }
-
-    private fun tile(label: String, value: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.bg_card); elevation = dp(2).toFloat()
-        setPadding(dp(16), dp(16), dp(16), dp(16))
-        isClickable = true; isFocusable = true
-        addView(TextView(this@MainActivity).apply { text = label; textSize = 13f; setTextColor(col(R.color.muted)) })
-        addView(TextView(this@MainActivity).apply { text = value; textSize = 24f; typeface = Ui.bold; setTextColor(col(R.color.ink)); maxLines = 1 },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-    }
-
-    private fun small(t: String) = TextView(this).apply { text = t; textSize = 12f; setTextColor(col(R.color.muted)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-
-    private fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h %02d".format(m % 60)
 
     /** Demandes de temps en attente, envoyées depuis la TV : réponse en un geste. */
     private fun pendingCards(d: Device): List<View> {
@@ -478,6 +412,15 @@ class MainActivity : AppCompatActivity() {
             fun answer(accept: Boolean) {
                 if (accept) Ui.requirePin(this, "Code parent pour accorder ce temps.") { send(true) } else send(false)
             }
+            card.isClickable = true
+            card.setOnClickListener { requestWindow(d, r) { accept, minutes ->
+                lifecycleScope.launch {
+                    fr.paul.telecommande.core.BoxLink.respond(this@MainActivity, d, r.optString("id"), accept, minutes)
+                        .onSuccess { Ui.toast(this@MainActivity, if (accept) "+$minutes min accordées" else "Demande refusée") }
+                        .onFailure { Ui.toast(this@MainActivity, "Erreur : ${it.message}") }
+                    loadStatus()
+                }
+            } }
             card.addView(android.widget.ImageButton(this).apply {
                 setImageResource(R.drawable.ic_close); imageTintList = android.content.res.ColorStateList.valueOf(col(R.color.ink))
                 background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(col(R.color.surface)) }
@@ -490,13 +433,6 @@ class MainActivity : AppCompatActivity() {
             }, LinearLayout.LayoutParams(dp(46), dp(46)))
             card
         }
-    }
-
-    /** Ligne d'appareil : pastille en dégradé, nom, état, flèche. */
-    /** Un écran en tuile : le toucher ouvre ses actions (enfants, modifier…). */
-    private fun deviceTile(d: Device, isMain: Boolean): View {
-        val emoji = when { d.type == DeviceType.IR -> "🔴"; d.isChildDevice -> "📱"; else -> "📺" }
-        return Ui.row(this, emoji, d.name, deviceDetail(d), if (isMain) "TV principale" else null) { openMenu(d) }
     }
 
     /** État d'un écran en quelques mots (allumé, en veille, ne répond pas…). */
@@ -512,6 +448,65 @@ class MainActivity : AppCompatActivity() {
             d.isChildDevice -> if (d.hasBoxApp) "Connexion…" else "À relier"
             d.type == DeviceType.IR -> "Infrarouge"
             else -> d.type.label.substringBefore(" (")
+        }
+    }
+
+    /**
+     * Une demande de temps au premier plan (recette « Verre ») : la fenêtre arrive devant la pile qui recule ;
+     * on choisit 15 min, 30 min ou jusqu'au couvre-feu, ou « Pas ce soir ». Accorder demande le code parent.
+     */
+    private fun requestWindow(d: Device, r: org.json.JSONObject, answer: (Boolean, Int) -> Unit) {
+        val dlg = android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar)
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(0xB3070B14.toInt()); setOnClickListener { dlg.dismiss() } }
+        val win = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(col(R.color.bg_dialog)); cornerRadius = dp(34).toFloat(); setStroke(dp(1), 0x66FFFFFF) }
+            setPadding(dp(20), dp(22), dp(20), dp(20)); isClickable = true; elevation = dp(24).toFloat()
+        }
+        val asked = r.optInt("minutes", 15)
+        var minutes = asked
+        win.addView(Ui.text(this, listOf(r.optString("label"), d.name).filter { it.isNotBlank() }.joinToString(" · "), 13f, muted = true))
+        win.addView(Ui.title(this, "+$asked min demandées", 24f), Ui.lp(this, 4))
+        win.addView(Ui.text(this, "Combien accorder ?", 13f, muted = true), Ui.lp(this, 18))
+        val choices = LinearLayout(this)
+        val bedLeft = status[d.id]?.optJSONObject("profile")?.optString("id")
+            ?.let { status[d.id]?.optJSONObject("profileUsage")?.optJSONObject(it)?.optLong("left") }
+        // « Jusqu'au couvre-feu » : le temps qui reste avant l'heure d'extinction du contrat (si elle est réglée et pas passée)
+        val rules = fr.paul.telecommande.core.ParentalStore(this).boxRules(d.id)
+        val cal = java.util.Calendar.getInstance()
+        val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        val toBed = if (rules.enabled && rules.bedtimeEnabled) rules.bedtimeStart - nowMin else -1
+        val options = listOfNotNull(asked to "$asked min", maxOf(30, asked * 2) to "${maxOf(30, asked * 2)} min",
+            if (toBed > maxOf(30, asked * 2)) toBed to "Jusqu'au couvre-feu" else null)
+        val views = mutableListOf<TextView>()
+        fun paint() = views.forEachIndexed { i, v ->
+            val on = options[i].first == minutes
+            v.setTextColor(if (on) col(R.color.on_primary) else Color.WHITE)
+            v.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(if (on) Color.WHITE else 0x24FFFFFF) }
+        }
+        options.forEachIndexed { i, (m, label) ->
+            val v = TextView(this).apply {
+                text = label; gravity = android.view.Gravity.CENTER; textSize = if (i == 2) 13f else 16f; typeface = Ui.bold
+                isClickable = true; isFocusable = true
+                setOnClickListener { minutes = m; paint() }
+            }
+            views += v
+            choices.addView(v, LinearLayout.LayoutParams(0, dp(56), 1f).apply { if (i > 0) marginStart = dp(8) })
+        }
+        paint()
+        win.addView(choices, Ui.lp(this, 8))
+        if (bedLeft != null && bedLeft >= 0) win.addView(Ui.text(this, "Il lui reste ${bedLeft / 60_000} min aujourd'hui avant ce bonus.", 13f, muted = true), Ui.lp(this, 12))
+        win.addView(Ui.button(this, "Accorder", primary = true) {
+            Ui.requirePin(this, "Code parent pour accorder ce temps.") { dlg.dismiss(); answer(true, minutes) }
+        }, Ui.lp(this, 18))
+        win.addView(Ui.button(this, "Pas ce soir") { dlg.dismiss(); answer(false, asked) }, Ui.lp(this, 8))
+        root.addView(win, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.TOP).apply { setMargins(dp(14), dp(90), dp(14), 0) })
+        dlg.setContentView(root)
+        dlg.show()
+        if (Motion.enabled(this)) {
+            win.translationY = -dp(320).toFloat(); win.scaleX = 0.92f; win.scaleY = 0.92f
+            win.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(520)
+                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.9f, 0.3f, 1.08f)).start()
         }
     }
 

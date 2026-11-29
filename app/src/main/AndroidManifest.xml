@@ -76,6 +76,7 @@
         <activity android:name=".ui.ContractActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.HomeOverviewActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.PinResetActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Invisible" />
+        <activity android:name=".ui.TvActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.ParentalActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <provider
             android:name="androidx.core.content.FileProvider"

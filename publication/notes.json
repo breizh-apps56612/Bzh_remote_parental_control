@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 213,
-    "notes": "Nouveau design « Verre » : les écrans de la maison en fenêtres de verre empilées, la TV au premier plan, les demandes de temps qui arrivent devant, le contrat en tubes qui se remplissent."
+    "versionCode": 214,
+    "notes": "Nouvelle mise en page « Verre » : l'accueil n'est plus que la pile des écrans ; la TV s'ouvre au premier plan (qui regarde, temps restant, +15 min, message, récompense, contrat) ; une demande de temps arrive devant avec le choix de la durée."
   },
   "box": {
     "versionCode": 181,
