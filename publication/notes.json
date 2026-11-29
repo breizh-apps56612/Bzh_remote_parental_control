@@ -4,8 +4,8 @@
     "notes": "L'appli s'explique mieux : une visite guidée avec des schémas, « Comment ça marche » à la place de l'Aide, des mots simples partout et de vraies icônes. L'onglet Enfants et « Ajouter un écran » sont plus courts et plus clairs."
   },
   "box": {
-    "versionCode": 180,
-    "notes": "La TV et les téléphones et tablettes des enfants se synchronisent : un seul temps d'écran par jour, tous écrans confondus, et le même contrat partout. Et un plantage corrigé quand le code d'appairage change à l'écran."
+    "versionCode": 181,
+    "notes": "Changer de profil sans quitter l'appli (par exemple pendant Netflix) compte bien le temps pour l'enfant choisi : il apparaît dans son Activité et compte dans sa limite du jour."
   },
   "enfant": {
     "versionCode": 4,
