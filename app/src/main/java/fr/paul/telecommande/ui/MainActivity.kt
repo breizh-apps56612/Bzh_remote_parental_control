@@ -534,13 +534,31 @@ class MainActivity : AppCompatActivity() {
                     .setNegativeButton("Fermer", null).show()
                 return@launch
             }
-            AlertDialog.Builder(this@MainActivity)
-                .setTitle("Appareils trouvés")
-                .setItems(fresh.map { "${it.name}\n${it.type.label.substringBefore(" (")}" }.toTypedArray()) { _, i ->
-                    val f: Found = fresh[i]
-                    editDevice(null, Device(name = f.name.substringBefore(" –").substringBefore(" ("), type = f.type, host = f.host))
-                }.setNegativeButton("Fermer", null).show()
+            showFound(fresh)
         }
+    }
+
+    /**
+     * Appareils trouvés sur le Wi-Fi : volet au style de l'appli, une ligne par appareil (icône, nom, type et adresse),
+     * puis les autres façons (saisir l'adresse, chercher à nouveau).
+     */
+    private fun showFound(fresh: List<Found>) {
+        val sheet = TileSheet(this)
+        fun nom(f: Found) = f.name.substringBefore(" –").substringBefore(" (").trim()
+        fun genre(f: Found) = f.type.label.substringBefore(" (").substringBefore(" :").substringBefore(" /").trim()
+        val lignes = fresh.map { f ->
+            TileSheet.Tile(if (f.type == DeviceType.ENFANT) "📱" else "📺", nom(f), "${genre(f)} · ${f.host}") {
+                sheet.dismiss()
+                editDevice(null, Device(name = nom(f), type = f.type, host = f.host))
+            }
+        }
+        val autres = listOf(
+            TileSheet.Tile("✏️", "Saisir l'adresse", "Votre TV n'est pas dans la liste") { sheet.dismiss(); editDevice(null, null) },
+            TileSheet.Tile("🔄", "Chercher à nouveau", "TV allumée, sur le même Wi-Fi") { sheet.dismiss(); scan() })
+        val titre = if (fresh.size == 1) "1 appareil trouvé" else "${fresh.size} appareils trouvés"
+        sheet.show(TileSheet.Page("📡", titre, "Touchez celui à ajouter") { sh, col ->
+            sh.sections(col, TileSheet.Section("Sur votre Wi-Fi", lignes, grid = false), TileSheet.Section("Autres façons", autres, grid = false))
+        })
     }
 
     /** Un écran : ce qu'on peut faire avec, en tuiles. */

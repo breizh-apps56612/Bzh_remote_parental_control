@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 210,
-    "notes": "Le journal de diagnostic donne le nom de chaque appareil trouvé sur le Wi-Fi (nom sur le réseau, marque et modèle), même s'il n'est pas une TV reconnue : un décodeur ou un autre player se repère tout de suite."
+    "versionCode": 211,
+    "notes": "Les appareils trouvés sur le Wi-Fi s'affichent plus clairement : une ligne par appareil avec son nom, son type et son adresse, et juste en dessous « Saisir l'adresse » ou « Chercher à nouveau »."
   },
   "box": {
     "versionCode": 181,
