@@ -83,7 +83,17 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - **La missive** : un seul ticket « Veille de nuit » (étiquette `veille`, onglet Issues) écrit par `tools/analyse/missive.py`.
   Il s'ouvre (e-mail + appli GitHub) quand quelque chose casse et se ferme tout seul quand tout redevient vert.
   **En début de discussion, lire ce ticket s'il est ouvert** : `gh issue list -R breizh-apps56612/Bzh_remote_parental_control --label veille`.
-- « Run workflow » à la main possible ; essai réduit (2 émulateurs, sans stress) : envoi sur une branche `veille/…`.
+- **Groupes synchronisés** (job « Groupe — … », `tools/analyse/groupes.py` + `tools/analyse/groupes-emu.sh`) : 9 groupes
+  (parent + téléphone de Léo, + tablette partagée, + TV, TV + tablette, TV + téléphone, tablette + téléphone sans TV,
+  famille complète TV + tablette + téléphone, deux parents, deux enfants avec chacun son téléphone), jusqu'à 4 émulateurs
+  ensemble sur une machine, reliés par 10.0.2.2:74i1. Le crible : appairage, famille, liaison de chaque appareil avec
+  chacun des autres, contrat changé depuis chaque appareil, téléphone d'un enfant qui ne porte que lui, temps cumulé et
+  quota global, quota épuisé + demande de temps accordée, récompense, deux enfants séparés, coupure réseau puis retour,
+  arrêt forcé, redémarrage, deux parents en même temps, intrus, minuit ; après chaque étape : tout répond, le temps ne
+  recule jamais. Parents simulés par `boxcli.py` (pas encore la vraie appli du parent). **En rodage depuis le 30/11/2026** :
+  écrits dans la missive (« Groupes en rodage ») sans bloquer l'essai → stable ; `GROUPES_BLOQUANTS=1` dans le job
+  « Missive » quand ils sont fiables. Nouveau groupe : une ligne dans `GROUPES` (groupes.py).
+- « Run workflow » à la main possible ; essai réduit (2 émulateurs, 2 groupes, sans stress) : envoi sur une branche `veille/…`.
 
 ### Toujours
 - Ne jamais monter d'émulateur local. Règles du banc : `timeout` sur chaque commande adb, aucun secret, aucune donnée personnelle.

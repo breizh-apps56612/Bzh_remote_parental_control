@@ -6,7 +6,8 @@ name: Veille de nuit (test profond)
 #    Google TV), liste lue chez Google (tools/analyse/matrice.py) ;
 #  - banc complet + stress test sur Android 11 : toutes les zones, 600 appuis au hasard, vidéos, 15 épreuves de stress ;
 #  - site dans les navigateurs (Windows, tablettes et téléphones Android) ;
-#  - tour de tous les écrans des deux applis (galerie).
+#  - tour de tous les écrans des deux applis (galerie) ;
+#  - groupes d'appareils synchronisés (TV, tablette, téléphones des enfants, un ou deux parents) passés au crible.
 # Un passage rouge est relancé une fois avant d'être compté en échec (un raté d'émulateur ne doit pas faire de fausse alerte).
 # La missive : un seul ticket « Veille de nuit » (étiquette veille) dans les Issues du dépôt. Il s'ouvre (e-mail et appli
 # GitHub) quand quelque chose casse, se ferme tout seul quand tout redevient vert ; une nuit verte n'envoie rien.
@@ -82,10 +83,19 @@ jobs:
     if: needs.verifier.outputs.lancer == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      groupes: ${{ steps.groupes.outputs.groupes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Groupes d'appareils synchronisés (tools/analyse/groupes.py)
+        id: groupes
+        env:
+          ESSAI: ${{ needs.verifier.outputs.essai }}
+        run: |
+          if [ "$ESSAI" = 1 ]; then g=$(python3 -I tools/analyse/groupes.py matrice essai); else g=$(python3 -I tools/analyse/groupes.py matrice); fi
+          echo "groupes=$g" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -252,6 +262,62 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+  # Groupes d'appareils synchronisés : jusqu'à 4 émulateurs ensemble sur une machine (TV, tablette partagée, téléphones
+  # de Léo et de Zoé), reliés comme sur un Wi-Fi, un ou deux parents ; chaque groupe passé au crible (tools/analyse/groupes.py).
+  groupes:
+    name: Groupe — ${{ matrix.nom }}
+    needs: [ verifier, compiler ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix: ${{ fromJSON(needs.compiler.outputs.groupes) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Activer KVM (accélération des émulateurs)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr python3-pil python3-numpy >/dev/null; touch "$RUNNER_TEMP/ocr-pret") &
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: veille-apk
+          path: apk
+      - name: Le groupe passé au crible (relancé une fois si rouge)
+        timeout-minutes: 140
+        env:
+          GROUPE: ${{ matrix.cle }}
+          ROLES: ${{ matrix.appareils }}
+          APK_BOX: apk/box-release.apk
+          APK_ENFANT: apk/enfant-release.apk
+          OUT: ${{ runner.temp }}/groupe
+        run: |
+          for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done
+          bash tools/analyse/groupes-emu.sh && exit 0
+          mv "$OUT" "$RUNNER_TEMP/premier-passage"; mkdir -p "$OUT"; mv "$RUNNER_TEMP/premier-passage" "$OUT/premier-passage"
+          grep '| ❌ |' "$OUT/premier-passage/resume.md" > "$OUT/relance.txt" 2>/dev/null || echo "premier passage sans résumé" > "$OUT/relance.txt"
+          pkill -f qemu-system 2>/dev/null; sleep 5
+          bash tools/analyse/groupes-emu.sh
+      - name: Résumé
+        if: always()
+        env:
+          OUT: ${{ runner.temp }}/groupe
+          META: ${{ toJSON(matrix) }}
+        run: |
+          mkdir -p "$OUT"; printf '%s' "$META" > "$OUT/meta.json"
+          cat "$OUT/resume.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "Pas de résumé" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: groupe-${{ matrix.cle }}
+          path: ${{ runner.temp }}/groupe
+          retention-days: 7
+          if-no-files-found: warn
+
   site:
     name: Site sur ${{ matrix.nom }}
     needs: verifier
@@ -354,7 +420,7 @@ jobs:
 
   missive:
     name: Missive (ticket « Veille de nuit »)
-    needs: [ verifier, liste, compiler, emulateur, banc-complet, site, tour ]
+    needs: [ verifier, liste, compiler, emulateur, banc-complet, groupes, site, tour ]
     if: always() && needs.verifier.outputs.lancer == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -382,6 +448,11 @@ jobs:
         with:
           pattern: site-*
           path: res/site
+        continue-on-error: true
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: groupe-*
+          path: res/groupes
         continue-on-error: true
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
