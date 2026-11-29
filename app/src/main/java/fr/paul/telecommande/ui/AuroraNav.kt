@@ -18,12 +18,12 @@ import fr.paul.telecommande.core.DeviceStore
 
 /**
  * Navigation de l'appli (2.5) partagée par les écrans principaux :
- * une barre flottante en pilule (Maison · Enfants · Réglages ; l'Activité s'ouvre depuis Enfants, l'Aide depuis Réglages), l'onglet en cours sur une pastille indigo,
- * trois onglets de même largeur (recette « contrôle parental pur » : plus de touche Télécommande).
+ * une barre flottante en pilule (Maison · Enfants · Activité · Réglages ; l'Aide s'ouvre depuis Réglages), l'onglet en cours sur une pastille indigo,
+ * quatre onglets de même largeur (recette « contrôle parental pur » : plus de touche Télécommande).
  * La barre se range quand on fait défiler vers le bas et revient dès qu'on remonte.
  */
 object AuroraNav {
-    /** Les onglets de la barre : Maison, Enfants (règles, et l'Activité ouverte depuis Enfants), Réglages. Aide s'ouvre depuis Réglages. */
+    /** Les onglets de la barre : Maison, Enfants (règles), Activité, Réglages. Aide s'ouvre depuis Réglages. */
     enum class Tab { HOME, KIDS, ACTIVITY, SETTINGS, HELP }
 
     private const val PREFS = "ui"
@@ -87,8 +87,7 @@ object AuroraNav {
         }
         fun item(tab: Tab, icon: Int, label: String) = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            // L'Activité fait partie de l'onglet Enfants (version simplifiée : trois onglets)
-            val on = tab == selected || tab == Tab.KIDS && selected == Tab.ACTIVITY
+            val on = tab == selected
             val col = Ui.color(c, if (on) R.color.indigo_ink else R.color.muted)
             // L'onglet en cours : son icône sur une pastille indigo (qui apparaît avec un petit rebond)
             val chip = FrameLayout(c).apply {
@@ -113,9 +112,10 @@ object AuroraNav {
             setBackgroundResource(tv.resourceId)
             setOnClickListener { if (tab != selected) open(a, tab) }
         }
-        // Trois onglets de même largeur : appli de contrôle parental pure, sans télécommande
+        // Quatre onglets de même largeur : contrôle parental pur, sans télécommande ; l'Activité a le sien
         pill.addView(item(Tab.HOME, R.drawable.ic_house, "Maison"), LinearLayout.LayoutParams(0, -1, 1f))
         pill.addView(item(Tab.KIDS, R.drawable.ic_shield, "Enfants"), LinearLayout.LayoutParams(0, -1, 1f))
+        pill.addView(item(Tab.ACTIVITY, R.drawable.ic_stats, "Activité"), LinearLayout.LayoutParams(0, -1, 1f))
         pill.addView(item(Tab.SETTINGS, R.drawable.ic_settings, "Réglages"), LinearLayout.LayoutParams(0, -1, 1f))
         frame.addView(pill, FrameLayout.LayoutParams(-1, Ui.dp(c, 72), Gravity.BOTTOM).apply {
             setMargins(Ui.dp(c, 14), 0, Ui.dp(c, 14), Ui.dp(c, 14))
