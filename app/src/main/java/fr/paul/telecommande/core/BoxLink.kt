@@ -107,8 +107,8 @@ object BoxLink {
                         // TV allumée mais appli Box arrêtée (arrêt forcé, accessibilité coupée…) : le parent est prévenu
                         val refused = fr.paul.telecommande.shared.OutageWatch.isRefused(e)
                         if (refused) backoff = minOf(backoff, 15_000L)
-                        // Téléphone ou tablette d'un enfant muet à son adresse : il a peut-être changé d'adresse sur le Wi-Fi
-                        if (dev.isChildDevice && !refused && ++misses % 3 == 0 && relocate(ctx, dev)) backoff = 1_000L
+                        // Écran muet à son adresse (TV, téléphone ou tablette d'un enfant) : il a peut-être changé d'adresse sur le Wi-Fi
+                        if (!refused && ++misses % 3 == 0 && relocate(ctx, dev)) backoff = 1_000L
                         if (outage.failure(refused, System.currentTimeMillis())) {
                             DiagLog.log("BOX", "${dev.name} allumé(e) mais l'appli de protection ne répond plus depuis 2 min : alerte au parent")
                             notifyInfo(ctx, dev, "Protection coupée sur ${dev.name}", if (dev.isChildDevice)
@@ -213,9 +213,10 @@ object BoxLink {
         }
     }
 
-    /** Appareil d'un enfant retrouvé sur le Wi-Fi par son empreinte (annoncée par l'appli), à une nouvelle adresse. */
+    /** Écran retrouvé sur le Wi-Fi par son empreinte (annoncée par l'appli de la TV ou de l'enfant), à une nouvelle adresse. */
     private suspend fun relocate(ctx: Context, d: Device): Boolean {
-        val f = runCatching { Discovery(ctx).children(4_000) }.getOrDefault(emptyList())
+        if (d.boxFp.isBlank()) return false
+        val f = runCatching { if (d.isChildDevice) Discovery(ctx).children(4_000) else Discovery(ctx).boxes(4_000) }.getOrDefault(emptyList())
             .firstOrNull { it.fp.isNotBlank() && it.fp == d.boxFp && it.host != d.host } ?: return false
         val store = DeviceStore(ctx)
         val cur = store.get(d.id) ?: return false

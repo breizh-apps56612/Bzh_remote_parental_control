@@ -60,6 +60,16 @@ object FamilySync {
     fun shared(r: BoxRules): JSONObject = JSONObject()
         .put("profiles", JSONArray().apply { r.profiles.forEach { put(it.toJson()) } })
         .put("schedule", schedule(r).put("rev", r.scheduleRev))
+        .put("removed", JSONObject().apply { r.removedProfiles.forEach { (k, v) -> put(k, v) } })
+
+    /** Écran de la famille (TV, tablette partagée) : il porte tous les enfants. Le téléphone d'un enfant ne porte que lui. */
+    fun isFamilyScreen(r: BoxRules) = r.defaultProfile.isBlank() || r.profiles.count { !it.unlimited } > 1
+
+    /** Retraits gardés : les 64 plus récents, 90 jours au plus. */
+    private fun prune(m: MutableMap<String, Long>, now: Long) {
+        m.entries.removeAll { now > 0 && it.value in 1 until now - 90 * DAY_MS }
+        if (m.size > 64) m.entries.sortedBy { it.value }.take(m.size - 64).forEach { m.remove(it.key) }
+    }
 
     /**
      * Côté téléphone du parent, juste avant d'enregistrer des règles modifiées : chaque profil changé (et les horaires
@@ -73,23 +83,49 @@ object FamilySync {
         }
         after.scheduleRev = if (sameSchedule(before, after)) maxOf(before.scheduleRev, after.scheduleRev)
             else maxOf(now, before.scheduleRev + 1, after.scheduleRev + 1)
+        // Enfant retiré : daté, pour que les autres écrans le retirent aussi (et ne le rendent pas à celui-ci)
+        before.removedProfiles.forEach { (k, v) -> if ((after.removedProfiles[k] ?: 0L) < v) after.removedProfiles[k] = v }
+        before.profiles.filter { b -> after.profiles.none { it.id == b.id } && b.id.isNotBlank() }
+            .forEach { after.removedProfiles[it.id] = maxOf(now, it.rev + 1) }
+        // Enfant ajouté (ou rajouté) : il l'emporte sur un ancien retrait du même id
+        after.profiles.forEach { p -> after.removedProfiles[p.id]?.let { t -> if (before.profiles.none { it.id == p.id }) { p.rev = maxOf(p.rev, t + 1, now) } } }
+        after.removedProfiles.keys.removeAll { k -> after.profiles.any { it.id == k && it.rev > (after.removedProfiles[k] ?: 0L) } }
+        prune(after.removedProfiles, now)
     }
 
     /**
-     * Côté appareil : profils et horaires reçus d'un autre appareil de la famille. Seuls les enfants déjà présents ici
-     * sont mis à jour (chaque appareil garde ses enfants), et seulement si la version reçue est plus récente et différente.
-     * Renvoie les nouvelles règles (numéro de version à poser par l'appelant), ou null si rien ne change.
+     * Côté appareil : profils et horaires reçus d'un autre appareil de la famille. Un enfant déjà présent ici est mis à
+     * jour si la version reçue est plus récente et différente. Sur un écran de la famille ([isFamilyScreen] : TV, tablette
+     * partagée), un enfant nouveau est ajouté et un enfant retiré par le parent est retiré ; le téléphone d'un enfant ne
+     * porte que lui. Renvoie les nouvelles règles (numéro de version à poser par l'appelant), ou null si rien ne change.
      */
     fun adopt(local: BoxRules, shared: JSONObject?): BoxRules? {
         shared ?: return null
         val a = shared.optJSONArray("profiles")
         val incoming = if (a == null) emptyList() else (0 until minOf(a.length(), 32)).mapNotNull { a.optJSONObject(it)?.let(Profile::fromJson) }
         var changed = false
+        val family = isFamilyScreen(local)
+        // Retraits reçus : gardés ici aussi (pour les relayer), le plus récent gagne
+        val removed = HashMap(local.removedProfiles)
+        shared.optJSONObject("removed")?.let { m ->
+            m.keys().asSequence().take(64).forEach { k -> val t = m.optLong(k); if (k.isNotBlank() && k.length <= 64 && t > (removed[k] ?: 0L)) removed[k] = t }
+        }
         val profiles = local.profiles.map { p ->
             val r = incoming.firstOrNull { it.id.isNotBlank() && it.id == p.id }
             if (r != null && r.rev > p.rev && content(r) != content(p)) { changed = true; r } else p
+        }.filter { p ->
+            // Retiré par le parent après sa dernière modification ; jamais l'enfant fixé sur cet appareil
+            val gone = family && p.id != local.defaultProfile && (removed[p.id] ?: 0L) > p.rev
+            if (gone) changed = true
+            !gone
         }.toMutableList()
-        var out = local.copy(profiles = profiles)
+        if (family) incoming.forEach { r ->
+            if (r.id.isNotBlank() && profiles.none { it.id == r.id } && r.rev >= (removed[r.id] ?: -1L) + 1 && profiles.size < 32) {
+                profiles += r; changed = true
+            }
+        }
+        if (removed != local.removedProfiles) changed = true
+        var out = local.copy(profiles = profiles, removedProfiles = removed.toMutableMap())
         val s = shared.optJSONObject("schedule")
         val sRev = s?.optLong("rev") ?: 0L
         if (s != null && sRev > local.scheduleRev) {

@@ -126,7 +126,12 @@ data class BoxRules(
      * Révision des horaires de la famille (temps par jour, couvre-feu, plage des règles, durée d'une demande) :
      * partagés entre la TV et les appareils des enfants, les plus récents gagnent ([FamilySync]).
      */
-    var scheduleRev: Long = 0
+    var scheduleRev: Long = 0,
+    /**
+     * Enfants retirés par le parent (id → heure du retrait) : les autres écrans de la famille les retirent aussi,
+     * et ne les reprennent pas d'un écran qui ne le sait pas encore ([FamilySync]).
+     */
+    var removedProfiles: MutableMap<String, Long> = mutableMapOf()
 ) {
     /** Profil appliqué d'office à l'allumage, ou null s'il faut demander « Qui regarde ? ». */
     fun startProfile(): Profile? = defaultProfile.takeIf { it.isNotBlank() }?.let { id -> profiles.firstOrNull { it.id == id } }
@@ -162,6 +167,7 @@ data class BoxRules(
             .put("unknownPolicy", unknownPolicy)
             .put("allowedPrograms", org.json.JSONArray().apply { allowedPrograms.forEach { put(it.toJson()) } })
             .put("defaultProfile", defaultProfile).put("scheduleRev", scheduleRev)
+            .put("removedProfiles", JSONObject().apply { removedProfiles.forEach { (k, v) -> put(k, v) } })
     }
 
     companion object {
@@ -186,7 +192,9 @@ data class BoxRules(
                 o.optString("unknownPolicy", "ask").takeIf { it in setOf("allow", "ask", "block") } ?: "ask",
                 o.optJSONArray("allowedPrograms")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(AllowedProgram::fromJson) }.take(500).toMutableList() } ?: mutableListOf(),
                 o.optString("defaultProfile").take(64),
-                o.optLong("scheduleRev").coerceAtLeast(0)
+                o.optLong("scheduleRev").coerceAtLeast(0),
+                o.optJSONObject("removedProfiles")?.let { m -> m.keys().asSequence().filter { it.isNotBlank() && it.length <= 64 }.take(64)
+                    .associateWith { m.optLong(it).coerceAtLeast(0) }.toMutableMap() } ?: mutableMapOf()
             )
         }
     }

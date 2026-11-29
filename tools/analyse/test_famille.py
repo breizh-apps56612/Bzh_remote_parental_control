@@ -240,6 +240,30 @@ except Exception as e:
     r = {"ok": False, "error": str(e)}
 verdict(not r.get("ok"), "Famille : synchro refusée à un appareil hors famille", r.get("error", "")[:60], json.dumps(r)[:120])
 
+# ---------- 4b. Enfant ajouté sur la TV : il arrive sur la tablette partagée, et son retrait aussi ----------
+v = appel("enfant", "get_rules").get("rules", {})
+appel("enfant", "set_rules", rules=dict(v, defaultProfile="", version=v.get("version", 0) + 1), base=v.get("version", 0))   # tablette partagée
+v = appel("tv", "get_rules").get("rules", {})
+zoe = {"id": "zoe", "name": "Zoé", "emoji": "🦄", "dailyTotalMin": 45, "rev": int(time.time() * 1000)}
+appel("tv", "set_rules", rules=dict(v, profiles=[leo("tv"), zoe], version=v.get("version", 0) + 1), base=v.get("version", 0))
+appel("tv", "set_family", members=[{"fp": fp_enfant, "name": "Tablette de Léo", "host": "10.0.2.2", "port": 7366}])   # échange tout de suite
+a_zoe = lambda: any(p.get("id") == "zoe" for p in appel("enfant", "get_rules").get("rules", {}).get("profiles", []))
+fin = time.time() + 25
+while time.time() < fin and not a_zoe(): time.sleep(1)
+verdict(a_zoe(), "Famille : enfant ajouté sur la TV, présent sur la tablette", "Zoé reçue sans « À qui est cet appareil ? »",
+        "tablette : %s" % [p.get("id") for p in appel("enfant", "get_rules").get("rules", {}).get("profiles", [])])
+v = appel("tv", "get_rules").get("rules", {})
+appel("tv", "set_rules", rules=dict(v, profiles=[leo("tv")], removedProfiles={"zoe": int(time.time() * 1000)},
+                                     version=v.get("version", 0) + 1), base=v.get("version", 0))
+appel("tv", "set_family", members=[{"fp": fp_enfant, "name": "Tablette de Léo", "host": "10.0.2.2", "port": 7366}])
+fin = time.time() + 25
+while time.time() < fin and a_zoe(): time.sleep(1)
+verdict(not a_zoe(), "Famille : enfant retiré sur la TV, retiré de la tablette", "", "Zoé toujours sur la tablette")
+
+journal_tv = appel("tv", "box_log", max=400_000).get("log", "")
+verdict("Annoncée sur le Wi-Fi" in journal_tv, "Famille : la TV s'annonce sur le Wi-Fi", "retrouvée par son empreinte si son adresse change",
+        "pas d'annonce au journal de la TV")
+
 # ---------- 5. Appareil retiré de la famille : chacun reprend son propre temps ----------
 appel("enfant", "set_family", members=[])
 st, seul = attendre("enfant", lambda s: not (s.get("family") or {}).get("members") and usage("enfant", s).get("family", 0) == 0, 10)

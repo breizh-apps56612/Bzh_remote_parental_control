@@ -30,6 +30,8 @@ class Discovery(private val context: Context) {
     companion object {
         /** Service annoncé par l'appli Contrat parental Enfant (même valeur que EnfantServer.SERVICE_TYPE). */
         const val CHILD_SERVICE = "_contratenfant._tcp."
+        /** Service annoncé par l'appli de la TV (même valeur que Server.SERVICE_TYPE de l'appli Box). */
+        const val BOX_SERVICE = "_contrattv._tcp."
     }
 
 
@@ -227,6 +229,16 @@ class Discovery(private val context: Context) {
         return try {
             runCatching { mdns(durationMs, CHILD_SERVICE) }.getOrDefault(emptyList())
                 .map { it.copy(type = DeviceType.ENFANT, name = it.name.removeSuffix(" (Android TV)").substringAfter(" · ").ifBlank { "Appareil d'enfant" }) }
+        } finally { runCatching { lock?.release() } }
+    }
+
+    /** TV avec l'appli de protection, annoncées sur le Wi-Fi avec leur empreinte (appli TV 1.5.0 et plus). */
+    suspend fun boxes(durationMs: Long = 4000): List<Found> {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val lock = wifi?.createMulticastLock("telecommande-tv")?.apply { setReferenceCounted(false); runCatching { acquire() } }
+        return try {
+            runCatching { mdns(durationMs, BOX_SERVICE) }.getOrDefault(emptyList())
+                .map { it.copy(name = it.name.removeSuffix(" (Android TV)").substringAfter(" · ").ifBlank { "TV" }) }
         } finally { runCatching { lock?.release() } }
     }
 

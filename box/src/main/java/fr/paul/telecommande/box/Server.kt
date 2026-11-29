@@ -84,6 +84,7 @@ class Server(private val guard: GuardService) {
                     ss.bind(InetSocketAddress(BoxProtocol.PORT))
                     ss.needClientAuth = true
                     socket = ss
+                    announce()
                     while (running) {
                         val c = ss.accept() as SSLSocket
                         val ip = c.inetAddress?.hostAddress ?: "?"
@@ -114,6 +115,37 @@ class Server(private val guard: GuardService) {
         runCatching { pushExec.shutdown() }
         runCatching { socket?.close() }
         subscribers.forEach { runCatching { it.close() } }
+        withdraw()
+    }
+
+    // ---------- Annonce sur le Wi-Fi (mDNS) : le téléphone du parent retrouve la TV quand son adresse change ----------
+
+    @Volatile private var announced: android.net.nsd.NsdManager.RegistrationListener? = null
+
+    private fun announce() {
+        if (announced != null) return
+        val nsd = guard.getSystemService(android.content.Context.NSD_SERVICE) as? android.net.nsd.NsdManager ?: return
+        val info = android.net.nsd.NsdServiceInfo().apply {
+            serviceName = "Contrat parental TV · ${android.os.Build.MODEL ?: "TV"}".take(60)
+            serviceType = SERVICE_TYPE
+            port = BoxProtocol.PORT
+            // Empreinte de la TV : retrouvée par le téléphone (et les appareils des enfants) même à une nouvelle adresse
+            runCatching { setAttribute("fp", BoxProtocol.fingerprint(store.identity().second)) }
+        }
+        val l = object : android.net.nsd.NsdManager.RegistrationListener {
+            override fun onServiceRegistered(i: android.net.nsd.NsdServiceInfo) { BoxLog.log("RÉSEAU", "Annoncée sur le Wi-Fi : ${i.serviceName}") }
+            override fun onRegistrationFailed(i: android.net.nsd.NsdServiceInfo, code: Int) { BoxLog.log("RÉSEAU", "Annonce sur le Wi-Fi refusée ($code)"); announced = null }
+            override fun onServiceUnregistered(i: android.net.nsd.NsdServiceInfo) {}
+            override fun onUnregistrationFailed(i: android.net.nsd.NsdServiceInfo, code: Int) {}
+        }
+        announced = l
+        runCatching { nsd.registerService(info, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, l) }.onFailure { announced = null }
+    }
+
+    private fun withdraw() {
+        val l = announced ?: return
+        announced = null
+        runCatching { (guard.getSystemService(android.content.Context.NSD_SERVICE) as android.net.nsd.NsdManager).unregisterService(l) }
     }
 
     /** Attend (au plus [ms]) que les événements en file soient partis, avant une coupure de la protection. */
@@ -215,6 +247,8 @@ class Server(private val guard: GuardService) {
 
     companion object {
         @Volatile private var current: Server? = null
+        /** Service annoncé par la TV sur le Wi-Fi (même valeur que Discovery.BOX_SERVICE dans l'appli du parent). */
+        const val SERVICE_TYPE = "_contrattv._tcp."
         const val MAX_UNTRUSTED = 3
         const val MAX_ACTIVE = 24
         const val MAX_PER_IP = 6

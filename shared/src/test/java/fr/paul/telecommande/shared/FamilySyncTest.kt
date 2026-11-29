@@ -36,12 +36,12 @@ class FamilySyncTest {
     }
 
     @Test fun adoptNewerProfileOnlyForKnownChildren() {
-        val tablet = BoxRules(enabled = true, profiles = mutableListOf(leo(60, 10)), requestMinutes = 15)
+        val tablet = BoxRules(enabled = true, profiles = mutableListOf(leo(60, 10)), requestMinutes = 15, defaultProfile = "leo")
         val tv = BoxRules(profiles = mutableListOf(leo(45, 20), Profile(id = "zoe", name = "Zoé", rev = 99)), bedtimeEnabled = true,
             bedtimeStart = 20 * 60, scheduleRev = 50, requestMinutes = 30)
         val out = FamilySync.adopt(tablet, FamilySync.shared(tv))
         assertNotNull(out)
-        assertEquals(1, out!!.profiles.size)               // Zoé n'utilise pas la tablette : pas ajoutée
+        assertEquals(1, out!!.profiles.size)               // tablette de Léo : Zoé n'y est pas ajoutée
         assertEquals(45, out.profiles[0].dailyTotalMin)
         assertEquals(20L, out.profiles[0].rev)
         assertTrue(out.bedtimeEnabled)
@@ -51,6 +51,31 @@ class FamilySyncTest {
         assertTrue(out.enabled)                            // l'interrupteur de l'appareil n'est pas touché
         assertNull(FamilySync.adopt(out, FamilySync.shared(tv)))   // déjà à jour : rien
         assertNull(FamilySync.adopt(tv, FamilySync.shared(out)))   // plus ancien : rien
+    }
+
+    @Test fun newChildReachesSharedScreensAndRemovalFollows() {
+        val tv = BoxRules(profiles = mutableListOf(leo(60, 10)))
+        val tablet = BoxRules(enabled = true, profiles = mutableListOf(leo(60, 10)))      // tablette partagée
+        val leoPhone = BoxRules(enabled = true, profiles = mutableListOf(leo(60, 10)), defaultProfile = "leo")
+        // Le parent ajoute Zoé sur la TV
+        val tv2 = BoxRules.fromJson(tv.toJson()).apply { profiles += Profile(id = "zoe", name = "Zoé") }
+        FamilySync.stamp(tv, tv2, 2_000)
+        val tab2 = FamilySync.adopt(tablet, FamilySync.shared(tv2))!!
+        assertEquals(listOf("leo", "zoe"), tab2.profiles.map { it.id })
+        assertNull(FamilySync.adopt(leoPhone, FamilySync.shared(tv2)))    // le téléphone de Léo ne porte que Léo
+        // Puis il retire Zoé : la tablette la retire aussi, et ne la rend pas à la TV
+        val tv3 = BoxRules.fromJson(tv2.toJson()).apply { profiles.removeAll { it.id == "zoe" } }
+        FamilySync.stamp(tv2, tv3, 3_000)
+        assertTrue(tv3.removedProfiles.containsKey("zoe"))
+        val tab3 = FamilySync.adopt(tab2, FamilySync.shared(tv3))!!
+        assertEquals(listOf("leo"), tab3.profiles.map { it.id })
+        assertFalse(FamilySync.adopt(tv3, FamilySync.shared(tab2))?.profiles.orEmpty().any { it.id == "zoe" })
+        // Zoé rajoutée plus tard : elle revient partout
+        val tv4 = BoxRules.fromJson(tv3.toJson()).apply { profiles += Profile(id = "zoe", name = "Zoé") }
+        FamilySync.stamp(tv3, tv4, 4_000)
+        assertTrue(FamilySync.adopt(tab3, FamilySync.shared(tv4))!!.profiles.any { it.id == "zoe" })
+        // Survit à l'aller-retour JSON
+        assertEquals(tv3.removedProfiles, BoxRules.fromJson(tv3.toJson()).removedProfiles)
     }
 
     @Test fun scheduleValuesAreChecked() {
