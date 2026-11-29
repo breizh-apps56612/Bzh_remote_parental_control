@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import boxcli  # noqa: E402  (client de test du dépôt)
 
 PH = os.environ.get("PH", "emulator-5554")
+ADB_TV = os.environ.get("ADB_TV", "emulator-5556")
 APPAREILS = {
     "tv": (os.environ.get("TV", "127.0.0.1:7363"), os.environ.get("ID_TV", "")),
     "enfant": (os.environ.get("ENFANT", "127.0.0.1:7365"), os.environ.get("ID_ENFANT", "")),
@@ -94,6 +95,12 @@ def appli_test(apps, preferees):
     return next((a for a in preferees if a in apps), next((a for a in apps if not a.startswith("fr.paul") and "settings" not in a), None))
 
 
+def reveiller():
+    """Écrans allumés pendant la famille : un appareil en veille n'échange qu'au réveil (voulu), le banc attendrait."""
+    adb(ADB_TV, "input", "keyevent", "KEYCODE_WAKEUP")
+    sh("input", "keyevent", "KEYCODE_WAKEUP"); sh("svc", "power", "stayon", "true")
+
+
 def capture(serie, nom):
     chemin = os.path.join(os.environ.get("CAPTURES", "."), nom + ".png")
     try:
@@ -104,9 +111,10 @@ def capture(serie, nom):
 
 def vitrine():
     """Captures du site : Léo a regardé la TV puis pris sa tablette ; les deux affichent le même temps restant."""
-    tv = os.environ.get("ADB_TV", "emulator-5556")
+    tv = ADB_TV
     if not (appel("tv", "status").get("ok") and appel("enfant", "status").get("ok")):
         info("Vitrine", "non faite : la TV ou l'appli enfant n'est pas appairée dans ce passage"); return
+    reveiller()
     fp_tv, fp_enfant = empreinte("tv"), empreinte("enfant")
     now = int(time.time() * 1000)
     leo = {"id": "leo", "name": "Léo", "emoji": "🦖", "dailyTotalMin": 60, "rev": now}
@@ -144,6 +152,7 @@ def vitrine():
     _, qui = attendre("tv", lambda s: (s.get("badge") or {}).get("who"), 15)
     hhmm = adb(tv, "date", "+%H%M") or "1730"
     sh("wm", "size", "1080x1728"); sh("wm", "density", "320")
+    sh("cmd", "overlay", "enable", "com.android.internal.systemui.navbar.gestural")   # barre de gestes, comme une tablette récente
     sh("settings", "put", "global", "sysui_demo_allowed", "1")
     for c in (["enter"], ["clock", "-e", "hhmm", hhmm], ["battery", "-e", "level", "100", "-e", "plugged", "false"],
               ["network", "-e", "wifi", "show", "-e", "level", "4", "-e", "mobile", "hide"], ["notifications", "-e", "visible", "false"]):
@@ -156,7 +165,8 @@ def vitrine():
             "Encore %d min des deux côtés · captures %s" % (minutes(l_tv), ", ".join(noms)),
             "« Qui regarde ? » %s · TV %d ms · tablette %d ms · captures %s" % (qui, l_tv, l_en, noms))
     sh("am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "exit")
-    sh("wm", "size", "reset"); sh("wm", "density", "reset"); sh("input", "keyevent", "KEYCODE_HOME")
+    sh("cmd", "overlay", "enable", "com.android.internal.systemui.navbar.threebutton")
+    sh("wm", "size", "reset"); sh("wm", "density", "reset"); sh("input", "keyevent", "KEYCODE_HOME"); sh("svc", "power", "stayon", "false")
     appel("tv", "set_family", members=[]); appel("enfant", "set_family", members=[])
     regles("enfant", [], enabled=False, defaultProfile=""); regles("tv", [], enabled=False, defaultProfile="")
 
@@ -170,6 +180,7 @@ if not (appel("tv", "status").get("ok") and appel("enfant", "status").get("ok"))
     info("Famille", "non testable : la TV ou l'appli enfant n'est pas appairée dans ce passage")
     sys.exit(0)
 fp_tv, fp_enfant = empreinte("tv"), empreinte("enfant")
+reveiller()
 
 # ---------- 1. Même enfant des deux côtés, puis la famille donnée par le parent ----------
 now = int(time.time() * 1000)
@@ -236,3 +247,4 @@ verdict(seul, "Famille : appareil retiré, son temps ne compte plus", "", "table
 appel("tv", "set_family", members=[])
 regles("enfant", [], enabled=False, defaultProfile="")
 regles("tv", [], enabled=False, defaultProfile="")
+sh("svc", "power", "stayon", "false")

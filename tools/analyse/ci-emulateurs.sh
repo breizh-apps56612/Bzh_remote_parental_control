@@ -424,14 +424,7 @@ fi
 # ---------- 4c. Famille : la TV et la tablette de l'enfant partagent son contrat et son temps du jour, entre elles ----------
 # (les deux applis se joignent par les redirections console : 10.0.2.2:7364 → TV, 10.0.2.2:7366 → appli enfant)
 if cote_tv && cote_enfant && zone famille; then
-sortie=$(ID_TV="$ID" ID_ENFANT="$ID_ENFANT" TV=127.0.0.1:7363 ENFANT=127.0.0.1:7365 PH=$PH timeout 360 python3 -I "$HERE/test_famille.py" 2>&1)
-echo "$sortie" > "$OUT/journaux/test-famille.txt"
-while IFS='|' read -r etat nom detail; do
-  case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
-done <<< "$sortie"
-grep -qE '^(OK|KO|INFO)\|' <<< "$sortie" || ko "Tests de la famille" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
-cap $TV 05-tv-famille
-if [[ ${GITHUB_REF_NAME:-} == vitrine/* ]]; then   # branche vitrine/… : captures du site (captures/vitrine-tv, vitrine-tablette)
+if [[ ${GITHUB_REF_NAME:-} == vitrine/* ]]; then   # branche vitrine/… : captures du site (captures/vitrine-tv, vitrine-tablette), avant le bonus du test
   sortie=$(ADB_TV=$TV ID_TV="$ID" ID_ENFANT="$ID_ENFANT" TV=127.0.0.1:7363 ENFANT=127.0.0.1:7365 PH=$PH CAPTURES="$OUT/captures" \
     timeout 420 python3 -I "$HERE/test_famille.py" vitrine 2>&1)
   echo "$sortie" > "$OUT/journaux/vitrine.txt"
@@ -440,6 +433,13 @@ if [[ ${GITHUB_REF_NAME:-} == vitrine/* ]]; then   # branche vitrine/… : captu
   done <<< "$sortie"
   grep -qE '^(OK|KO|INFO)\|' <<< "$sortie" || ko "Vitrine du site" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
 fi
+sortie=$(ADB_TV=$TV ID_TV="$ID" ID_ENFANT="$ID_ENFANT" TV=127.0.0.1:7363 ENFANT=127.0.0.1:7365 PH=$PH timeout 360 python3 -I "$HERE/test_famille.py" 2>&1)
+echo "$sortie" > "$OUT/journaux/test-famille.txt"
+while IFS='|' read -r etat nom detail; do
+  case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
+done <<< "$sortie"
+grep -qE '^(OK|KO|INFO)\|' <<< "$sortie" || ko "Tests de la famille" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+cap $TV 05-tv-famille
 fi
 
 

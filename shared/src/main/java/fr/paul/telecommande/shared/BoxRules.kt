@@ -229,10 +229,14 @@ object RulesEngine {
 
     fun hhmm(m: Int) = "%02d:%02d".format(m / 60, m % 60)
 
+    /** Temps restant : une minute entamée compte (« Encore 55 min » jusqu'à 54 min 01 s). */
     fun fmt(ms: Long): String {
         val min = ((ms + 59_999) / 60_000).toInt()
         return if (min < 60) "$min min" else if (min % 60 == 0) "${min / 60} h" else "${min / 60} h ${"%02d".format(min % 60)}"
     }
+
+    /** Temps utilisé : minutes pleines, pour que temps utilisé + temps restant affichés fassent la limite. */
+    fun fmtUsed(ms: Long): String = fmt(ms - ms % 60_000)
 
     private val DAY_NAMES = listOf("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim.")
     fun daysLabel(days: Int): String = when (days and AppRule.ALL_DAYS) {
