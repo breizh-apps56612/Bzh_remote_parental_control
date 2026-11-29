@@ -1,0 +1,14 @@
+{
+  "phone": {
+    "versionCode": 212,
+    "notes": "Recette : icône orange, pour la distinguer de l'appli normale."
+  },
+  "box": {
+    "versionCode": 181,
+    "notes": "Recette : icône orange, pour la distinguer de l'appli normale."
+  },
+  "enfant": {
+    "versionCode": 5,
+    "notes": "Recette : icône orange, pour la distinguer de l'appli normale."
+  }
+}

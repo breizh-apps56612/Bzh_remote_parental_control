@@ -18,8 +18,8 @@ android {
         minSdk = 23          // Android 6.0+ : téléphones et tablettes
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
-        versionCode = 4
-        versionName = "1.0.3-simple"
+        versionCode = 5
+        versionName = "1.0.4-simple"
     }
 
     // Recette : icône orange (src/recette/res remplace le fond de l'icône et la bannière de src/main)
