@@ -10,7 +10,8 @@ plantages) passe toujours dès qu'une partie (téléphone ou TV) est testée.
 
 Zones TV : code-parent, multi (plusieurs téléphones), accueil (Qui regarde ?, pastille, vraies touches),
 protection (contournements par l'enfant), activite (détail des séances). Zones téléphone : menus, theme,
-appuis (appuis au hasard). Site : site. « tout » : tout (changement du banc lui-même ou de la compilation).
+appuis (appuis au hasard). Appli enfant (téléphone ou tablette d'un enfant, sur l'émulateur téléphone) : enfant.
+Site : site. « tout » : tout (changement du banc lui-même ou de la compilation).
 
 À chaque nouvelle fonction ou nouveau fichier : ajouter sa ligne dans la carte (et son test dans ci-emulateurs.sh).
 """
@@ -19,9 +20,11 @@ import sys
 
 TV = {"code-parent", "multi", "accueil", "protection", "activite"}
 TEL = {"menus", "theme", "appuis"}
-TOUT = TV | TEL | {"site"}
+ENFANT = {"enfant"}
+TOUT = TV | TEL | ENFANT | {"site"}
 A = "app/src/main/java/fr/paul/telecommande/"
 B = "box/src/main/java/fr/paul/telecommande/box/"
+E = "enfant/src/main/java/fr/paul/telecommande/enfant/"
 S = "shared/src/main/java/fr/paul/telecommande/shared/"
 
 # (motif, zones) — « socle-tv » / « socle-tel » : seulement le socle de cette partie ; aucune zone : rien à tester
@@ -33,8 +36,9 @@ CARTE = [
     (r"tools/analyse/test_code_parent\.py$", {"code-parent"}),
     (r"tools/analyse/test_multi_telephones\.py$", {"multi"}),
     (r"tools/analyse/test_contournement\.py$", {"protection"}),
-    (r"tools/analyse/boxcli\.py$", {"socle-tv", "code-parent", "multi", "activite"}),
-    (r"tools/analyse/lire_code\.py$", {"socle-tv", "multi"}),   # lecture du code d'appairage sur les captures
+    (r"tools/analyse/boxcli\.py$", {"socle-tv", "code-parent", "multi", "activite", "enfant"}),
+    (r"tools/analyse/lire_code\.py$", {"socle-tv", "multi", "enfant"}),   # lecture du code d'appairage sur les captures
+    (r"tools/analyse/test_enfant\.py$", {"enfant"}),
     (r"tools/analyse/site_navigateurs\.py$", {"site"}),
     # veille de nuit seulement (stress, tous les Android, tour des écrans, missive) : rien de ciblé
     (r"tools/analyse/(stress\.sh|matrice\.py|matrice-lib\.sh|tour\.py|tour\.sh|missive\.py)$", set()),
@@ -53,17 +57,20 @@ CARTE = [
     (r"box/build\.gradle\.kts$", {"socle-tv"}),   # le plus souvent : numéro de version
     (r"box/src/main/(AndroidManifest\.xml|res/xml/)", {"socle-tv", "protection"}),
     (r"box/src/main/res/", {"socle-tv", "accueil"}),
-    # --- Code commun (téléphone + TV) ---
-    (S + r"(Spake2|SelfSignedCert|BoxProtocol)\.kt$", {"socle-tv", "socle-tel", "multi"}),
-    (S + r"PhonePins\.kt$", {"code-parent", "multi"}),
-    (S + r"RulesSync\.kt$", {"multi"}),
-    (S + r"(ClockGuard|Guards|OutageWatch)\.kt$", {"protection"}),
-    (S + r"(BoxRules|Contract|Programs|RulesAdvisor)\.kt$", {"protection", "multi", "menus"}),
-    (S + r"Updater\.kt$", {"socle-tv", "socle-tel"}),
-    (r"shared/build\.gradle\.kts$", {"socle-tv", "socle-tel"}),
+    # --- Appli enfant (téléphone ou tablette d'un enfant) : une seule zone, toute l'appli ---
+    (E, {"enfant"}),
+    (r"enfant/", {"enfant"}),
+    # --- Code commun (téléphone + TV + appli enfant) ---
+    (S + r"(Spake2|SelfSignedCert|BoxProtocol)\.kt$", {"socle-tv", "socle-tel", "multi", "enfant"}),
+    (S + r"PhonePins\.kt$", {"code-parent", "multi", "enfant"}),
+    (S + r"RulesSync\.kt$", {"multi", "enfant"}),
+    (S + r"(ClockGuard|Guards|OutageWatch)\.kt$", {"protection", "enfant"}),
+    (S + r"(BoxRules|Contract|Programs|RulesAdvisor)\.kt$", {"protection", "multi", "menus", "enfant"}),
+    (S + r"Updater\.kt$", {"socle-tv", "socle-tel", "enfant"}),
+    (r"shared/build\.gradle\.kts$", {"socle-tv", "socle-tel", "enfant"}),
     (r"shared/src/test/", set()),   # tests JUnit du code commun : passent dans le build Android
     # --- Téléphone ---
-    (A + r"ui/(SettingsActivity|AdminMenu|MainActivity|AuroraNav|HomeOverviewActivity|Tour|HelpActivity|Premium|Ui|Motion|TileSheet|SegmentBar)\.kt$", {"menus", "theme", "appuis"}),
+    (A + r"ui/(SettingsActivity|AdminMenu|MainActivity|AuroraNav|HomeOverviewActivity|Tour|HelpActivity|Premium|Ui|Motion|TileSheet|SegmentBar|ChildDevices)\.kt$", {"menus", "theme", "appuis"}),
     (A + r"(ui/(RemoteActivity|TouchpadView|KeyboardSheet|MouseHold|BtMouseActivity|VestelSetup)\.kt|drivers/|youtube/|service/|core/(BtMouse|DriverHub|Discovery|AppCatalog|AppIcons)\.kt)", {"theme", "appuis"}),
     (A + r"ui/(ParentAuth|PinApproveActivity|PinResetActivity|RequestApproveActivity|ProgramApproveActivity)\.kt$", {"code-parent", "appuis"}),
     (A + r"(core/(BoxClient|BoxLink|BoxSession|PhoneIdentity|ApkServer)|ui/(BoxPairing|InstallBoxActivity))\.kt$", {"socle-tv", "multi", "appuis"}),
@@ -77,7 +84,7 @@ CARTE = [
     # --- Hors carte : tous les tests de son appli ---
     (r"app/", TEL | {"hors-carte"}),
     (r"box/", TV | {"hors-carte"}),
-    (r"shared/", TV | TEL | {"hors-carte"}),
+    (r"shared/", TV | TEL | ENFANT | {"hors-carte"}),
 ]
 
 
@@ -108,16 +115,17 @@ def main():
         zones = set(TOUT) | {"socle-tv", "socle-tel"}
     tv = bool(zones & (TV | {"socle-tv"}))
     tel = bool(zones & (TEL | {"socle-tel"}))
+    enfant = bool(zones & ENFANT)
     site = "site" in zones
     liste = " ".join(sorted(z for z in zones if not z.startswith("socle"))) or "aucune"
     if tout:
         liste = "tout"
     if sortie:
         with open(sortie, "a", encoding="utf-8") as o:
-            o.write("zones=%s\ntv=%d\ntel=%d\nsite=%d\n" % (liste if liste != "aucune" else "socle", tv, tel, site))
+            o.write("zones=%s\ntv=%d\ntel=%d\nenfant=%d\nsite=%d\n" % (liste if liste != "aucune" else "socle", tv, tel, enfant, site))
     texte = ["## Tests ciblés : ce qui sera testé", ""]
-    texte.append("- Partie TV : **%s** · partie téléphone : **%s** · site : **%s**" % (
-        "oui" if tv else "non", "oui" if tel else "non", "oui" if site else "non"))
+    texte.append("- Partie TV : **%s** · partie téléphone : **%s** · appli enfant : **%s** · site : **%s**" % (
+        "oui" if tv else "non", "oui" if tel else "non", "oui" if enfant else "non", "oui" if site else "non"))
     texte.append("- Zones : **%s** (+ le socle de chaque partie testée : installation, démarrage, sécurité, appairage, plantages)" % liste)
     if fichiers and not tout:
         texte += ["", "| Fichier modifié | Zones |", "|---|---|"] + lignes[:200]

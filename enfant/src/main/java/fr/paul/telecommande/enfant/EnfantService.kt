@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -56,6 +57,8 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
     private var warnedDay = 0L
     private val labels = HashMap<String, String>()
     private var exempt: Set<String> = emptySet()
+    /** Appels, SMS, réveil : jamais recouverts (voir [SystemApps.comms]). */
+    private var comms: Set<String> = emptySet()
     private var lastActive: Boolean? = null
 
     private val tick = object : Runnable {
@@ -130,7 +133,8 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
         clock.observe(System.currentTimeMillis(), SystemClock.elapsedRealtime(), autoTime())
         store.setClockOffset(clock.offsetMs)
         log = UsageLog.get(this)
-        exempt = SystemApps.exempt(this)
+        comms = SystemApps.comms(this)
+        exempt = SystemApps.exempt(this, comms)
         if (::server.isInitialized) server.stop()   // service reconnecté sans être détruit : pas de second serveur
         server = EnfantServer(this, this).also { it.start() }
         runCatching { unregisterReceiver(screenReceiver) }
@@ -317,6 +321,13 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
             sessionPkg = counted
         } else if (sessionId >= 0) log.extend(sessionId, now)
 
+        // Un appel sonne, l'enfant appelle, écrit un SMS ou coupe son réveil : rien ne le recouvre, même au couvre-feu
+        if (inCall() || (pkg != null && pkg in comms)) {
+            if (overlays.blockVisible || overlays.whoVisible || overlays.pinVisible) EnfantLog.log("APPEL", "Fenêtres de protection retirées : ${pkg?.let { label(it) } ?: "appel en cours"}")
+            overlays.yieldToCalls(); lastBlockPkg = null
+            return
+        }
+
         // Tablette partagée : « Qui utilise la tablette ? » dès le déverrouillage
         if (pkg != null && allRules.enabled && profile == null && shared(allRules)) {
             if (!overlays.whoVisible && !overlays.pinVisible) {
@@ -356,6 +367,12 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
             Verdict.Allowed -> Unit
         }
     }
+
+    /** Un appel téléphonique sonne ou est en cours (mode audio du téléphone, lisible sans aucune autorisation). */
+    private fun inCall(): Boolean = runCatching {
+        val m = (getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode
+        m == AudioManager.MODE_RINGTONE || m == AudioManager.MODE_IN_CALL || (Build.VERSION.SDK_INT >= 30 && m == AudioManager.MODE_CALL_SCREENING)
+    }.getOrDefault(false)
 
     private fun usage(pkg: String, now: Long, allRules: BoxRules, profile: Profile?): UsageContext {
         val day = Stats.startOfDay(now)
@@ -622,7 +639,9 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
             "set_profile" -> {
                 val id = req.optString("id").ifBlank { null }
                 EnfantLog.log("PROFIL", (store.rules().profiles.firstOrNull { it.id == id }?.name ?: "aucun") + " choisi depuis $phoneName")
-                store.setActiveProfile(id); lastBlockPkg = null; main.post { evaluate() }
+                store.setActiveProfile(id); lastBlockPkg = null
+                if (id != null) overlays.hideWho()   // choisi depuis le téléphone du parent : « Qui utilise la tablette ? » se referme
+                main.post { evaluate() }
                 JSONObject().put("ok", true)
             }
             "diag" -> JSONObject().put("ok", true).put("events", JSONArray(store.diag()))

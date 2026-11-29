@@ -6,6 +6,8 @@
 #
 # Entrées (variables d'environnement) :
 #   APK_PHONE, APK_BOX   chemins des APK à tester (obligatoires)
+#   APK_ENFANT           APK de l'appli enfant (Contrat parental Enfant) : testée sur l'émulateur téléphone, après la
+#                        partie téléphone (facultatif : sans lui, pas de partie enfant)
 #   API_PHONE, API_TV    niveaux d'API des émulateurs (défaut 30)
 #   OUT                  dossier des résultats (défaut ./emu-resultats) : resume.md, captures/, journaux/
 #   CIBLE                les-deux (défaut, banc normal) | telephone | tv : un seul émulateur (banc « Tous les Android »,
@@ -13,6 +15,7 @@
 #   ZONES                zones à tester, séparées par des espaces (tools/analyse/zones.py) ; « tout » (défaut) = tout.
 #                        Le socle (installation, démarrage, sécurité et appairage, plantages) passe toujours.
 #   PARTIE_TEL, PARTIE_TV 0 pour sauter la partie téléphone ou TV (tests ciblés) ; les deux émulateurs démarrent quand même
+#   PARTIE_ENFANT        0 pour sauter la partie appli enfant
 #   APPUIS               nombre d'appuis au hasard sur le téléphone (défaut 600 ; 200 pour les tests ciblés)
 #   VIDEO, STRESS        vidéo du passage (défaut 1) ; stress test complet (défaut 0, veille de nuit seulement)
 # Code de sortie : 0 si tout est vert, 1 sinon.
@@ -29,11 +32,13 @@ RESUME=$OUT/resume.md; ECHECS=0
 CIBLE=${CIBLE:-les-deux}
 cote_tel() { [ "$CIBLE" != tv ] && [ "${PARTIE_TEL:-1}" = 1 ]; }          # partie téléphone de ce passage
 cote_tv()  { [ "$CIBLE" != telephone ] && [ "${PARTIE_TV:-1}" = 1 ]; }   # partie TV de ce passage
+cote_enfant() { [ "$CIBLE" != tv ] && [ "${PARTIE_ENFANT:-1}" = 1 ] && [ -n "${APK_ENFANT:-}" ]; }   # appli enfant (émulateur téléphone)
 ZONES=" ${ZONES:-tout} "
 zone() { [[ $ZONES == *" tout "* || $ZONES == *" $1 "* ]]; }   # zone à tester dans ce passage (tests ciblés)
 APPUIS=${APPUIS:-600}
 api_num() { local a=${1%%[.-]*}; echo "${a:-0}"; }   # « 37.0 » → 37
 export ID=${RUNNER_TEMP:-/tmp}/id-test BOX=127.0.0.1:7363   # certificat du téléphone de test : créé pour ce run, hors des résultats publiés
+ID_ENFANT=${RUNNER_TEMP:-/tmp}/id-enfant; PKG_EN=fr.paul.telecommande.enfant   # appli enfant : autre certificat de test, port 7365
 
 ok()   { echo "| ✅ | $1 | ${2:-} |" >> "$RESUME"; echo "OK   $1 ${2:-}"; }
 ko()   { echo "| ❌ | $1 | ${2:-} |" >> "$RESUME"; echo "ECHEC $1 ${2:-}"; ECHECS=$((ECHECS+1)); }
@@ -95,10 +100,8 @@ timeout 20 adb -s $TV shell appops set $PKG_TV GET_USAGE_STATS allow
 timeout 20 adb -s $TV logcat -c
 timeout 60 adb -s $TV shell monkey -p $PKG_TV -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1
 fi
-if cote_tel; then
-timeout 20 adb -s $PH logcat -c
-timeout 60 adb -s $PH shell monkey -p $PKG_PH -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-fi
+{ cote_tel || cote_enfant; } && timeout 20 adb -s $PH logcat -c
+cote_tel && timeout 60 adb -s $PH shell monkey -p $PKG_PH -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 [ "${VIDEO:-1}" = 1 ] && video_debut "$OUT/videos"   # vidéo de tout le passage, téléphone et TV
 sleep 8
 cote_tv && { cap $TV 01-tv-demarrage; vivant $TV $PKG_TV && ok "Appli Box lancée" || ko "Appli Box lancée"; }
@@ -181,14 +184,57 @@ cap $PH 03-telephone-apres-monkey
 fi
 }   # fin de la partie téléphone
 
+# ---------- 4b. Appli enfant (Contrat parental Enfant 1.0.0) : sur l'émulateur téléphone, après la partie téléphone ----------
+# (la partie téléphone lit ses écrans avec uiautomator, qui suspendrait le service d'accessibilité de l'appli enfant)
+partie_enfant() {
+if [ "$(api_num "$API_PHONE")" -lt 23 ]; then info "Appli enfant" "non testable : elle demande Android 6 ou plus récent"; return; fi
+installer $PH "$APK_ENFANT" "$API_PHONE" "Installation appli enfant"
+if [ -n "$AAPT" ]; then
+  be=$(timeout 60 "$AAPT" dump badging "$APK_ENFANT" 2>/dev/null)
+  [[ $be == *"application-label:'Contrat parental Enfant'"* ]] && ok "Nom de l'appli enfant" "Contrat parental Enfant" || ko "Nom de l'appli enfant" "attendu : Contrat parental Enfant"
+  timeout 60 "$AAPT2" dump resources "$APK_ENFANT" 2>/dev/null | grep -A6 "drawable/ic_launcher$" | grep -q "anydpi-v26" && ok "Icône adaptative enfant" "Android 8+" || ko "Icône adaptative enfant" "icône adaptative absente"
+fi
+# Protection activée comme le ferait le parent (Réglages › Accessibilité), accès aux statistiques d'utilisation accordé
+timeout 20 adb -s $PH shell settings put secure enabled_accessibility_services $PKG_EN/.EnfantService
+timeout 20 adb -s $PH shell settings put secure accessibility_enabled 1
+timeout 20 adb -s $PH shell appops set $PKG_EN GET_USAGE_STATS allow
+timeout 60 adb -s $PH shell monkey -p $PKG_EN -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 6; cap $PH e01-enfant-accueil
+vivant $PH $PKG_EN && ok "Appli enfant lancée" || ko "Appli enfant lancée"
+timeout 20 adb -s $PH forward tcp:7365 tcp:7363 >/dev/null    # 127.0.0.1:7365 ici : vu par l'appli comme venant de 127.0.0.1
+timeout 20 adb -s $PH emu redir add tcp:7366:7363 >/dev/null  # 127.0.0.1:7366 ici : vu comme un autre appareil (10.0.2.2)
+for i in $(seq 1 20); do timeout 5 bash -c '</dev/tcp/127.0.0.1/7365' 2>/dev/null && break; sleep 3; done
+sortie=$(ID="$ID_ENFANT" BOX=127.0.0.1:7365 AUTRE=127.0.0.1:7366 PH=$PH OUT="$OUT" timeout 600 python3 -I "$HERE/test_enfant.py" 2>&1)
+echo "$sortie" > "$OUT/journaux/test-enfant.txt"
+while IFS='|' read -r etat nom detail; do
+  case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
+done <<< "$sortie"
+grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests de l'appli enfant" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+# Appuis au hasard sur l'appli enfant (le test a coupé les règles) : ni plantage ni blocage
+m=$OUT/journaux/monkey-enfant.txt
+timeout 240 adb -s $PH shell monkey -p $PKG_EN -s 4242 --throttle 150 --pct-syskeys 0 --pct-appswitch 0 \
+  --ignore-crashes --ignore-timeouts --ignore-security-exceptions -v 150 > "$m" 2>&1
+if grep -qE "(CRASH|NOT RESPONDING): fr\.paul|ANR in fr\.paul" "$m"; then ko "150 appuis au hasard sur l'appli enfant" "$(grep -m2 -oE "(CRASH|NOT RESPONDING): fr\.paul[^ ]*|Reason: .*" "$m" | tr '\n' ' ' | cut -c1-160) — voir journaux/monkey-enfant.txt"
+elif ! grep -q "Monkey finished" "$m"; then ko "150 appuis au hasard sur l'appli enfant" "interrompus avant la fin : voir journaux/monkey-enfant.txt"
+else ok "150 appuis au hasard sur l'appli enfant" "graine 4242"; fi
+sleep 2; cap $PH e10-enfant-fin
+vivant $PH $PKG_EN && ok "Appli enfant toujours en marche" || ko "Appli enfant toujours en marche" "arrêtée après les appuis au hasard"
+}   # fin de la partie enfant
+
 # Banc normal : la partie téléphone tourne EN MÊME TEMPS que la partie TV (≈ 3 min de gagnées). Ses lignes vont dans un
 # résumé à part, recollé à la fin ; ses échecs sont comptés via un fichier (un sous-shell ne modifie pas ECHECS).
 TEL_PID=
-if cote_tel; then
+if cote_tel || cote_enfant; then
   if [ "$CIBLE" = les-deux ]; then
-    ( RESUME="$OUT/.resume-telephone.md"; ECHECS=0; : > "$RESUME"; partie_telephone; echo "$ECHECS" > "$OUT/.echecs-telephone" ) &
+    ( RESUME="$OUT/.resume-telephone.md"; ECHECS=0; : > "$RESUME"
+      if cote_tel; then partie_telephone; fi
+      if cote_enfant; then partie_enfant; fi
+      echo "$ECHECS" > "$OUT/.echecs-telephone" ) &
     TEL_PID=$!
-  else partie_telephone; fi
+  else
+    if cote_tel; then partie_telephone; fi
+    if cote_enfant; then partie_enfant; fi
+  fi
 fi
 
 if cote_tv; then
@@ -375,7 +421,7 @@ if [ "${STRESS:-0}" = 1 ]; then
 fi
 
 # ---------- 6. Plantages ----------
-for d in $(cote_tel && echo $PH) $(cote_tv && echo $TV); do
+for d in $( { cote_tel || cote_enfant; } && echo $PH) $(cote_tv && echo $TV); do
   n=$([ $d = $PH ] && echo telephone || echo tv)
   timeout 30 adb -s $d logcat -d -b crash > "$OUT/journaux/plantages-$n.txt" 2>/dev/null
   # Journal limité aux applis testées (les émulateurs ne contiennent aucune donnée personnelle)
@@ -389,7 +435,7 @@ for d in $(cote_tel && echo $PH) $(cote_tv && echo $TV); do
   else ok "Aucun plantage ($n)" "$([ -n "$autres" ] && echo "(plantages hors de nos applis, dans l’émulateur : $autres)")"; fi
 done
 
-rm -rf "$ID" "$ID-b" "$ID-c"   # la clé du téléphone de test ne quitte jamais le runner
+rm -rf "$ID" "$ID-b" "$ID-c" "$ID_ENFANT"   # les clés des téléphones de test ne quittent jamais le runner
 echo >> "$RESUME"; [ $ECHECS = 0 ] && echo "**Tout est vert.**" >> "$RESUME" || echo "**$ECHECS vérification(s) en échec.**" >> "$RESUME"
 [ "${KEEP:-0}" = 1 ] || emu_arreter   # KEEP=1 : on garde les émulateurs (session en direct)
 [ $ECHECS = 0 ]

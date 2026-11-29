@@ -164,7 +164,7 @@ class ContractActivity : AppCompatActivity() {
         val c = this
         nav.visibility = View.GONE
         h.addView(Premium.heroText(c, "Le contrat de ${profile.name}", 26f, bold = true), Ui.lp(c, 18))
-        h.addView(Premium.heroText(c, "Vous fixez les règles, à votre façon. La TV les applique, et l'appli vous aide à les faire évoluer.", 14.5f, soft = true), Ui.lp(c, 8))
+        h.addView(Premium.heroText(c, "Vous fixez les règles, à votre façon. ${device.words.La} les applique, et l'appli vous aide à les faire évoluer.", 14.5f, soft = true), Ui.lp(c, 8))
         val pick = Ui.group(c)
         content.addView(pick, Ui.lp(c, 18))
         Ui.addRow(pick, Ui.row(c, "📜", "Créer un contrat", "5 phrases à compléter, puis tout se règle d'un geste. Environ 2 minutes.", "Conseillé") { next() })
@@ -262,9 +262,9 @@ class ContractActivity : AppCompatActivity() {
     private fun child(h: LinearLayout) {
         val c = this
         h.addView(Premium.heroText(c, "Montrer le contrat à ${profile.name} ?", 24f, bold = true), Ui.lp(c, 16))
-        h.addView(Premium.heroText(c, "Sur la TV, ${profile.name} verra ses règles expliquées simplement et pourra appuyer sur « J'ai compris ».", 14f, soft = true), Ui.lp(c, 6))
+        h.addView(Premium.heroText(c, (if (device.isChildDevice) "Sur son appareil" else "Sur la TV") + ", ${profile.name} verra ses règles expliquées simplement et pourra appuyer sur « J'ai compris ».", 14f, soft = true), Ui.lp(c, 6))
         val yn = Ui.group(c)
-        Ui.addRow(yn, Ui.checkRow(c, "Oui, sur la TV", "Pour qu'il comprenne les règles. Il le verra la prochaine fois qu'il regarde.", showChild) { showChild = true; render() })
+        Ui.addRow(yn, Ui.checkRow(c, if (device.isChildDevice) "Oui, sur son appareil" else "Oui, sur la TV", "Pour qu'il comprenne les règles. Il le verra la prochaine fois " + (if (device.isChildDevice) "qu'il l'utilise." else "qu'il regarde."), showChild) { showChild = true; render() })
         Ui.addRow(yn, Ui.checkRow(c, "Non", "Le contrat reste sur votre téléphone.", !showChild) { showChild = false; render() })
         content.addView(yn, Ui.lp(c, 18))
         val card = Ui.card(c)
@@ -286,8 +286,8 @@ class ContractActivity : AppCompatActivity() {
         BoxLink.stage(this, device, rules)
         lifecycleScope.launch {
             when (BoxLink.push(this@ContractActivity, device, rules)) {
-                BoxLink.SendResult.Sent -> Ui.toast(this@ContractActivity, "Contrat de ${p.name} envoyé à la TV")
-                BoxLink.SendResult.Offline -> Ui.toast(this@ContractActivity, "TV injoignable : le contrat partira dès qu'elle répondra")
+                BoxLink.SendResult.Sent -> Ui.toast(this@ContractActivity, "Contrat de ${p.name} envoyé à ${device.words.la}")
+                BoxLink.SendResult.Offline -> Ui.toast(this@ContractActivity, if (device.isChildDevice) "Appareil injoignable : le contrat partira dès qu'il répondra" else "TV injoignable : le contrat partira dès qu'elle répondra")
                 BoxLink.SendResult.Conflict -> Unit
             }
             finish()

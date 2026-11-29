@@ -80,6 +80,15 @@ class EnfantOverlays(private val ctx: Context) {
         }
     }
 
+    /**
+     * Bouton choisi d'office au clavier (tablette avec clavier, télécommande, Switch Access) : pris dès la première
+     * touche, sans changer le toucher (un seul appui suffit toujours).
+     */
+    private fun View.defaultFocus() {
+        if (android.os.Build.VERSION.SDK_INT >= 26) isFocusedByDefault = true
+        post { requestFocus() }
+    }
+
     private fun LinearLayout.add(v: View, top: Int = 0, width: Int = -1) =
         addView(v, LinearLayout.LayoutParams(width, -2).apply { topMargin = dp(top) })
 
@@ -120,7 +129,7 @@ class EnfantOverlays(private val ctx: Context) {
                 add(card, 26)
                 if (onCall != null) add(EnfantUi.button(ctx, "📞  Appeler un parent", Style.TEXT) { onCall() }, 18)
                 add(EnfantUi.body(ctx, "Appeler, les SMS et le réveil restent toujours possibles.", 13f, center = true), 6)
-                post { first?.requestFocus() }
+                first?.defaultFocus()
             }
         }
     }
@@ -277,7 +286,7 @@ class EnfantOverlays(private val ctx: Context) {
                 background = EnfantUi.round(ctx, EnfantUi.NIGHT, 28); setPadding(dp(24), dp(24), dp(24), dp(22))
             }
             c.addView(EnfantUi.label(ctx, "Appairage avec le téléphone du parent", EnfantUi.NIGHT_SOFT))
-            val t = EnfantUi.title(ctx, shown, 44f, Color.WHITE, center = true).apply { letterSpacing = 0.08f }
+            val t = EnfantUi.title(ctx, shown, 52f, Color.WHITE, center = true).apply { letterSpacing = 0.08f }
             c.addView(t, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
             c.addView(EnfantUi.body(ctx, "Tapez ce code dans l'appli Contrat parental du téléphone du parent. Ne le donnez à personne d'autre.", 14f, EnfantUi.NIGHT_SOFT, center = true),
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -345,6 +354,7 @@ class EnfantOverlays(private val ctx: Context) {
 
     private val who = Page("« Qui utilise la tablette ? »")
     val whoVisible get() = who.visible
+    fun hideWho() = ui { who.close() }
 
     fun showWhoUses(profiles: List<Profile>, info: (Profile) -> String?, needsPin: (Profile) -> Boolean,
                     cancelable: Boolean, onPick: (Profile) -> Unit) = ui {
@@ -374,7 +384,7 @@ class EnfantOverlays(private val ctx: Context) {
                     if (first == null) first = row
                 }
                 add(EnfantUi.body(ctx, "Chacun a son propre temps d'écran. Passer d'un enfant à l'autre demande le code parent.", 13f), 18)
-                post { first?.requestFocus() }
+                first?.defaultFocus()
             }
         }
     }
@@ -392,7 +402,7 @@ class EnfantOverlays(private val ctx: Context) {
                 if (body.isNotBlank()) add(EnfantUi.body(ctx, body, 17f, center = true), 10)
                 val ok = EnfantUi.button(ctx, "J'arrive !", Style.PRIMARY) { message.close(); onOk() }
                 add(ok, 28)
-                post { ok.requestFocus() }
+                ok.defaultFocus()
             }
         }
     }
@@ -416,7 +426,7 @@ class EnfantOverlays(private val ctx: Context) {
                 val ok = EnfantUi.button(ctx, "J'ai compris", Style.PRIMARY) { contract.close(); onOk() }
                 add(ok, 22)
                 add(EnfantUi.button(ctx, "J'ai une question", Style.SOFT) { contract.close(); onQuestion() }, 10)
-                post { ok.requestFocus() }
+                ok.defaultFocus()
             }
         }
     }
@@ -433,6 +443,12 @@ class EnfantOverlays(private val ctx: Context) {
     /** État des fenêtres, pour le téléphone du parent et le banc de test. */
     fun state(): JSONObject = JSONObject().put("block", blockVisible).put("pin", pinVisible).put("who", whoVisible)
         .put("pairing", pairingVisible).put("message", messageVisible).put("contract", contractVisible).put("timer", timerVisible)
+
+    /** Un appel sonne (ou l'enfant appelle, écrit un SMS, coupe son réveil) : les fenêtres qui couvrent l'écran s'effacent. */
+    fun yieldToCalls() = ui {
+        listOf(block, who, message, contract).forEach { it.close() }
+        pinId?.let { id -> pin.close(); pinId = null; pinRefused = null; onPinClosed?.invoke(id) }
+    }
 
     fun hideAll() = ui {
         listOf(block, pin, who, message, contract).forEach { it.close() }

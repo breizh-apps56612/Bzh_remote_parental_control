@@ -38,8 +38,8 @@ class PinApproveActivity : AppCompatActivity() {
                 val why = r.exceptionOrNull()
                 Ui.toast(this@PinApproveActivity, when {
                     ok -> "Validé sur ${device.name} ✓"
-                    why is fr.paul.telecommande.core.RemoteException -> why.message ?: "Refusé par la TV"
-                    else -> "TV injoignable"
+                    why is fr.paul.telecommande.core.RemoteException -> why.message ?: "Refusé par ${device.words.la}"
+                    else -> "${device.words.nom} injoignable"
                 })
                 finish()
             }
@@ -50,14 +50,14 @@ class PinApproveActivity : AppCompatActivity() {
         val appCtx = applicationContext
         fun tellTvRefused() = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             val r = runCatching { BoxClient.of(appCtx, device).call("pin_failed", JSONObject().put("id", id)) }
-            DiagLog.log("PARENTAL", "Code faux pour « $title » (demande $id) : ${if (r.isSuccess) "signalé à la TV" else "TV injoignable"}")
+            DiagLog.log("PARENTAL", "Code faux pour « $title » (demande $id) : ${if (r.isSuccess) "signalé à ${device.words.la}" else "${device.words.nom} injoignable"}")
         }
         fun withPin() = Ui.askPinCode(this, "${device.name} : $title", cancel = { if (!done) finish() }, wrong = { tellTvRefused() }) { approve() }
 
         val canBio = ParentAuth.available(this)
 
         lifecycleScope.launch {
-            BoxLink.pinClosed.collect { closed -> if (closed == id && !done) { Ui.toast(this@PinApproveActivity, "Le pavé a été fermé sur la TV"); finish() } }
+            BoxLink.pinClosed.collect { closed -> if (closed == id && !done) { Ui.toast(this@PinApproveActivity, "Le pavé a été fermé ${device.words.sur}"); finish() } }
         }
 
         fun biometric() = ParentAuth.prompt(this, "Code parent pour ${device.name}", title, onOk = { approve() },
@@ -79,7 +79,7 @@ class PinApproveActivity : AppCompatActivity() {
         box.addView(Ui.text(c, "${device.name} demande le code parent", 19f).apply {
             typeface = Ui.bold; gravity = android.view.Gravity.CENTER }, Ui.lp(c, 16))
         box.addView(Ui.text(c, "« $title »", 16f).apply { gravity = android.view.Gravity.CENTER }, Ui.lp(c, 8))
-        box.addView(Ui.text(c, "Validez ici : l'enfant ne voit rien sur la TV.", 13.5f, muted = true).apply { gravity = android.view.Gravity.CENTER }, Ui.lp(c, 6))
+        box.addView(Ui.text(c, "Validez ici : l'enfant ne voit rien ${device.words.sur}.", 13.5f, muted = true).apply { gravity = android.view.Gravity.CENTER }, Ui.lp(c, 6))
         box.addView(Ui.button(c, if (canBio) "Valider avec l'empreinte" else "Taper le code parent", primary = true) {
             dialog?.setOnCancelListener(null); dialog?.dismiss(); if (canBio) biometric() else withPin()
         }, android.widget.LinearLayout.LayoutParams(-1, Ui.dp(c, 54)).apply { topMargin = Ui.dp(c, 22) })

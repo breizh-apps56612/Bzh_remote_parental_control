@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Banc : appli « Contrat parental Enfant » (téléphone ou tablette d'un enfant) sur l'émulateur téléphone.
+
+Prérequis (ci-emulateurs.sh, partie enfant) : appli enfant installée, protection activée (accessibilité), et
+  BOX=127.0.0.1:7365 → port 7363 de l'émulateur (adb forward : vu par l'appli comme venant de 127.0.0.1)
+  AUTRE=127.0.0.1:7366 → port 7363 de l'émulateur (redirection console : vu comme un autre appareil, 10.0.2.2)
+  ID = dossier du certificat du téléphone de test (créé ici, effacé par le banc), PH = émulateur, OUT = résultats.
+Affiche une ligne par vérification : « OK|nom|détail », « KO|nom|détail » ou « INFO|nom|détail ».
+
+Les écrans de l'appli sont lus par le protocole (« status » → overlays) et jamais avec uiautomator : il suspendrait
+le service d'accessibilité de l'appli (vu avec l'appli Box le 28/11/2026). Les boutons se pressent au clavier :
+un toucher neutre remet l'écran en mode tactile, puis Entrée prend le bouton choisi d'office et Entrée l'appuie.
+"""
+import hashlib, json, os, socket, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import boxcli, lire_code  # noqa: E402  (outils du dépôt : téléphone de test, lecture du code d'appairage)
+
+PH = os.environ.get("PH", "emulator-5554")
+OUT = os.environ.get("OUT", ".")
+AUTRE = os.environ.get("AUTRE", "127.0.0.1:7366")
+PKG = "fr.paul.telecommande.enfant"
+PIN = "1234"
+boxcli.ensure_id()
+
+
+def ligne(etat, nom, detail=""):
+    print("%s|%s|%s" % (etat, nom, str(detail).replace("|", "/").replace("\n", " ")[:170]), flush=True)
+
+
+def ok(n, d=""): ligne("OK", n, d)
+def ko(n, d=""): ligne("KO", n, d)
+def info(n, d=""): ligne("INFO", n, d)
+def verdict(cond, n, d_ok="", d_ko=""): ok(n, d_ok) if cond else ko(n, d_ko)
+
+
+def adb(*a, t=30):
+    try: return subprocess.run(["adb", "-s", PH, *a], capture_output=True, timeout=t).stdout
+    except subprocess.TimeoutExpired: return b""
+
+
+def sh(*a, t=30): return adb("shell", *a, t=t).decode(errors="replace").replace("\r", "").strip()
+
+
+def touche(*k):
+    for x in k: sh("input", "keyevent", "KEYCODE_" + x); time.sleep(0.6)
+
+
+def bouton_par_defaut():
+    """Presse le bouton choisi d'office de la fenêtre affichée (« Demander… », « J'arrive ! »…)."""
+    sh("input", "tap", "5", "300"); time.sleep(0.8)   # marge de gauche : aucun bouton, l'écran repasse en tactile
+    touche("ENTER", "ENTER")                          # 1re : prend le bouton choisi d'office ; 2e : l'appuie
+
+
+def capture(nom):
+    p = os.path.join(OUT, "captures", nom + ".png")
+    with open(p, "wb") as f: f.write(adb("exec-out", "screencap", "-p"))
+    return p
+
+
+def appel(cmd, **p):
+    try: return boxcli.call(cmd, **p)
+    except Exception as e: return {"ok": False, "error": "%s" % e}
+
+
+def ecrans(s): return s.get("overlays") or {}
+
+
+def attendre(cond, delai=15.0):
+    """Interroge l'appli jusqu'à ce que [cond](status) soit vrai. Renvoie (status, vrai/faux)."""
+    fin, s = time.time() + delai, {}
+    while time.time() < fin:
+        s = appel("status")
+        try:
+            if s.get("ok") and cond(s): return s, True
+        except Exception: pass
+        time.sleep(0.8)
+    return s, False
+
+
+def ouvrir(pkg): sh("monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1", t=60)
+
+
+def vivant():   # pidof absent des vieux Android : liste des processus en secours
+    return bool(sh("pidof", PKG)) or any(l.split()[-1:] == [PKG] for l in sh("ps", "-A").splitlines() + sh("ps").splitlines())
+
+
+def regles(**r):
+    base = {"enabled": True, "protectSettings": True, "requestMinutes": 15, "graceMin": 0, "stillThereMin": 0, "showTimer": True}
+    base.update(r)
+    v = appel("get_rules").get("rules", {}).get("version", 0)
+    return appel("set_rules", rules=dict(base, version=v + 1), base=v)
+
+
+# ---------- 1. Sécurité avant appairage ----------
+try:
+    s, _ = boxcli.conn(False); f = s.makefile("rwb")
+    f.write(b'{"id":"1","cmd":"status"}\n'); f.flush(); rep = f.readline()
+    verdict(not rep, "Enfant : connexion sans certificat refusée", "", "réponse : %s" % rep[:80])
+except Exception as e:
+    ok("Enfant : connexion sans certificat refusée", str(e)[:60])
+r = appel("status")
+verdict(not r.get("ok"), "Enfant : téléphone inconnu refusé", r.get("error", "")[:80], json.dumps(r)[:120])
+
+# ---------- 2. Appairage avec le code affiché sur l'appareil de l'enfant ----------
+r = appel("pair_start")
+verdict(r.get("ok") and r.get("kind") == "enfant" and r.get("spake"), "Enfant : se présente comme appareil d'enfant (SPAKE2)",
+        r.get("box", ""), json.dumps(r)[:140])
+appaire, faux_fait, code, rp = False, False, "", {}
+for essai in (1, 2, 3):
+    if essai > 1: time.sleep(5.5); appel("pair_start")   # l'appli freine les demandes rapprochées (5 s)
+    time.sleep(3)
+    png = capture("e02-enfant-code-appairage" + ("" if essai == 1 else "-%d" % essai))
+    try: code = lire_code.lire(png)
+    except Exception as e: code = ""; info("Enfant : lecture du code", str(e)[:80])
+    if len(code) != 6: info("Enfant : code illisible, nouvel essai", "essai %d" % essai); continue
+    if not faux_fait:
+        faux_fait = True
+        rf = boxcli.pair("%06d" % ((int(code) + 1) % 1000000))
+        verdict(not rf.get("ok"), "Enfant : mauvais code d'appairage refusé", "", json.dumps(rf)[:120])
+    rp = boxcli.pair(code)
+    if rp.get("ok"): appaire = True; break
+    info("Enfant : code mal lu, nouvel essai", "essai %d (lu : %s)" % (essai, code))
+if not appaire:
+    ko("Enfant : appairage avec le code affiché", "code illisible ou faux après 3 essais (captures e02-*) : tests appairés non faits")
+    sys.exit(0)
+verdict(rp.get("box_prouve_le_code") is True, "Enfant : appairage SPAKE2 avec le code affiché", "l'appareil prouve aussi le code", json.dumps(rp)[:120])
+st, vu = attendre(lambda s: not ecrans(s).get("pairing"), 8)
+verdict(st.get("ok") and st.get("kind") == "enfant", "Enfant : téléphone appairé accepté", "format : %s" % st.get("form"), json.dumps(st)[:140])
+verdict(vu, "Enfant : code d'appairage retiré de l'écran", "", "toujours affiché après l'appairage")
+
+# ---------- 3. Résistance : un autre appareil du Wi-Fi ouvre 12 connexions muettes ----------
+h, p = AUTRE.split(":")
+try:
+    muettes = [socket.create_connection((h, int(p)), timeout=10) for _ in range(12)]
+    time.sleep(2)
+    r = appel("status")
+    verdict(r.get("ok"), "Enfant : parent servi malgré 12 connexions muettes d'un autre appareil", "", json.dumps(r)[:120])
+    for m in muettes: m.close()
+except Exception as e:
+    info("Enfant : connexions muettes", "redirection indisponible : %s" % str(e)[:80])
+try:
+    s, _ = boxcli.conn(); f = s.makefile("rwb")
+    f.write(('{"id":"1","cmd":"status","x":' + "[" * 5000 + "]" * 5000 + "}\n").encode()); f.flush(); f.readline(); s.close()
+except Exception: pass
+time.sleep(2)
+verdict(vivant(), "Enfant : message JSON très imbriqué, appli toujours en marche", "", "appli arrêtée")
+
+# ---------- 4. Appli de test (une vraie appli de l'émulateur), appels jamais dans la liste ----------
+apps = [a.get("pkg") for a in appel("apps").get("apps", [])]
+connues = ["com.android.calculator2", "com.android.calendar", "com.android.gallery3d", "com.android.camera2",
+           "com.android.documentsui", "org.chromium.webview_shell", "com.android.music", "com.android.quicksearchbox"]
+test = next((a for a in connues if a in apps), next((a for a in apps if not a.startswith("fr.paul")), None))
+appels = [a for a in apps if a in ("com.android.dialer", "com.android.messaging", "com.android.deskclock", "com.android.contacts")]
+verdict(not appels, "Enfant : appels, SMS et réveil jamais limités", "absents des applis à régler", "dans la liste : %s" % appels)
+if not test:
+    ko("Enfant : appli de test", "aucune appli ouvrable sur l'émulateur (%d applis)" % len(apps))
+    sys.exit(0)
+info("Enfant : appli de test", "%s (%d applis réglables)" % (test, len(apps)))
+
+# ---------- 5. Couvre-feu : appli bloquée, appels toujours possibles, demande de temps ----------
+hm = sh("date", "+%H:%M")
+try: m = int(hm[:2]) * 60 + int(hm[3:5])
+except ValueError: m = 12 * 60
+r = regles(bedtimeEnabled=True, bedtimeStart=(m - 30) % 1440, bedtimeEnd=(m + 90) % 1440, profiles=[])
+verdict(r.get("ok") and not r.get("conflict"), "Enfant : règles reçues (couvre-feu en cours)", "heure de l'émulateur %s" % hm, json.dumps(r)[:120])
+ouvrir(test)
+st, vu = attendre(lambda s: ecrans(s).get("block"), 15)
+capture("e03-enfant-couvre-feu")
+verdict(vu, "Enfant : couvre-feu, appli bloquée", "écran « C'est l'heure de dormir »", "pas d'écran de blocage : %s" % json.dumps(ecrans(st)))
+if vu:
+    sh("am", "start", "-a", "android.intent.action.DIAL")
+    st, libre = attendre(lambda s: not ecrans(s).get("block") and "dialer" in s.get("pkg", ""), 12)
+    capture("e04-enfant-appel-pendant-couvre-feu")
+    verdict(libre, "Enfant : appels jamais recouverts (couvre-feu)", "appli Téléphone ouverte, écran de blocage retiré",
+            "appli %s, blocage %s" % (st.get("pkg"), ecrans(st).get("block")))
+    touche("HOME"); time.sleep(1)
+    ouvrir(test)
+    st, vu = attendre(lambda s: ecrans(s).get("block"), 15)
+if vu:
+    bouton_par_defaut()   # « Demander 15 min de plus »
+    st, envoyee = attendre(lambda s: len(s.get("pending") or []) > 0, 10)
+    capture("e05-enfant-demande-envoyee")
+    verdict(envoyee, "Enfant : demande de temps envoyée au parent", "depuis l'écran de blocage", "aucune demande en attente")
+    if envoyee:
+        rid = (st.get("pending") or [{}])[0].get("id", "")
+        r = appel("respond", rid=rid, accept=True, minutes=15)
+        st, rouvert = attendre(lambda s: not ecrans(s).get("block") and s.get("pkg") == test, 12)
+        verdict(r.get("ok") and rouvert, "Enfant : demande acceptée, l'appli se rouvre", "+15 min",
+                "réponse %s, appli %s, blocage %s" % (json.dumps(r)[:60], st.get("pkg"), ecrans(st).get("block")))
+
+# ---------- 6. Paramètres protégés par le code parent ----------
+r = appel("set_pin", pinHash=hashlib.sha256(("telecommande-pin:" + PIN).encode()).hexdigest())
+regles(profiles=[])   # plus de couvre-feu ; Paramètres protégés
+touche("HOME"); time.sleep(1)
+sh("am", "start", "-a", "android.settings.SETTINGS")
+st, pave = attendre(lambda s: ecrans(s).get("pin"), 12)
+capture("e06-enfant-parametres-proteges")
+verdict(pave, "Enfant : Paramètres protégés par le code parent", "pavé affiché", "pas de pavé : %s" % json.dumps(ecrans(st)))
+if pave:
+    touche("0", "0", "0", "0", "ENTER")
+    time.sleep(1.5)
+    pad = appel("pin_pending").get("pad") or {}
+    verdict(ecrans(appel("status")).get("pin") and pad.get("refusedCount", 0) >= 1, "Enfant : code parent faux refusé",
+            pad.get("message", "")[:80], "pavé : %s" % json.dumps(pad)[:100])
+    time.sleep(2.8)   # le message « Code refusé » s'efface
+    touche(*list(PIN), "ENTER")
+    st, ouvert = attendre(lambda s: not ecrans(s).get("pin") and "settings" in s.get("pkg", ""), 10)
+    capture("e07-enfant-parametres-ouverts")
+    verdict(ouvert, "Enfant : code parent juste, Paramètres ouverts", "", "appli %s, pavé %s" % (st.get("pkg"), ecrans(st).get("pin")))
+touche("HOME"); time.sleep(1)
+
+# ---------- 7. Tablette partagée : « Qui utilise la tablette ? » ----------
+regles(profiles=[{"id": "leo", "name": "Léo", "emoji": "🦖", "dailyTotalMin": 60}, {"id": "zoe", "name": "Zoé", "emoji": "🦄", "dailyTotalMin": 45}],
+       defaultProfile="", protectSettings=False)
+ouvrir(test)
+st, qui = attendre(lambda s: ecrans(s).get("who"), 15)
+capture("e08-enfant-qui-utilise")
+verdict(qui, "Enfant : tablette partagée, « Qui utilise la tablette ? »", "", "fenêtre absente : %s" % json.dumps(ecrans(st)))
+if qui:
+    appel("set_profile", id="zoe")
+    st, choisi = attendre(lambda s: not ecrans(s).get("who") and (s.get("profile") or {}).get("id") == "zoe", 10)
+    verdict(choisi, "Enfant : profil choisi depuis le téléphone du parent", "Zoé", "profil %s" % json.dumps(st.get("profile"))[:80])
+
+# ---------- 8. Message du parent ----------
+r = appel("message", emoji="🍽️", title="À table !", text="Le repas est prêt.")
+st, msg = attendre(lambda s: ecrans(s).get("message"), 8)
+capture("e09-enfant-message")
+verdict(msg, "Enfant : message du parent affiché", "« À table ! »", "message absent")
+if msg:
+    bouton_par_defaut()   # « J'arrive ! »
+    st, ferme = attendre(lambda s: not ecrans(s).get("message"), 8)
+    verdict(ferme, "Enfant : « J'arrive ! » referme le message", "", "message toujours affiché")
+
+# ---------- 9. Retour au calme pour la suite du banc ----------
+regles(enabled=False, profiles=[])
+touche("HOME")
+st = appel("status")
+verdict(st.get("ok") and vivant(), "Enfant : appli toujours en marche après les tests", "erreurs rattrapées : %s" % st.get("errorsCaught"), "appli arrêtée")

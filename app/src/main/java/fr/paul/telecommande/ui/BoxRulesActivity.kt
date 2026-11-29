@@ -32,6 +32,8 @@ class BoxRulesActivity : AppCompatActivity() {
     }
 
     private lateinit var device: Device
+    /** Les mots de cet écran : « la TV » ou « l'appareil » (téléphone ou tablette d'un enfant). */
+    private val ecran by lazy { device.words }
     private lateinit var store: ParentalStore
     private lateinit var rules: BoxRules
     private lateinit var root: LinearLayout
@@ -125,7 +127,7 @@ class BoxRulesActivity : AppCompatActivity() {
         var limit = p.dailyTotalMin
         val limitBtn = Ui.button(c, if (limit > 0) "${Usage.format(limit * 60_000L)} par jour" else "Règles générales") {}
         limitBtn.setOnClickListener {
-            pick("Temps de TV par jour", listOf(0, 30, 45, 60, 90, 120, 180), limit) { limit = it; limitBtn.text = if (it > 0) "${Usage.format(it * 60_000L)} par jour" else "Règles générales" }
+            pick("${ecran.Temps} par jour", listOf(0, 30, 45, 60, 90, 120, 180), limit) { limit = it; limitBtn.text = if (it > 0) "${Usage.format(it * 60_000L)} par jour" else "Règles générales" }
         }
         val ageBtn = Ui.button(c, "Âge : " + Ui.ageLabel(p)) {}
         ageBtn.setOnClickListener { Ui.askAge(c, name.text.toString().trim(), p.age()) { a -> p.birthYear = Ui.birthYearFor(a); ageBtn.text = "Âge : $a ans" } }
@@ -162,7 +164,7 @@ class BoxRulesActivity : AppCompatActivity() {
         // ===== Interrupteur principal =====
         val main = Ui.group(c)
         Ui.addRow(main, Ui.switchRow(c, "🛡️", "Contrôle parental",
-            if (rules.enabled) "Activé : la TV applique ces règles, même téléphone éteint." else "Désactivé : la TV n'applique aucune règle.",
+            if (rules.enabled) "Activé : ${ecran.la} applique ces règles, même sans votre téléphone." else "Désactivé : ${ecran.la} n'applique aucune règle.",
             rules.enabled) { rules.enabled = it; save() })
         root.addView(main, Ui.lp(c, 14))
         root.addView(Ui.tile(c, "✨", "Assistant pas à pas", primary = true) {
@@ -172,16 +174,16 @@ class BoxRulesActivity : AppCompatActivity() {
         // ===== L'essentiel =====
         root.addView(section("L'essentiel"), Ui.lp(c, 26))
         val ess = Ui.group(c)
-        Ui.addRow(ess, Ui.row(c, "⏱️", "Temps de TV par jour", "Toutes applis confondues", minutes(rules.dailyTotalMin)) {
-            pick("Temps de TV par jour", listOf(0, 60, 90, 120, 180, 240, 300), rules.dailyTotalMin) { rules.dailyTotalMin = it; save() }
+        Ui.addRow(ess, Ui.row(c, "⏱️", "${ecran.Temps} par jour", "Toutes applis confondues", minutes(rules.dailyTotalMin)) {
+            pick("${ecran.Temps} par jour", listOf(0, 60, 90, 120, 180, 240, 300), rules.dailyTotalMin) { rules.dailyTotalMin = it; save() }
         })
         Ui.addRow(ess, Ui.switchRow(c, "🌙", "Couvre-feu",
-            if (rules.bedtimeEnabled) "De ${RulesEngine.hhmm(rules.bedtimeStart)} à ${RulesEngine.hhmm(rules.bedtimeEnd)}" else "Pas de TV la nuit", rules.bedtimeEnabled) { rules.bedtimeEnabled = it; save() })
+            if (rules.bedtimeEnabled) "De ${RulesEngine.hhmm(rules.bedtimeStart)} à ${RulesEngine.hhmm(rules.bedtimeEnd)}" else if (device.isChildDevice) "Pas d'écran la nuit" else "Pas de TV la nuit", rules.bedtimeEnabled) { rules.bedtimeEnabled = it; save() })
         if (rules.bedtimeEnabled) {
             Ui.addRow(ess, Ui.row(c, "🕘", "Début du couvre-feu", null, RulesEngine.hhmm(rules.bedtimeStart)) { time(rules.bedtimeStart) { rules.bedtimeStart = it; save() } })
             Ui.addRow(ess, Ui.row(c, "🌅", "Fin du couvre-feu", null, RulesEngine.hhmm(rules.bedtimeEnd)) { time(rules.bedtimeEnd) { rules.bedtimeEnd = it; save() } })
         }
-        Ui.addRow(ess, Ui.row(c, "🙋", "Demande de temps depuis la TV", "Durée accordée si vous acceptez", "${rules.requestMinutes} min") {
+        Ui.addRow(ess, Ui.row(c, "🙋", "Demande de temps depuis ${ecran.la}", "Durée accordée si vous acceptez", "${rules.requestMinutes} min") {
             pick("Durée d'une demande", listOf(5, 10, 15, 30, 60), rules.requestMinutes) { rules.requestMinutes = it; save() }
         })
         Ui.addRow(ess, Ui.row(c, "📅", "Quand les règles s'appliquent",
@@ -191,19 +193,25 @@ class BoxRulesActivity : AppCompatActivity() {
         root.addView(ess, Ui.lp(c, 8))
 
         // ===== Qui regarde ? =====
-        root.addView(section("Qui regarde ?"), Ui.lp(c, 26))
-        root.addView(Ui.text(c, "Chaque profil a son propre temps. À l'allumage, la TV demande qui regarde, ou applique un profil par défaut " +
+        val child = device.isChildDevice
+        root.addView(section(if (child) "Qui l'utilise ?" else "Qui regarde ?"), Ui.lp(c, 26))
+        root.addView(Ui.text(c, if (child) "Chaque profil a son propre temps. Sur une tablette partagée, l'appareil demande qui l'utilise à chaque " +
+            "déverrouillage, ou applique un profil par défaut (changeable sur l'appareil : « Changer d'utilisateur »)."
+            else "Chaque profil a son propre temps. À l'allumage, la TV demande qui regarde, ou applique un profil par défaut " +
             "(changeable sur la TV : appli Contrat parental TV > « Changer de profil »).", 13f, muted = true).apply {
             setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), 0) }, Ui.lp(c, 4))
         val prof = Ui.group(c)
         if (rules.profiles.isNotEmpty()) {
             val def = rules.startProfile()
-            Ui.addRow(prof, Ui.row(c, "⏻", "À l'allumage de la TV",
-                def?.let { "Profil par défaut : ${it.emoji} ${it.name}" + if (it.unlimited) " · aucune limite !" else "" } ?: "Demander « Qui regarde ? » à chaque fois",
+            val start = if (child) "Au déverrouillage" else "À l'allumage de la TV"
+            Ui.addRow(prof, Ui.row(c, "⏻", start,
+                def?.let { "Profil par défaut : ${it.emoji} ${it.name}" + if (it.unlimited) " · aucune limite !" else "" }
+                    ?: if (child) "Demander « Qui utilise la tablette ? » à chaque fois" else "Demander « Qui regarde ? » à chaque fois",
                 if (def == null) "Demander" else "Par défaut") {
                 val sheet = TileSheet(c)
-                sheet.show(TileSheet.Page("⏻", "À l'allumage de la TV", "Demander qui regarde, ou appliquer un profil d'office") { sh, col ->
-                    sh.sections(col, TileSheet.Section(null, listOf(TileSheet.Tile("👀", "Demander", "« Qui regarde ? » à chaque allumage" + if (def == null) " · actuel" else "", TileSheet.MINT) {
+                sheet.show(TileSheet.Page("⏻", start, if (child) "Demander qui l'utilise, ou appliquer un profil d'office" else "Demander qui regarde, ou appliquer un profil d'office") { sh, col ->
+                    sh.sections(col, TileSheet.Section(null, listOf(TileSheet.Tile("👀", "Demander",
+                        (if (child) "« Qui l'utilise ? » à chaque déverrouillage" else "« Qui regarde ? » à chaque allumage") + if (def == null) " · actuel" else "", TileSheet.MINT) {
                         sheet.dismiss(); rules.defaultProfile = ""; save() }) + rules.profiles.map { p ->
                         TileSheet.Tile(p.emoji, "Toujours ${p.name}", (if (p.unlimited) "Sans limite" else "Ses règles") + if (def?.id == p.id) " · actuel" else "",
                             if (p.unlimited) TileSheet.AMBER else TileSheet.INDIGO) { sheet.dismiss(); rules.defaultProfile = p.id; save() }
@@ -225,11 +233,11 @@ class BoxRulesActivity : AppCompatActivity() {
         root.addView(prof, Ui.lp(c, 8))
 
         // ===== Applis =====
-        root.addView(section("Applis de la TV"), Ui.lp(c, 26))
+        root.addView(section("Applis ${ecran.de}"), Ui.lp(c, 26))
         val list = Ui.group(c)
         val all = (apps + rules.apps.keys.filter { k -> apps.none { it.first == k } }.map { it to it }).distinctBy { it.first }
             .sortedWith(compareBy({ rules.apps[it.first]?.isDefault ?: true }, { it.second.lowercase() }))
-        if (all.isEmpty()) Ui.addRow(list, Ui.row(c, "📺", "Liste disponible quand la TV est allumée"))
+        if (all.isEmpty()) Ui.addRow(list, Ui.row(c, ecran.emoji, "Liste disponible quand ${ecran.la} est allumé${ecran.e}"))
         all.forEach { (pkg, label) ->
             val r = rules.apps[pkg]
             val icon = runCatching { fr.paul.telecommande.core.AppIcons.icon(c, device.id, pkg) }.getOrNull()
@@ -237,7 +245,37 @@ class BoxRulesActivity : AppCompatActivity() {
         }
         root.addView(list, Ui.lp(c, 8))
 
-        // ===== Programmes =====
+        // ===== Programmes (sur une TV : l'appli Box lit la classification ; rien de tel sur un téléphone) =====
+        if (!child) programs()
+
+        // ===== Confort =====
+        root.addView(section("Confort"), Ui.lp(c, 26))
+        val comfort = Ui.group(c)
+        if (!child) {
+            Ui.addRow(comfort, Ui.switchRow(c, "🎬", "Finir l'épisode", "Attendre la fin de la vidéo avant de couper", rules.graceMin > 0) { rules.graceMin = if (it) 10 else 0; save() })
+            if (rules.graceMin > 0) Ui.addRow(comfort, Ui.row(c, "⏳", "Attente maximale", null, "${rules.graceMin} min") {
+                pick("Attente maximale", listOf(10, 15, 20, 30), rules.graceMin) { rules.graceMin = it; save() }
+            })
+        }
+        Ui.addRow(comfort, Ui.switchRow(c, "⌛", "Sablier à l'écran", "Pendant les 15 dernières minutes", rules.showTimer) { rules.showTimer = it; save() })
+        if (!child) {
+            Ui.addRow(comfort, Ui.switchRow(c, "💤", "« Vous êtes toujours là ? »", "Puis veille si personne ne répond", rules.stillThereMin > 0) { rules.stillThereMin = if (it) 180 else 0; save() })
+            if (rules.stillThereMin > 0) Ui.addRow(comfort, Ui.row(c, "🕒", "Sans toucher la télécommande pendant", null, Usage.format(rules.stillThereMin * 60_000L)) {
+                pick("Sans aucune touche pendant", listOf(60, 90, 120, 180, 240), rules.stillThereMin) { rules.stillThereMin = it; save() }
+            })
+        }
+        root.addView(comfort, Ui.lp(c, 8))
+
+        // ===== Sécurité =====
+        root.addView(section("Sécurité"), Ui.lp(c, 26))
+        val sec = Ui.group(c)
+        Ui.addRow(sec, Ui.switchRow(c, "🔒", "Protéger les Paramètres ${ecran.de}", "Empêche de couper la protection ou de supprimer l'appli", rules.protectSettings) { rules.protectSettings = it; save() })
+        root.addView(sec, Ui.lp(c, 8))
+    }
+
+    /** Programmes (TV seulement) : âge, contenus interdits, sans classification, titres interdits ou toujours autorisés. */
+    private fun programs() {
+        val c = this
         root.addView(section("Programmes"), Ui.lp(c, 26))
         root.addView(Ui.text(c, "La TV lit la classification (7+, -12, 16+…) au clic sur « Lecture » et au début de la lecture.", 13f, muted = true).apply {
             setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), 0) }, Ui.lp(c, 4))
@@ -287,26 +325,6 @@ class BoxRulesActivity : AppCompatActivity() {
                 a.key to (a.title + "  ·  " + (rules.profiles.firstOrNull { it.id == a.profile }?.name ?: "toute la famille")) }, canAdd = false) { remove, _ ->
                 remove?.let { k -> rules.allowedPrograms.removeAll { it.key == k } }; save() } })
         root.addView(prog, Ui.lp(c, 8))
-
-        // ===== Confort =====
-        root.addView(section("Confort"), Ui.lp(c, 26))
-        val comfort = Ui.group(c)
-        Ui.addRow(comfort, Ui.switchRow(c, "🎬", "Finir l'épisode", "Attendre la fin de la vidéo avant de couper", rules.graceMin > 0) { rules.graceMin = if (it) 10 else 0; save() })
-        if (rules.graceMin > 0) Ui.addRow(comfort, Ui.row(c, "⏳", "Attente maximale", null, "${rules.graceMin} min") {
-            pick("Attente maximale", listOf(10, 15, 20, 30), rules.graceMin) { rules.graceMin = it; save() }
-        })
-        Ui.addRow(comfort, Ui.switchRow(c, "⌛", "Sablier à l'écran", "Pendant les 15 dernières minutes", rules.showTimer) { rules.showTimer = it; save() })
-        Ui.addRow(comfort, Ui.switchRow(c, "💤", "« Vous êtes toujours là ? »", "Puis veille si personne ne répond", rules.stillThereMin > 0) { rules.stillThereMin = if (it) 180 else 0; save() })
-        if (rules.stillThereMin > 0) Ui.addRow(comfort, Ui.row(c, "🕒", "Sans toucher la télécommande pendant", null, Usage.format(rules.stillThereMin * 60_000L)) {
-            pick("Sans aucune touche pendant", listOf(60, 90, 120, 180, 240), rules.stillThereMin) { rules.stillThereMin = it; save() }
-        })
-        root.addView(comfort, Ui.lp(c, 8))
-
-        // ===== Sécurité =====
-        root.addView(section("Sécurité"), Ui.lp(c, 26))
-        val sec = Ui.group(c)
-        Ui.addRow(sec, Ui.switchRow(c, "🔒", "Protéger les Paramètres de la TV", "Empêche de couper la protection ou de supprimer l'appli", rules.protectSettings) { rules.protectSettings = it; save() })
-        root.addView(sec, Ui.lp(c, 8))
     }
 
     /** Liste modifiable : toucher un élément propose de le retirer ; « Ajouter » demande un titre ou une chaîne. */

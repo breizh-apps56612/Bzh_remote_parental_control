@@ -110,10 +110,20 @@ class ScreenWords(child: Boolean) {
     @get:JvmName("getCetteMaj") val Cette = if (child) "Cet appareil" else "Cette TV"
     val de = if (child) "de l'appareil" else "de la TV"
     val sur = if (child) "sur l'appareil" else "sur la TV"
+    /** « TV injoignable » / « Appareil injoignable » */
+    val nom = if (child) "Appareil" else "TV"
     /** « temps de TV » / « temps d'écran » */
     val temps = if (child) "temps d'écran" else "temps de TV"
-    /** « regardées » / « utilisées » (heures passées devant l'écran) */
+    @get:JvmName("getTempsMaj") val Temps = if (child) "Temps d'écran" else "Temps de TV"
+    /** « toute la TV » / « tout l'appareil » */
+    val tout = if (child) "tout l'appareil" else "toute la TV"
+    @get:JvmName("getToutMaj") val Tout = if (child) "Tout l'appareil" else "Toute la TV"
+    /** « regardé » / « utilisé », et « regardées » / « utilisées » (heures passées devant l'écran) */
+    val vu = if (child) "utilisé" else "regardé"
     val vues = if (child) "utilisées" else "regardées"
+    /** « Rien de regardé » / « Rien d'utilisé » */
+    val rien = if (child) "Rien d'utilisé" else "Rien de regardé"
+    val emoji = if (child) "📱" else "📺"
     /** Accord au féminin (la TV) : « allumé${e} » */
     val e = if (child) "" else "e"
 }

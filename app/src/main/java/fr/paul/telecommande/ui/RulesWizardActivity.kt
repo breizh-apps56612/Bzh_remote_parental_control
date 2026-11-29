@@ -41,11 +41,15 @@ class RulesWizardActivity : AppCompatActivity() {
         const val EXTRA_CHECK = "check"
     }
 
-    private enum class Step(val title: String, val intro: String) {
-        PROFILES("Qui regarde la TV ?", "Créez un profil par enfant. À l'allumage, la TV demandera qui regarde, et chacun aura son propre temps."),
+    /** Étapes de l'assistant ; [childTitle] et [childIntro] : les mêmes pour le téléphone ou la tablette d'un enfant. */
+    private enum class Step(val title: String, val intro: String, val childTitle: String = title, val childIntro: String = intro) {
+        PROFILES("Qui regarde la TV ?", "Créez un profil par enfant. À l'allumage, la TV demandera qui regarde, et chacun aura son propre temps.",
+            "Qui utilise l'appareil ?", "Un profil par enfant. Sur une tablette partagée, chacun choisit son prénom en la déverrouillant et a son propre temps."),
         WHEN("Quand les règles s'appliquent", "En dehors de ces heures et de ces jours, c'est du temps libre : plus aucune limite."),
-        DAILY("Temps de TV par jour", "Le temps total pendant lequel la TV peut être utilisée chaque jour."),
-        BEDTIME("Couvre-feu", "Pendant le couvre-feu, la TV est interdite. Il s'applique même pendant le temps libre."),
+        DAILY("Temps de TV par jour", "Le temps total pendant lequel la TV peut être utilisée chaque jour.",
+            "Temps d'écran par jour", "Le temps total pendant lequel l'appareil peut être utilisé chaque jour. Les appels et les SMS ne comptent jamais."),
+        BEDTIME("Couvre-feu", "Pendant le couvre-feu, la TV est interdite. Il s'applique même pendant le temps libre.",
+            childIntro = "Pendant le couvre-feu, l'appareil est bloqué (sauf les appels). Il s'applique même pendant le temps libre."),
         APPS("Les applis", "Fixez une limite pour une appli précise, ou bloquez-la. Facultatif."),
         COMFORT("Confort", "Des petites attentions pour que l'arrêt se passe bien."),
         SUMMARY("Tout est prêt ?", "L'assistant a relu vos règles. Corrigez en un geste ce qui ne tient pas, puis activez.")
@@ -74,7 +78,8 @@ class RulesWizardActivity : AppCompatActivity() {
         rules = if (withBox) store.boxRules(device.id).copy(profiles = store.boxRules(device.id).profiles.map { it.copy() }.toMutableList(),
             apps = store.boxRules(device.id).apps.mapValues { it.value.copy() }.toMutableMap())
         else fromPhone(store.rules(device.id))
-        steps = Step.values().filter { withBox || (it != Step.PROFILES && it != Step.APPS && it != Step.COMFORT) }
+        // Téléphone ou tablette d'un enfant : pas d'épisode à finir ni de « Toujours là ? », le sablier reste allumé
+        steps = Step.values().filter { (withBox || (it != Step.PROFILES && it != Step.APPS && it != Step.COMFORT)) && !(device.isChildDevice && it == Step.COMFORT) }
         if (intent.getBooleanExtra(EXTRA_CHECK, false)) index = steps.lastIndex
 
         val c = this
@@ -148,8 +153,9 @@ class RulesWizardActivity : AppCompatActivity() {
                 setPadding(Ui.dp(c, 12), Ui.dp(c, 5), Ui.dp(c, 12), Ui.dp(c, 5))
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(c, 22) })
         }
-        h.addView(Premium.heroText(c, step.title, 34f, bold = true).apply { letterSpacing = -0.02f }, Ui.lp(c, 14))
-        h.addView(Premium.heroText(c, step.intro, 14.5f, soft = true), Ui.lp(c, 8))
+        val child = device.isChildDevice
+        h.addView(Premium.heroText(c, if (child) step.childTitle else step.title, 34f, bold = true).apply { letterSpacing = -0.02f }, Ui.lp(c, 14))
+        h.addView(Premium.heroText(c, if (child) step.childIntro else step.intro, 14.5f, soft = true), Ui.lp(c, 8))
         h.addView(Premium.heroText(c, "Contrôle parental · ${device.name}", 12f, soft = true), Ui.lp(c, 14))
         heroBox.addView(h, LinearLayout.LayoutParams(-1, -2))
         when (step) {
@@ -337,7 +343,7 @@ class RulesWizardActivity : AppCompatActivity() {
             times.addView(timeButton("Début", rules.activeFrom) { rules.activeFrom = it; render() }, LinearLayout.LayoutParams(0, Ui.dp(c, 50), 1f).apply { marginEnd = Ui.dp(c, 8) })
             times.addView(timeButton("Fin", rules.activeTo) { rules.activeTo = it; render() }, LinearLayout.LayoutParams(0, Ui.dp(c, 50), 1f))
             content.addView(times, gap(12))
-            content.addView(Ui.text(c, "À partir de ${RulesEngine.hhmm(rules.activeTo)} : temps libre, plus aucune limite jusqu'à ${RulesEngine.hhmm(rules.activeFrom)}. La TV l'annonce à l'écran.", 13f, muted = true), gap(8))
+            content.addView(Ui.text(c, "À partir de ${RulesEngine.hhmm(rules.activeTo)} : temps libre, plus aucune limite jusqu'à ${RulesEngine.hhmm(rules.activeFrom)}." + if (device.isChildDevice) "" else " La TV l'annonce à l'écran.", 13f, muted = true), gap(8))
         }
         content.addView(Ui.text(c, "Quels jours ?", 16f).apply { typeface = Ui.medium }, gap(22))
         val presets = listOf("Tous les jours" to AppRule.ALL_DAYS, "En semaine" to 0x1F, "Le week-end" to 0x60)
@@ -372,7 +378,7 @@ class RulesWizardActivity : AppCompatActivity() {
         val c = this
         content.addView(choice("Pas de couvre-feu", null, !rules.bedtimeEnabled) { rules.bedtimeEnabled = false; render() }, gap(18))
         val sug = RulesAdvisor.suggestedBedtime(rules)
-        content.addView(choice("Couvre-feu", "La TV est interdite pendant ces heures." + (sug?.let { " Conseillé : ${RulesEngine.hhmm(it)} (âge du plus jeune)." } ?: ""), rules.bedtimeEnabled) {
+        content.addView(choice("Couvre-feu", (if (device.isChildDevice) "L'appareil est bloqué pendant ces heures (sauf les appels)." else "La TV est interdite pendant ces heures.") + (sug?.let { " Conseillé : ${RulesEngine.hhmm(it)} (âge du plus jeune)." } ?: ""), rules.bedtimeEnabled) {
             if (!rules.bedtimeEnabled && sug != null) { rules.bedtimeStart = sug; rules.bedtimeEnd = RulesAdvisor.BEDTIME_END }
             rules.bedtimeEnabled = true; render()
         }, gap(10))
@@ -387,7 +393,7 @@ class RulesWizardActivity : AppCompatActivity() {
     private fun appsStep() {
         val c = this
         val all = (apps + rules.apps.keys.filter { k -> apps.none { it.first == k } }.map { it to it }).distinctBy { it.first }
-        if (all.isEmpty()) { content.addView(Ui.text(c, "Chargement des applis de la TV… (la TV doit être allumée). Vous pouvez passer cette étape.", 14f, muted = true), gap(18)); return }
+        if (all.isEmpty()) { content.addView(Ui.text(c, "Chargement des applis ${device.words.de}… (${device.words.la} doit être allumé${device.words.e}). Vous pouvez passer cette étape.", 14f, muted = true), gap(18)); return }
         val grid = Ui.group(c)
         all.forEach { (pkg, label) ->
             val r = rules.apps[pkg]
@@ -472,7 +478,7 @@ class RulesWizardActivity : AppCompatActivity() {
         val lines = mutableListOf<String>()
         if (withBox) lines += if (rules.profiles.isEmpty()) "👥  Mêmes règles pour tout le monde" else "👥  Profils : " + rules.profiles.joinToString(", ") { "${it.emoji} ${it.name}" }
         lines += "🕘  " + RulesEngine.activeLabel(rules) + if (rules.activeFrom != rules.activeTo || rules.activeDays and AppRule.ALL_DAYS != AppRule.ALL_DAYS) " · temps libre en dehors" else ""
-        lines += "⏱️  " + if (rules.dailyTotalMin > 0) "${Usage.format(rules.dailyTotalMin * 60_000L)} de TV par jour" else "Pas de limite de temps par jour"
+        lines += "⏱️  " + if (rules.dailyTotalMin > 0) "${Usage.format(rules.dailyTotalMin * 60_000L)} " + (if (device.isChildDevice) "d'écran" else "de TV") + " par jour" else "Pas de limite de temps par jour"
         lines += "🌙  " + if (rules.bedtimeEnabled) "Couvre-feu de ${RulesEngine.hhmm(rules.bedtimeStart)} à ${RulesEngine.hhmm(rules.bedtimeEnd)}" else "Pas de couvre-feu"
         if (withBox) {
             val limited = rules.apps.filterValues { !it.isDefault }
@@ -482,7 +488,7 @@ class RulesWizardActivity : AppCompatActivity() {
         val card = Ui.card(c)
         lines.forEachIndexed { i, l -> card.addView(Ui.text(c, l, 15f), Ui.lp(c, if (i == 0) 0 else 12)) }
         content.addView(card, gap(18))
-        content.addView(Ui.text(c, if (withBox) "Les règles sont envoyées à la TV, qui les applique même téléphone éteint." else "Les règles sont appliquées par ce téléphone quand il est sur le même Wi-Fi que la TV.", 13f, muted = true), gap(12))
+        content.addView(Ui.text(c, if (withBox) (if (device.isChildDevice) "Les règles sont envoyées à l'appareil, qui les applique même sans votre téléphone." else "Les règles sont envoyées à la TV, qui les applique même téléphone éteint.") else "Les règles sont appliquées par ce téléphone quand il est sur le même Wi-Fi que la TV.", 13f, muted = true), gap(12))
     }
 
     // ---------- Enregistrement ----------
@@ -493,8 +499,8 @@ class RulesWizardActivity : AppCompatActivity() {
             BoxLink.stage(this, device, rules)
             lifecycleScope.launch {
                 when (BoxLink.push(this@RulesWizardActivity, device, rules)) {
-                    BoxLink.SendResult.Sent -> Ui.toast(this@RulesWizardActivity, "Règles activées sur la TV ✓")
-                    BoxLink.SendResult.Offline -> Ui.toast(this@RulesWizardActivity, "TV injoignable : les règles partiront dès qu'elle répondra")
+                    BoxLink.SendResult.Sent -> Ui.toast(this@RulesWizardActivity, "Règles activées ${device.words.sur} ✓")
+                    BoxLink.SendResult.Offline -> Ui.toast(this@RulesWizardActivity, if (device.isChildDevice) "Appareil injoignable : les règles partiront dès qu'il répondra" else "TV injoignable : les règles partiront dès qu'elle répondra")
                     BoxLink.SendResult.Conflict -> Unit   // message déjà affiché : règles d'un autre téléphone reprises
                 }
                 finish()

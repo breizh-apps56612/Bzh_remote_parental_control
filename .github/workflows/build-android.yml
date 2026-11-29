@@ -42,12 +42,13 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: android
           ANDROID_KEY_ALIAS: androiddebugkey
           ANDROID_KEY_PASSWORD: android
-        run: gradle --no-daemon :shared:test :app:assembleRelease :box:assembleRelease
+        run: gradle --no-daemon :shared:test :app:assembleRelease :box:assembleRelease :enfant:assembleRelease
 
       - name: Renommer les APK
         run: |
           cp app/build/outputs/apk/release/app-release.apk "Telecommande-telephone-${{ github.run_number }}.apk"
           cp box/build/outputs/apk/release/box-release.apk "Telecommande-Box-TV-${{ github.run_number }}.apk"
+          cp enfant/build/outputs/apk/release/enfant-release.apk "Telecommande-Enfant-${{ github.run_number }}.apk"
 
       - name: Publier l'APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

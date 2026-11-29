@@ -86,7 +86,7 @@ class BoxDashboardActivity : AppCompatActivity() {
             today = if (sel != null) c.call("usage", q(Usage.startOfDay(now), now)) else null
             error = null
             if (fr.paul.telecommande.core.AppIcons.stale(this, device.id)) fr.paul.telecommande.core.AppIcons.refresh(this, device)
-            logProgramReport(c)
+            if (!device.isChildDevice) logProgramReport(c)
         }.onFailure { error = it.message }
         render()
     }
@@ -119,6 +119,9 @@ class BoxDashboardActivity : AppCompatActivity() {
         lines.forEach { fr.paul.telecommande.core.DiagLog.log("PROGRAMMES", "${device.name} : " + it.replace("\n", " · ")) }
     }
 
+    /** Les mots de cet écran : « la TV » ou « l'appareil » (téléphone ou tablette d'un enfant). */
+    private val ecran by lazy { device.words }
+
     private var showAllApps = false
     private var lastOk = 0L
 
@@ -138,7 +141,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         page.addView(familyHero(rules), LinearLayout.LayoutParams(-1, -2))
         root = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; val p = Ui.dp(c, 16); setPadding(p, Ui.dp(c, 2), p, 0) }
         page.addView(root, LinearLayout.LayoutParams(-1, -2))
-        if (error != null) root.addView(Ui.text(c, "Vérifiez que la TV est allumée et sur le même Wi-Fi. Nouvel essai toutes les 30 s.", 13f, muted = true), Ui.lp(c, 14))
+        if (error != null) root.addView(Ui.text(c, "Vérifiez que ${ecran.la} est allumé${ecran.e} et sur le même Wi-Fi. Nouvel essai toutes les 30 s.", 13f, muted = true), Ui.lp(c, 14))
 
         // ===== Demandes en attente (en premier : c'est ce qui attend une réponse) =====
         val pending = st?.optJSONArray("pending")
@@ -161,10 +164,10 @@ class BoxDashboardActivity : AppCompatActivity() {
         heroTop(h)
         h.addView(Premium.heroText(c, "Activité", 28f, bold = true), Ui.lp(c, 18))
         if (rules.profiles.isNotEmpty()) h.addView(profileChips(rules, p), Ui.lp(c, 14))
-        h.addView(Premium.heroText(c, if (p != null) "${p.emoji}  Ce que ${p.name} a regardé aujourd'hui" else "Ce que la TV a affiché aujourd'hui", 14.5f, soft = true), Ui.lp(c, 16))
+        h.addView(Premium.heroText(c, if (p != null) "${p.emoji}  Ce que ${p.name} a ${ecran.vu} aujourd'hui" else "Ce que ${ecran.la} a affiché aujourd'hui", 14.5f, soft = true), Ui.lp(c, 16))
         val (used, _) = profileTime(rules, p)
         val big = Usage.format(used)
-        h.addView(Premium.bigNumber(c, big, "regardées", if (big.length > 4) 52f else 72f), Ui.lp(c, 4))
+        h.addView(Premium.bigNumber(c, big, ecran.vues, if (big.length > 4) 52f else 72f), Ui.lp(c, 4))
         val limit = limitOf(rules, p)
         if (limit > 0) {
             h.addView(Premium.heroProgress(c, used.toFloat() / (limit * 60_000L)), LinearLayout.LayoutParams(-1, Ui.dp(c, 6)).apply { topMargin = Ui.dp(c, 16) })
@@ -173,7 +176,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         page.addView(h, LinearLayout.LayoutParams(-1, -2))
         root = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; val pd = Ui.dp(c, 16); setPadding(pd, Ui.dp(c, 2), pd, 0) }
         page.addView(root, LinearLayout.LayoutParams(-1, -2))
-        if (error != null) root.addView(Ui.text(c, "Vérifiez que la TV est allumée et sur le même Wi-Fi. Nouvel essai toutes les 30 s.", 13f, muted = true), Ui.lp(c, 14))
+        if (error != null) root.addView(Ui.text(c, "Vérifiez que ${ecran.la} est allumé${ecran.e} et sur le même Wi-Fi. Nouvel essai toutes les 30 s.", 13f, muted = true), Ui.lp(c, 14))
         val w = week
         if (w != null && w.has("sessions") && (p == null || filtered(p, w))) {
             root.addView(activityChartCard(w, limitOf(rules, p)), Ui.lp(c, 18))
@@ -244,11 +247,11 @@ class BoxDashboardActivity : AppCompatActivity() {
                 val days = starts.map { chart.minutes(it, it + ActivityChartView.DAY).sum() }
                 val active = days.count { it > 0 }.coerceAtLeast(1)
                 stats.addView(stat(ActivityChartView.fmt(total), "sur 7 jours"), LinearLayout.LayoutParams(0, -2, 1f))
-                stats.addView(stat(ActivityChartView.fmt(total / active), "par jour regardé"), LinearLayout.LayoutParams(0, -2, 1f))
+                stats.addView(stat(ActivityChartView.fmt(total / active), "par jour ${ecran.vu}"), LinearLayout.LayoutParams(0, -2, 1f))
                 if (limitMin > 0) stats.addView(stat("${days.count { it > limitMin }}", "jours au-delà du contrat"), LinearLayout.LayoutParams(0, -2, 1f))
             } else {
                 val today = sess.filter { it.end > dayStart }.map { ((minOf(it.end, now) - maxOf(it.start, dayStart)) / 60_000).toInt() }.filter { it >= 1 }
-                stats.addView(stat(ActivityChartView.fmt(total), "regardées"), LinearLayout.LayoutParams(0, -2, 1f))
+                stats.addView(stat(ActivityChartView.fmt(total), ecran.vues), LinearLayout.LayoutParams(0, -2, 1f))
                 stats.addView(stat(if (limitMin > 0) ActivityChartView.fmt((limitMin - total).coerceAtLeast(0)) else "—",
                     if (limitMin > 0) "restantes sur ${ActivityChartView.fmt(limitMin)}" else "sans limite"), LinearLayout.LayoutParams(0, -2, 1f))
                 stats.addView(stat("${today.size}", if (today.isEmpty()) "séance" else "séances · max ${ActivityChartView.fmt(today.maxOrNull() ?: 0)}"), LinearLayout.LayoutParams(0, -2, 1f))
@@ -271,7 +274,7 @@ class BoxDashboardActivity : AppCompatActivity() {
                 row.addView(Ui.text(c, "${Math.round(per[g] * 100f / total.coerceAtLeast(1))} %", 14f).apply { gravity = Gravity.END; typeface = Ui.medium }, LinearLayout.LayoutParams(Ui.dp(c, 52), -2))
                 table.addView(row)
             }
-            if (total == 0) table.addView(Ui.text(c, if (isWeek) "Rien de regardé ces 7 derniers jours." else "Rien de regardé aujourd'hui.", 14f, muted = true), Ui.lp(c, 10))
+            if (total == 0) table.addView(Ui.text(c, if (isWeek) "${ecran.rien} ces 7 derniers jours." else "${ecran.rien} aujourd'hui.", 14f, muted = true), Ui.lp(c, 10))
         }
         lateinit var tabsView: android.view.View
         fun tabs(): android.view.View = Ui.tabs(c, listOf("Journée", "Horaires", "Semaine"), chartMode) { i ->
@@ -295,7 +298,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         return when {
             error != null -> "${device.name} · injoignable" to Ui.color(this, R.color.danger)
             st == null -> "${device.name} · connexion…" to 0xFF9A9DC0.toInt()
-            !st.optBoolean("interactive") -> "${device.name} · en veille" to 0xFF9A9DC0.toInt()
+            !st.optBoolean("interactive") -> "${device.name} · " + (if (device.isChildDevice) "écran éteint" else "en veille") to 0xFF9A9DC0.toInt()
             else -> "${device.name} · en direct" to Ui.color(this, R.color.mint)
         }
     }
@@ -330,22 +333,22 @@ class BoxDashboardActivity : AppCompatActivity() {
         val sheet = TileSheet(this)
         val tiles = mutableListOf(
             TileSheet.Tile("⏱️", "Ajouter du temps", "Une autre durée, ou sur une seule appli", TileSheet.MINT) { sheet.push(addTimePage(sheet)) },
-            TileSheet.Tile("🎉", "Récompense", "Afficher « Bravo ! » sur la TV", TileSheet.AMBER) { sheet.dismiss(); BoxActions.reward(this, device) },
-            TileSheet.Tile("💬", "Message", "Écrire sur l'écran de la TV", TileSheet.SKY) { sheet.dismiss(); BoxActions.message(this, device) })
-        if (rules.profiles.isNotEmpty()) tiles += TileSheet.Tile("👀", "Qui regarde ?", "Changer le profil sur la TV", TileSheet.INDIGO) {
+            TileSheet.Tile("🎉", "Récompense", "Afficher « Bravo ! » ${ecran.sur}", TileSheet.AMBER) { sheet.dismiss(); BoxActions.reward(this, device) },
+            TileSheet.Tile("💬", "Message", "Écrire sur l'écran ${ecran.de}", TileSheet.SKY) { sheet.dismiss(); BoxActions.message(this, device) })
+        if (rules.profiles.isNotEmpty()) tiles += TileSheet.Tile("👀", if (device.isChildDevice) "Qui l'utilise ?" else "Qui regarde ?", "Changer le profil ${ecran.sur}", TileSheet.INDIGO) {
             sheet.dismiss(); BoxActions.pickProfile(this, device, rules.profiles) { lifecycleScope.launch { load() } }
         }
         sheet.show(TileSheet.Page("✨", "Autres gestes", device.name) { sh, col -> sh.sections(col, TileSheet.Section(null, tiles)) })
     }
 
     /** Ajouter du temps : sur quoi (toute la TV ou une appli), puis combien. */
-    private fun addTimePage(sheet: TileSheet): TileSheet.Page = TileSheet.Page("⏱️", "Ajouter du temps", "Sur toute la TV, ou sur une seule appli") { sh, col ->
+    private fun addTimePage(sheet: TileSheet): TileSheet.Page = TileSheet.Page("⏱️", "Ajouter du temps", "Sur ${ecran.tout}, ou sur une seule appli") { sh, col ->
         val st = status
         val todayMap = st?.optJSONObject("today"); val appLabels = st?.optJSONObject("labels")
         val pkgs = listOf("*") + (todayMap?.keys()?.asSequence()?.toList() ?: emptyList())
         sh.sections(col, TileSheet.Section(null, pkgs.map { pkg ->
-            val name = if (pkg == "*") "Toute la TV" else appLabels?.optString(pkg)?.ifBlank { null } ?: AppCatalog.name(pkg)
-            TileSheet.Tile(if (pkg == "*") "📺" else "▶️", name, if (pkg == "*") "Temps de TV du jour" else "Cette appli seulement",
+            val name = if (pkg == "*") ecran.Tout else appLabels?.optString(pkg)?.ifBlank { null } ?: AppCatalog.name(pkg)
+            TileSheet.Tile(if (pkg == "*") ecran.emoji else "▶️", name, if (pkg == "*") "${ecran.Temps} du jour" else "Cette appli seulement",
                 if (pkg == "*") TileSheet.MINT else TileSheet.INDIGO, icon = if (pkg == "*") null else appIcon(pkg)) {
                 sheet.push(TileSheet.Page("⏱️", name, "Combien de temps en plus ?") { s2, c2 ->
                     s2.sections(c2, TileSheet.Section(null, listOf(10, 15, 30, 60).map { m ->
@@ -372,7 +375,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         lifecycleScope.launch {
             runCatching { BoxClient.of(this@BoxDashboardActivity, device).call("bonus", JSONObject().put("pkg", "*").put("minutes", minutes)) }
                 .onSuccess { Ui.toast(this@BoxDashboardActivity, "+$minutes min accordées") }
-                .onFailure { Ui.toast(this@BoxDashboardActivity, "TV injoignable : réessayez dans un instant") }
+                .onFailure { Ui.toast(this@BoxDashboardActivity, "${ecran.nom} injoignable : réessayez dans un instant") }
             load()
         }
     }
@@ -393,12 +396,13 @@ class BoxDashboardActivity : AppCompatActivity() {
         if (rules.profiles.isNotEmpty()) h.addView(profileChips(rules, p), Ui.lp(c, 14))
         if (p == null) {
             h.addView(Premium.heroText(c, "Aucun enfant pour l'instant", 20f, bold = true), Ui.lp(c, 18))
-            h.addView(Premium.heroText(c, "Ajoutez un profil par enfant : chacun aura son temps de TV, des programmes adaptés à son âge et, si vous le souhaitez, son contrat.", 14f, soft = true), Ui.lp(c, 6))
+            h.addView(Premium.heroText(c, if (device.isChildDevice) "Ajoutez un profil par enfant : chacun aura son temps d'écran et, si vous le souhaitez, son contrat."
+                else "Ajoutez un profil par enfant : chacun aura son temps de TV, des programmes adaptés à son âge et, si vous le souhaitez, son contrat.", 14f, soft = true), Ui.lp(c, 6))
             h.addView(Premium.heroButton(c, "Ajouter un enfant", true) { openRules(-1) }, LinearLayout.LayoutParams(-1, Ui.dp(c, 52)).apply { topMargin = Ui.dp(c, 18) })
             return h
         }
         val watching = st?.optJSONObject("profile")?.optString("id") == p.id && st?.optBoolean("interactive") == true
-        h.addView(Premium.heroText(c, "${p.emoji}  ${p.name}" + (if (watching) " · devant la TV" else "") + (p.age()?.let { " · $it ans" } ?: ""), 14.5f, soft = true), Ui.lp(c, 16))
+        h.addView(Premium.heroText(c, "${p.emoji}  ${p.name}" + (if (watching) (if (device.isChildDevice) " · sur l'appareil" else " · devant la TV") else "") + (p.age()?.let { " · $it ans" } ?: ""), 14.5f, soft = true), Ui.lp(c, 16))
         val (used, left) = profileTime(rules, p)
         val limit = limitOf(rules, p)
         val (big, unit) = when {
@@ -413,8 +417,8 @@ class BoxDashboardActivity : AppCompatActivity() {
         if (limit > 0) h.addView(Premium.heroProgress(c, used.toFloat() / (limit * 60_000L)), LinearLayout.LayoutParams(-1, Ui.dp(c, 6)).apply { topMargin = Ui.dp(c, 16) })
         val eff = rules.forProfile(p)
         val cap = listOfNotNull(
-            if (limit > 0) "${Usage.format(used)} regardées sur ${Usage.format(limit * 60_000L)}" else if (!p.unlimited) "${Usage.format(used)} regardées aujourd'hui" else null,
-            if (eff.enabled && eff.bedtimeEnabled) "TV éteinte à " + fr.paul.telecommande.shared.ContractWizard.clock(eff.bedtimeStart) else null
+            if (limit > 0) "${Usage.format(used)} ${ecran.vues} sur ${Usage.format(limit * 60_000L)}" else if (!p.unlimited) "${Usage.format(used)} ${ecran.vues} aujourd'hui" else null,
+            if (eff.enabled && eff.bedtimeEnabled) (if (device.isChildDevice) "Écran éteint à " else "TV éteinte à ") + fr.paul.telecommande.shared.ContractWizard.clock(eff.bedtimeStart) else null
         ).joinToString(" · ")
         if (cap.isNotBlank()) h.addView(Premium.heroText(c, cap, 12.5f, soft = true), Ui.lp(c, 8))
         val btns = LinearLayout(c)
@@ -476,18 +480,18 @@ class BoxDashboardActivity : AppCompatActivity() {
                 TileSheet.Page("⭐", if (name != null) "Les bonus de $name" else "Bonus", "Accordés avec un motif, gardés pour vos bilans",
                     big = if (p?.contract != null) "$n" else null, bigUnit = if (n > 1) "bonus ce mois-ci" else "bonus ce mois-ci", build = build)
             }
-            "today" -> TileSheet.Page("📺", "Aujourd'hui", if (name != null) "Ce que $name a regardé" else "Toute la TV",
-                big = Usage.format(used), bigUnit = "regardées", build = build)
+            "today" -> TileSheet.Page(ecran.emoji, "Aujourd'hui", if (name != null) "Ce que $name a ${ecran.vu}" else ecran.Tout,
+                big = Usage.format(used), bigUnit = ecran.vues, build = build)
             "week" -> {
                 val v = week?.optJSONArray("daily")?.let { a -> (0 until a.length()).map { a.optLong(it) } }
                 val avg = v?.let { it.sum() / it.count { x -> x > 0 }.coerceAtLeast(1) }
                 TileSheet.Page("📅", if (name != null) "La semaine de $name" else "La semaine", "Les 7 derniers jours",
-                    big = avg?.let { Usage.format(it) }, bigUnit = "par jour regardé", build = build)
+                    big = avg?.let { Usage.format(it) }, bigUnit = "par jour ${ecran.vu}", build = build)
             }
             "hours" -> {
                 val h = week?.optJSONArray("hourly")
                 val peak = h?.let { (0 until 24).maxByOrNull { i -> it.optLong(i) }?.takeIf { i -> it.optLong(i) > 0 } }
-                TileSheet.Page("🕗", if (name != null) "Les horaires de $name" else "Les horaires", "À quelles heures la TV est regardée",
+                TileSheet.Page("🕗", if (name != null) "Les horaires de $name" else "Les horaires", (if (device.isChildDevice) "À quelles heures l'appareil est utilisé" else "À quelles heures la TV est regardée"),
                     big = peak?.let { "$it h" }, bigUnit = "le plus souvent", build = build)
             }
             "advice" -> {
@@ -528,7 +532,7 @@ class BoxDashboardActivity : AppCompatActivity() {
             }, amber) { openDetail("bonus") }
         }
         val (used, _) = profileTime(rules, p)
-        forKid += Tile("today", "📺", "Aujourd'hui", Usage.format(used) + " regardées", mint) { openDetail("today") }
+        forKid += Tile("today", ecran.emoji, "Aujourd'hui", Usage.format(used) + " " + ecran.vues, mint) { openDetail("today") }
         val week = this.week
         val weekVal = week?.optJSONArray("daily")?.let { a -> (0 until a.length()).map { a.optLong(it) } }?.let { v ->
             val act = v.count { it > 0 }.coerceAtLeast(1); "≈ " + Usage.format(v.sum() / act) + " par jour" } ?: "Chargement…"
@@ -545,26 +549,26 @@ class BoxDashboardActivity : AppCompatActivity() {
             startActivity(Intent(c, RulesWizardActivity::class.java).putExtra(RulesWizardActivity.EXTRA_ID, device.id))
         }
         if (rules.enabled) rulesGroup += Tile("advice", "💡", "Conseils", if (advices.isEmpty()) "Tout est cohérent" else "${advices.size} à regarder", amber) { openDetail("advice") }
-        rulesGroup += Tile("all", "📋", "Toutes les règles", "Applis, programmes, horaires", indigo) { openRules(-2) }
+        rulesGroup += Tile("all", "📋", "Toutes les règles", if (device.isChildDevice) "Applis et horaires" else "Applis, programmes, horaires", indigo) { openRules(-2) }
         rulesGroup += Tile("add", "➕", "Ajouter un enfant", "$kidsCount enfant" + if (kidsCount > 1) "s" else "", mint) { openRules(-1) }
         if (rules.enabled) rulesGroup += Tile("wizard", "🧭", "Pas à pas", "Tout régler, une question à la fois", sky) {
             startActivity(Intent(c, RulesWizardActivity::class.java).putExtra(RulesWizardActivity.EXTRA_ID, device.id))
         }
         val tv = listOf(
-            Tile("health", "🩺", "Santé de la TV", "Mémoire, stockage, connexion", mint) { BoxActions.diagnostics(c, device) },
+            Tile("health", "🩺", "Santé ${ecran.de}", if (device.isChildDevice) "Incidents, redémarrages" else "Mémoire, stockage, connexion", mint) { BoxActions.diagnostics(c, device) },
             Tile("privacy", "🔒", "Vos données", "Restent chez vous", indigo) { openDetail("privacy") },
-            Tile("unpair", "⛓️", "Appairage", "Retirer cette TV", rose) { openDetail("unpair") }
+            Tile("unpair", "⛓️", "Appairage", "Retirer ${ecran.cette}", rose) { openDetail("unpair") }
         )
 
         // À la manière de « Temps d'écran » : deux résumés en widgets, puis des listes groupées
         val widgets = forKid.filter { it.id == "today" || it.id == "week" }
-        root.addView(heading(if (p != null) "Pour ${p.name}" else "Ce qui a été regardé"), Ui.lp(c, 22))
+        root.addView(heading(if (p != null) "Pour ${p.name}" else "Ce qui a été ${ecran.vu}"), Ui.lp(c, 22))
         tileGrid(widgets)
         val rest = forKid.filter { it.id != "today" && it.id != "week" }
         if (rest.isNotEmpty()) root.addView(entryList(rest), Ui.lp(c, 14))
         root.addView(Ui.groupTitle(c, "Les règles de la maison"), Ui.lp(c, 26))
         root.addView(entryList(rulesGroup), Ui.lp(c, 0))
-        root.addView(Ui.groupTitle(c, "Cette TV"), Ui.lp(c, 26))
+        root.addView(Ui.groupTitle(c, ecran.Cette), Ui.lp(c, 26))
         root.addView(entryList(tv), Ui.lp(c, 0))
     }
 
@@ -627,7 +631,7 @@ class BoxDashboardActivity : AppCompatActivity() {
                 when {
                     p.unlimited -> {
                         val card = Ui.card(c)
-                        card.addView(Ui.text(c, "Aucune limite pour ce profil. Il est protégé par le code parent : un enfant ne peut pas le choisir sur la TV.", 15f).apply { setLineSpacing(0f, 1.2f) })
+                        card.addView(Ui.text(c, "Aucune limite pour ce profil. Il est protégé par le code parent : un enfant ne peut pas le choisir ${ecran.sur}.", 15f).apply { setLineSpacing(0f, 1.2f) })
                         card.addView(Ui.button(c, "Modifier le profil") { openRules(rules.profiles.indexOf(p)) }, Ui.lp(c, 14))
                         root.addView(card, Ui.lp(c, 12))
                     }
@@ -679,9 +683,10 @@ class BoxDashboardActivity : AppCompatActivity() {
             }
             "unpair" -> {
                 val card = Ui.card(c)
-                card.addView(Ui.text(c, "Retirer l'appairage : cette TV n'appliquera plus vos règles à jour, et ce téléphone ne la verra plus. Vous pourrez la réappairer plus tard.", 15f).apply { setLineSpacing(0f, 1.2f) })
+                card.addView(Ui.text(c, (if (device.isChildDevice) "Retirer l'appairage : cet appareil n'appliquera plus vos règles à jour, et ce téléphone ne le verra plus. Vous pourrez le réappairer plus tard."
+                    else "Retirer l'appairage : cette TV n'appliquera plus vos règles à jour, et ce téléphone ne la verra plus. Vous pourrez la réappairer plus tard."), 15f).apply { setLineSpacing(0f, 1.2f) })
                 card.addView(Ui.button(c, "Retirer l'appairage") {
-                    Ui.requirePin(c, "Retirer l'appairage ? La TV n'appliquera plus vos règles à jour.") {
+                    Ui.requirePin(c, "Retirer l'appairage ? ${ecran.La} n'appliquera plus vos règles à jour.") {
                         lifecycleScope.launch {
                             runCatching { BoxClient.of(c, device).call("unpair") }
                             device.boxFp = ""; DeviceStore(c).save(device); BoxLink.sync(c); finish()
@@ -720,7 +725,7 @@ class BoxDashboardActivity : AppCompatActivity() {
             step.addView(stepBtn("−", "Réduire de 15 minutes", false, -15), LinearLayout.LayoutParams(Ui.dp(c, 50), Ui.dp(c, 50)))
             val mid = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
             mid.addView(Ui.title(c, if (effective > 0) Usage.format(effective * 60_000L) else "Sans limite", 22f).apply { gravity = Gravity.CENTER })
-            mid.addView(Ui.text(c, "de TV par jour", 12f, muted = true).apply { gravity = Gravity.CENTER })
+            mid.addView(Ui.text(c, if (device.isChildDevice) "d'écran par jour" else "de TV par jour", 12f, muted = true).apply { gravity = Gravity.CENTER })
             step.addView(mid, LinearLayout.LayoutParams(0, -2, 1f))
             step.addView(stepBtn("+", "Ajouter 15 minutes", true, 15), LinearLayout.LayoutParams(Ui.dp(c, 50), Ui.dp(c, 50)))
             card.addView(step, Ui.lp(c, 16))
@@ -773,7 +778,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         }
         val t = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         t.addView(Ui.text(c, "+${r.optInt("minutes")} min demandées", 15.5f).apply { typeface = Ui.bold })
-        t.addView(Ui.text(c, r.optString("label").ifBlank { "Depuis la TV" }, 13f).apply { setTextColor(Ui.color(c, R.color.notice_ink)) })
+        t.addView(Ui.text(c, r.optString("label").ifBlank { "Depuis ${ecran.la}" }, 13f).apply { setTextColor(Ui.color(c, R.color.notice_ink)) })
         card.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         fun round(icon: Int, desc: String, bg: Int, fg: Int, action: () -> Unit) = android.widget.ImageButton(c).apply {
             setImageResource(icon); imageTintList = android.content.res.ColorStateList.valueOf(fg); contentDescription = desc
@@ -804,11 +809,11 @@ class BoxDashboardActivity : AppCompatActivity() {
             b.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), s, b.length, 0)
         }
         fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h %02d".format(m % 60)
-        if (!r.enabled) { b.append("Le contrôle parental est "); strong("en pause"); b.append(" : la TV n'a aucune limite, pour aucun profil."); return b }
+        if (!r.enabled) { b.append("Le contrôle parental est "); strong("en pause"); b.append(" : ${ecran.la} n'a aucune limite, pour aucun profil."); return b }
         if (p != null && p.unlimited) { strong(p.name); b.append(" : "); strong("aucune limite"); b.append(". Ce profil est protégé par le code parent."); return b }
         val daily = if (p != null && p.dailyTotalMin > 0) p.dailyTotalMin else r.dailyTotalMin
-        if (p != null) { strong(p.name); p.age()?.let { b.append(" ($it ans)") }; b.append(" peut regarder la TV ") }
-        else b.append("Sans profil choisi, la TV peut être regardée ")
+        if (p != null) { strong(p.name); p.age()?.let { b.append(" ($it ans)") }; b.append(if (device.isChildDevice) " peut utiliser l'appareil " else " peut regarder la TV ") }
+        else b.append(if (device.isChildDevice) "Sans profil choisi, l'appareil peut être utilisé " else "Sans profil choisi, la TV peut être regardée ")
         if (daily > 0) strong(Usage.format(daily * 60_000L) + " par jour") else strong("sans limite de temps")
         if (r.activeFrom != r.activeTo) { b.append(", entre "); strong(hm(r.activeFrom)); b.append(" et "); strong(hm(r.activeTo)) }
         b.append(".")
@@ -839,8 +844,8 @@ class BoxDashboardActivity : AppCompatActivity() {
         render()
         lifecycleScope.launch {
             when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
-                BoxLink.SendResult.Sent -> Ui.toast(this@BoxDashboardActivity, "Règle corrigée sur la TV ✓")
-                BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "TV injoignable : la correction partira à sa prochaine connexion")
+                BoxLink.SendResult.Sent -> Ui.toast(this@BoxDashboardActivity, "Règle corrigée ${ecran.sur} ✓")
+                BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "${ecran.nom} injoignable : la correction partira à sa prochaine connexion")
                 BoxLink.SendResult.Conflict -> render()
             }
         }
@@ -864,7 +869,7 @@ class BoxDashboardActivity : AppCompatActivity() {
             render()
             lifecycleScope.launch {
                 when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
-                    BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "TV injoignable : la nouvelle limite sera envoyée à sa prochaine connexion")
+                    BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "${ecran.nom} injoignable : la nouvelle limite sera envoyée à sa prochaine connexion")
                     BoxLink.SendResult.Conflict -> render()
                     BoxLink.SendResult.Sent -> Unit
                 }
@@ -873,7 +878,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         if (unlocked) apply() else Ui.requirePin(this, "Code parent pour modifier le temps par jour.") { apply() }
     }
 
-    private fun loadingText() = if (error != null) "Pas de données : la TV ne répond pas pour l'instant." else "Chargement…"
+    private fun loadingText() = if (error != null) "Pas de données : ${ecran.la} ne répond pas pour l'instant." else "Chargement…"
 
     private fun appIcon(pkg: String) = runCatching { fr.paul.telecommande.core.AppIcons.icon(this, device.id, pkg) }.getOrNull()
 
@@ -886,7 +891,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         val todayMap = own?.optJSONObject("byApp") ?: st?.optJSONObject("today")
         val appLabels = own?.optJSONObject("labels") ?: st?.optJSONObject("labels")
         val entries = todayMap?.keys()?.asSequence()?.map { it to todayMap.optLong(it) }?.filter { it.second > 0 }?.sortedByDescending { it.second }?.toList() ?: emptyList()
-        if (entries.isEmpty()) { card.addView(Ui.text(c, if (st == null) loadingText() else if (p != null) "${p.name} n'a rien regardé aujourd'hui." else "Rien de regardé aujourd'hui.", 14f, muted = true), Ui.lp(c, 16)); return }
+        if (entries.isEmpty()) { card.addView(Ui.text(c, if (st == null) loadingText() else if (p != null) "${p.name} n'a rien ${ecran.vu} aujourd'hui." else "${ecran.rien} aujourd'hui.", 14f, muted = true), Ui.lp(c, 16)); return }
         // Les limites par appli ne concernent pas le profil parent
         val limited = rules.enabled && rules.forProfile(p).enabled
         val max = entries.maxOf { it.second }
@@ -937,7 +942,7 @@ class BoxDashboardActivity : AppCompatActivity() {
             addView(Ui.title(c, v, 22f)); addView(Ui.text(c, l, 12f, muted = true))
         }
         stats.addView(stat(Usage.format(total), "sur 7 jours"), LinearLayout.LayoutParams(0, -2, 1f))
-        stats.addView(stat(Usage.format(total / activeDays), "par jour regardé"), LinearLayout.LayoutParams(0, -2, 1f))
+        stats.addView(stat(Usage.format(total / activeDays), "par jour ${ecran.vu}"), LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(stats)
 
         val byApp = w.optJSONObject("byApp"); val wl = w.optJSONObject("labels")
@@ -972,7 +977,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         val c = this
         val w = week ?: run { card.addView(Ui.text(c, loadingText(), 14f, muted = true), Ui.lp(c, 16)); return }
         val hourly = w.optJSONArray("hourly")
-        card.addView(Ui.text(c, "À quelles heures la TV est regardée (7 derniers jours).", 13f, muted = true), Ui.lp(c, 14))
+        card.addView(Ui.text(c, (if (device.isChildDevice) "À quelles heures l'appareil est utilisé (7 derniers jours)." else "À quelles heures la TV est regardée (7 derniers jours)."), 13f, muted = true), Ui.lp(c, 14))
         card.addView(BarChartView(c).apply {
             heightDp = 120; showValues = false
             highlight = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
@@ -1006,7 +1011,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         val st = status
         val todayMap = st?.optJSONObject("today"); val appLabels = st?.optJSONObject("labels")
         val pkgs = listOf("*") + (todayMap?.keys()?.asSequence()?.toList() ?: emptyList())
-        val names = pkgs.map { if (it == "*") "Temps de TV total" else appLabels?.optString(it)?.ifBlank { null } ?: AppCatalog.name(it) }
+        val names = pkgs.map { if (it == "*") "${ecran.Temps} total" else appLabels?.optString(it)?.ifBlank { null } ?: AppCatalog.name(it) }
         AlertDialog.Builder(this).setTitle("Ajouter du temps sur…").setItems(names.toTypedArray()) { _, i ->
             val opts = listOf(10, 15, 30, 60)
             AlertDialog.Builder(this).setTitle(names[i]).setItems(opts.map { "+$it min" }.toTypedArray()) { _, j ->
@@ -1034,7 +1039,7 @@ class BoxDashboardActivity : AppCompatActivity() {
                 render()
                 lifecycleScope.launch {
                     when (BoxLink.push(this@BoxDashboardActivity, device, r)) {
-                        BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "TV injoignable : le contrat sera envoyé à sa prochaine connexion")
+                        BoxLink.SendResult.Offline -> Ui.toast(this@BoxDashboardActivity, "${ecran.nom} injoignable : le contrat sera envoyé à sa prochaine connexion")
                         BoxLink.SendResult.Conflict -> render()
                         BoxLink.SendResult.Sent -> Unit
                     }
@@ -1068,7 +1073,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         card.addView(Ui.pill(c, if (k.paused) "En pause : aucune limite pour ${p.name}" else if (days < 1) "Actif depuis aujourd'hui" else "Actif depuis $days jour" + if (days > 1) "s" else "",
             Ui.color(c, if (k.paused) R.color.amber else R.color.ok)), LinearLayout.LayoutParams(-2, -2))
         card.addView(Ui.text(c, fr.paul.telecommande.shared.ContractWizard.sentence(p.name, fr.paul.telecommande.shared.ContractWizard.mixOf(rules, p)), 15f).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(c, 12))
-        if (k.showChild) card.addView(Ui.text(c, "Montré à ${p.name} sur la TV.", 12.5f, muted = true), Ui.lp(c, 6))
+        if (k.showChild) card.addView(Ui.text(c, "Montré à ${p.name} ${ecran.sur}.", 12.5f, muted = true), Ui.lp(c, 6))
         val btns = LinearLayout(c)
         btns.addView(Ui.button(c, "Modifier", primary = true) { openContract(p, true) }, LinearLayout.LayoutParams(0, Ui.dp(c, 50), 1f).apply { marginEnd = Ui.dp(c, 4) })
         btns.addView(Ui.button(c, if (k.paused) "Reprendre" else "Pause") {
@@ -1136,7 +1141,7 @@ class BoxDashboardActivity : AppCompatActivity() {
             card.addView(Ui.text(c, "Votre contrat ne prévoit pas de bonus de temps.", 13.5f, muted = true), Ui.lp(c, 12))
             card.addView(Ui.button(c, "Accorder quand même 15 min") { grantBonus(p, 15, bonusReason) }, Ui.lp(c, 8))
         }
-        card.addView(Ui.text(c, "Le bonus s'ajoute au temps de TV du jour. Pensez aussi aux récompenses sans écran : une sortie, choisir le film du samedi…", 12.5f, muted = true), Ui.lp(c, 10))
+        card.addView(Ui.text(c, "Le bonus s'ajoute au ${ecran.temps} du jour. Pensez aussi aux récompenses sans écran : une sortie, choisir le film du samedi…", 12.5f, muted = true), Ui.lp(c, 10))
         return card
     }
 
@@ -1171,7 +1176,7 @@ class BoxDashboardActivity : AppCompatActivity() {
                     // Gardé dans le contrat pour les bilans (« 6 bonus devoirs en 2 mois »)
                     editProfile(p.id, "") { _, q -> q.contract?.bonuses?.add(fr.paul.telecommande.shared.ContractBonus(System.currentTimeMillis(), minutes, reason)) }
                 }
-                .onFailure { Ui.toast(this@BoxDashboardActivity, "TV injoignable : réessayez dans un instant") }
+                .onFailure { Ui.toast(this@BoxDashboardActivity, "${ecran.nom} injoignable : réessayez dans un instant") }
             load()
         }
     }

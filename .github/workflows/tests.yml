@@ -5,6 +5,7 @@ name: Tests ciblés
 #     Un fichier de l'appli hors de la carte lance tous les tests de son appli. Documentation seule : rien ne tourne.
 #  2. « Émulateurs » : le socle (installation, démarrage, sécurité et appairage, plantages) + les tests des zones touchées,
 #     sur les émulateurs « fantômes » (figés en cache, réveillés en quelques secondes). Pas de vidéo, pas de stress.
+#     L'appli enfant (téléphone ou tablette d'un enfant) se teste sur l'émulateur téléphone, après l'appli du parent.
 #  3. « Site » : seulement si le site change (Edge, Chrome, Firefox ; Windows, tablettes et téléphones Android).
 # Le test lent et profond (tous les Android, stress, vidéos, tour des écrans) ne tourne que la nuit : .github/workflows/veille.yml.
 #
@@ -36,6 +37,7 @@ jobs:
       zones: ${{ steps.z.outputs.zones }}
       tv: ${{ steps.z.outputs.tv }}
       tel: ${{ steps.z.outputs.tel }}
+      enfant: ${{ steps.z.outputs.enfant }}
       site: ${{ steps.z.outputs.site }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,7 +70,7 @@ jobs:
   emulateurs:
     name: Émulateurs (socle + zones touchées)
     needs: zones
-    if: needs.zones.outputs.tv == '1' || needs.zones.outputs.tel == '1'
+    if: needs.zones.outputs.tv == '1' || needs.zones.outputs.tel == '1' || needs.zones.outputs.enfant == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -76,6 +78,7 @@ jobs:
       API_PHONE: "30"
       PARTIE_TV: ${{ needs.zones.outputs.tv }}
       PARTIE_TEL: ${{ needs.zones.outputs.tel }}
+      PARTIE_ENFANT: ${{ needs.zones.outputs.enfant }}
       ZONES: ${{ needs.zones.outputs.zones }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,14 +100,16 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          # Lecture du code d'appairage sur l'écran de la TV (OCR) : seulement si la partie TV est testée
-          if [ "$PARTIE_TV" = 1 ]; then (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr python3-pil python3-numpy >/dev/null; touch "$RUNNER_TEMP/ocr-pret") & fi
+          # Lecture du code d'appairage sur l'écran (OCR) : seulement si la partie TV ou l'appli enfant est testée
+          if [ "$PARTIE_TV" = 1 ] || [ "$PARTIE_ENFANT" = 1 ]; then (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr python3-pil python3-numpy >/dev/null; touch "$RUNNER_TEMP/ocr-pret") & fi
 
-      # Compilation EN FOND pendant que le cache des émulateurs se télécharge. Seulement la Box si seule la TV est testée.
+      # Compilation EN FOND pendant que le cache des émulateurs se télécharge. Seulement la Box si seule la TV est testée
+      # (+ l'appli du parent si la partie téléphone est testée, + l'appli enfant si elle est touchée).
       # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
       - name: Compiler en fond (clé de debug jetable)
         run: |
-          taches=":box:assembleRelease"; [ "$PARTIE_TEL" = 1 ] && taches=":app:assembleRelease :box:assembleRelease"
+          taches=":box:assembleRelease"; [ "$PARTIE_TEL" = 1 ] && taches=":app:assembleRelease $taches"
+          [ "$PARTIE_ENFANT" = 1 ] && taches="$taches :enfant:assembleRelease"
           nohup bash -c "gradle --no-daemon $taches > '$RUNNER_TEMP/gradle.log' 2>&1; echo \$? > '$RUNNER_TEMP/gradle.rc'" >/dev/null 2>&1 &
 
       - name: Version de l'émulateur
@@ -158,9 +163,10 @@ jobs:
         env:
           APK_PHONE: app/build/outputs/apk/release/app-release.apk
           APK_BOX: box/build/outputs/apk/release/box-release.apk
+          APK_ENFANT: enfant/build/outputs/apk/release/enfant-release.apk
           OUT: ${{ runner.temp }}/emu-resultats
         run: |
-          if [ "$PARTIE_TV" = 1 ]; then for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done; fi
+          if [ "$PARTIE_TV" = 1 ] || [ "$PARTIE_ENFANT" = 1 ]; then for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done; fi
           EMU_MODE=instantane VIDEO=0 STRESS=0 APPUIS=200 bash tools/analyse/ci-emulateurs.sh
 
       - name: Résumé

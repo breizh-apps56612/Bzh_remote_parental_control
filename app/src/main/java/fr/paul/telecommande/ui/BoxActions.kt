@@ -22,7 +22,7 @@ object BoxActions {
         a.lifecycleScope.launch {
             runCatching { BoxClient.of(a, d).call(cmd, params) }
                 .onSuccess { ok?.let { Ui.toast(a, it) } }
-                .onFailure { Ui.toast(a, it.message ?: "La TV ne répond pas") }
+                .onFailure { Ui.toast(a, it.message ?: "${d.words.La} ne répond pas") }
         }
     }
 
@@ -38,7 +38,7 @@ object BoxActions {
     fun message(a: AppCompatActivity, d: Device) {
         val sheet = TileSheet(a)
         val tints = listOf(TileSheet.AMBER, TileSheet.INDIGO, TileSheet.MINT, TileSheet.SKY)
-        sheet.show(TileSheet.Page("💬", "Message", "Il s'affiche en grand sur ${d.name} (la vidéo se met en pause)") { sh, col ->
+        sheet.show(TileSheet.Page("💬", "Message", "Il s'affiche en grand sur ${d.name}" + if (d.isChildDevice) "" else " (la vidéo se met en pause)") { sh, col ->
             sh.sections(col, TileSheet.Section(null, PRESETS.mapIndexed { i, (emoji, title, text) ->
                 TileSheet.Tile(emoji, title, text, tints[i % tints.size]) { sheet.dismiss(); send(a, d, emoji, title, text) }
             } + TileSheet.Tile("✏️", "Votre message", "Écrire ce que vous voulez", TileSheet.VIOLET) { sheet.dismiss(); custom(a, d) }))
@@ -54,7 +54,7 @@ object BoxActions {
     }
 
     private fun send(a: AppCompatActivity, d: Device, emoji: String, title: String, text: String) =
-        call(a, d, "message", JSONObject().put("emoji", emoji).put("title", title).put("text", text).put("pause", true), "Message affiché sur la TV")
+        call(a, d, "message", JSONObject().put("emoji", emoji).put("title", title).put("text", text).put("pause", true), "Message affiché ${d.words.sur}")
 
     // ---------- Récompense (tâche accomplie → minutes en plus) ----------
 
@@ -86,7 +86,7 @@ object BoxActions {
             when {
                 error != null -> col.addView(Ui.card(a).apply { addView(Ui.text(a, error ?: "", 15f)) })
                 list == null -> col.addView(LinearLayout(a).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(a, 30), 0, Ui.dp(a, 30)); addView(ProgressBar(a)) })
-                list.isEmpty() -> col.addView(Ui.card(a).apply { addView(Ui.text(a, "Aucune appli trouvée sur la TV.", 15f)) })
+                list.isEmpty() -> col.addView(Ui.card(a).apply { addView(Ui.text(a, "Aucune appli trouvée ${d.words.sur}.", 15f)) })
                 else -> sh.sections(col, TileSheet.Section(null, list.map { (pkg, label, icon) ->
                     TileSheet.Tile("📺", label, null, icon = icon) {
                         sheet.dismiss()
@@ -97,7 +97,7 @@ object BoxActions {
         })
         a.lifecycleScope.launch {
             val res = runCatching { BoxClient.of(a, d).call("apps", JSONObject().put("icons", true)) }.getOrElse {
-                error = it.message ?: "La TV ne répond pas"; sheet.refresh(); return@launch
+                error = it.message ?: "${d.words.La} ne répond pas"; sheet.refresh(); return@launch
             }
             val arr = res.optJSONArray("apps")
             apps = (0 until (arr?.length() ?: 0)).map { i ->
@@ -125,7 +125,7 @@ object BoxActions {
                         a.lifecycleScope.launch {
                             runCatching { BoxClient.of(a, d).call("set_profile", JSONObject().put("id", p.id)) }
                                 .onSuccess { Ui.toast(a, "Profil ${p.name} actif"); done() }
-                                .onFailure { Ui.toast(a, it.message ?: "La TV ne répond pas") }
+                                .onFailure { Ui.toast(a, it.message ?: "${d.words.La} ne répond pas") }
                         }
                     }
                 }
@@ -159,7 +159,7 @@ object BoxActions {
     fun programReport(a: AppCompatActivity, d: Device) {
         a.lifecycleScope.launch {
             val res = runCatching { BoxClient.of(a, d).call("prog_report") }.getOrElse {
-                Ui.toast(a, if (it.message?.contains("inconnue") == true) "Mettez d'abord à jour l'appli de la TV" else it.message ?: "La TV ne répond pas"); return@launch }
+                Ui.toast(a, if (it.message?.contains("inconnue") == true) "Mettez d'abord à jour l'appli de la TV" else it.message ?: "${d.words.La} ne répond pas"); return@launch }
             AlertDialog.Builder(a).setTitle("Lecture des programmes").setItems(reportLines(res).toTypedArray(), null)
                 .setPositiveButton("Fermer", null).show()
         }
@@ -167,7 +167,7 @@ object BoxActions {
 
     fun diagnostics(a: AppCompatActivity, d: Device) {
         a.lifecycleScope.launch {
-            val res = runCatching { BoxClient.of(a, d).call("diag") }.getOrElse { Ui.toast(a, it.message ?: "La TV ne répond pas"); return@launch }
+            val res = runCatching { BoxClient.of(a, d).call("diag") }.getOrElse { Ui.toast(a, it.message ?: "${d.words.La} ne répond pas"); return@launch }
             val arr = res.optJSONArray("events")
             val fmt = java.text.SimpleDateFormat("EEE d MMM HH:mm", java.util.Locale.FRANCE)
             val lines = if (arr == null || arr.length() == 0) listOf("Aucun incident enregistré. Tout va bien 👍")
@@ -177,7 +177,7 @@ object BoxActions {
                     "$what · ${fmt.format(java.util.Date(e.optLong("at")))}\n${e.optString("text")}"
                 }
             AlertDialog.Builder(a).setTitle("Santé de ${d.name}").setItems(lines.toTypedArray(), null).setPositiveButton("Fermer", null)
-                .setNeutralButton("Lecture des programmes") { _, _ -> programReport(a, d) }.show()
+                .apply { if (!d.isChildDevice) setNeutralButton("Lecture des programmes") { _, _ -> programReport(a, d) } }.show()
         }
     }
 }

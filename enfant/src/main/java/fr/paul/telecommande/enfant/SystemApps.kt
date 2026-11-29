@@ -27,19 +27,28 @@ object SystemApps {
         "com.samsung.android.app.contacts", "com.android.cellbroadcastreceiver", "com.google.android.cellbroadcastreceiver"
     )
 
-    /** Ce qui ne compte pas et n'est jamais bloqué sur cet appareil (calculé une fois au démarrage de la protection). */
-    fun exempt(c: Context): Set<String> {
-        val pm = c.packageManager
-        fun handlers(i: Intent) = runCatching { pm.queryIntentActivities(i, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.packageName } }.getOrDefault(emptyList())
-        val homes = handlers(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-        val dialers = handlers(Intent(Intent.ACTION_DIAL)) +
+    private fun handlers(c: Context, i: Intent) =
+        runCatching { c.packageManager.queryIntentActivities(i, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.packageName } }.getOrDefault(emptyList())
+
+    /**
+     * Appeler et répondre, les SMS, le réveil : toujours possibles, et rien ne les recouvre à l'écran
+     * (ni l'écran de blocage, ni « Qui utilise la tablette ? », ni le pavé du code parent).
+     */
+    fun comms(c: Context): Set<String> {
+        val dialers = handlers(c, Intent(Intent.ACTION_DIAL)) +
             listOfNotNull(runCatching { (c.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage }.getOrNull())
-        val sms = handlers(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))).take(3) +
+        val sms = handlers(c, Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))).take(3) +
             listOfNotNull(runCatching { Telephony.Sms.getDefaultSmsPackage(c) }.getOrNull())
-        val clocks = handlers(Intent(AlarmClock.ACTION_SHOW_ALARMS))
-        val dreams = runCatching { pm.queryIntentServices(Intent("android.service.dreams.DreamService"), 0).map { it.serviceInfo.packageName } }.getOrDefault(emptyList())
+        val clocks = handlers(c, Intent(AlarmClock.ACTION_SHOW_ALARMS))
+        return (dialers + sms + clocks + CALLS).toSet()
+    }
+
+    /** Ce qui ne compte pas et n'est jamais bloqué sur cet appareil (calculé une fois au démarrage de la protection). */
+    fun exempt(c: Context, comms: Set<String>): Set<String> {
+        val homes = handlers(c, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        val dreams = runCatching { c.packageManager.queryIntentServices(Intent("android.service.dreams.DreamService"), 0).map { it.serviceInfo.packageName } }.getOrDefault(emptyList())
         val imes = runCatching { (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).enabledInputMethodList.map { it.packageName } }.getOrDefault(emptyList())
-        return (homes + dialers + sms + clocks + dreams + imes + CALLS + TRANSIENT + c.packageName).toSet()
+        return (homes + comms + dreams + imes + TRANSIENT + c.packageName).toSet()
     }
 
     /** Applis de l'appareil qu'on peut ouvrir (pour régler leurs limites depuis le téléphone du parent). */
