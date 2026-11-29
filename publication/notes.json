@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 212,
-    "notes": "Nouveau réglage « Versions d'essai » : recevez les nouveautés le jour même, sur ce téléphone et vos écrans. Sinon, les mises à jour arrivent après la vérification complète de la nuit."
+    "versionCode": 213,
+    "notes": "Les boutons de volume du téléphone règlent le son de la TV seulement sur l'écran télécommande. Ailleurs, ils règlent à nouveau le son du téléphone."
   },
   "box": {
     "versionCode": 183,

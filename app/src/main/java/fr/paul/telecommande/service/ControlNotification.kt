@@ -16,7 +16,6 @@ import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import androidx.media.VolumeProviderCompat
 import fr.paul.telecommande.R
 import fr.paul.telecommande.core.AppCatalog
 import fr.paul.telecommande.core.AppIcons
@@ -39,7 +38,8 @@ import org.json.JSONObject
 
 /**
  * Télécommande dans le lecteur multimédia des réglages rapides d'Android : lecture/pause, −10 s / +10 s, muet,
- * ce qui passe sur la TV, et les boutons de volume du téléphone qui règlent la TV même appli fermée.
+ * et ce qui passe sur la TV. Les boutons de volume du téléphone ne règlent la TV que sur l'écran télécommande
+ * (RemoteActivity) : ailleurs, ils règlent le son du téléphone (demande de Paul du 29/11).
  */
 object ControlNotification {
     const val CHANNEL = "controle"
@@ -164,12 +164,6 @@ class TvControlService : Service() {
                         "mute" -> device?.let { ControlNotification.mute(this@TvControlService, it) }
                         "remote" -> startActivity(Intent(this@TvControlService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
-                }
-            })
-            // Boutons de volume du téléphone → volume de la TV, même appli fermée
-            setPlaybackToRemote(object : VolumeProviderCompat(VOLUME_CONTROL_RELATIVE, 100, 50) {
-                override fun onAdjustVolume(direction: Int) {
-                    if (direction > 0) key(RemoteKey.VOL_UP) else if (direction < 0) key(RemoteKey.VOL_DOWN)
                 }
             })
             isActive = true
