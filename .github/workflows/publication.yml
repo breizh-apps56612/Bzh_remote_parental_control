@@ -1,0 +1,140 @@
+name: Publication
+
+# La seule porte de publication sur Netlify (telecommande-box.netlify.app).
+# Après chaque passage vert des « Tests ciblés » sur main (envoi), on attend le « Build Android APK » du même commit :
+# s'il est vert, tools/build_site.py prépare le site (site/ + APK des applis dont le versionCode a augmenté, les
+# autres repris à l'identique depuis le site en ligne + version.json), puis on publie et on contrôle en ligne.
+# Rien n'est publié si un test ou le build est rouge, si un envoi plus récent est arrivé sur main (il publiera),
+# ou si rien n'a changé (ni site/, ni numéro de version) depuis la dernière publication.
+# Secret nécessaire : NETLIFY_AUTH_TOKEN (jeton personnel Netlify).
+on:
+  workflow_run:
+    workflows: ["Tests ciblés"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:   # à la main : publie le dernier commit de main (même règles : build vert)
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: publication
+  cancel-in-progress: false
+
+jobs:
+  publier:
+    name: Publier sur Netlify
+    if: >-
+      github.repository_owner == 'breizh-apps56612' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      SITE_ID: 3cdb5a0a-7c9f-4501-8c57-66c0c59d6cf9
+      URL: https://telecommande-box.netlify.app
+      DIST: ${{ runner.temp }}/site-pret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+
+      - name: Encore le dernier envoi de main ?
+        id: dernier
+        run: |
+          tete=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          if [ "$tete" != "$SHA" ]; then
+            echo "suite=0" >> "$GITHUB_OUTPUT"
+            echo "Envoi plus récent sur main (${tete:0:7}) : c'est lui qui publiera." | tee -a "$GITHUB_STEP_SUMMARY"
+          else echo "suite=1" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Attendre le build Android du même commit
+        if: steps.dernier.outputs.suite == '1'
+        run: |
+          for i in $(seq 1 90); do
+            run=$(gh api "repos/$REPO/actions/workflows/build-android.yml/runs?head_sha=$SHA&event=push&per_page=1" \
+                  --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"')
+            set -- $run
+            if [ "${2:-}" = completed ]; then
+              [ "$3" = success ] || { echo "Build Android rouge ($3) : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+              echo "BUILD_ID=$1" >> "$GITHUB_ENV"; exit 0
+            fi
+            sleep 20
+          done
+          echo "Build Android pas fini après 30 min : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1
+
+      - name: Récupérer les APK signés
+        if: steps.dernier.outputs.suite == '1'
+        run: gh run download "$BUILD_ID" -R "$REPO" -n Telecommande-apk -D "$RUNNER_TEMP/apk" && ls -l "$RUNNER_TEMP/apk"
+
+      - name: Préparer le site
+        id: prep
+        if: steps.dernier.outputs.suite == '1'
+        run: |
+          python3 -I tools/build_site.py "$RUNNER_TEMP/apk" "$DIST" | tee "$RUNNER_TEMP/prep.txt"
+          rc=${PIPESTATUS[0]}
+          { echo "### Préparation"; cat "$RUNNER_TEMP/prep.txt"; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Quelque chose à publier ?
+        id: utile
+        if: steps.dernier.outputs.suite == '1'
+        env:
+          APPLIS: ${{ steps.prep.outputs.applis }}
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+        run: |
+          [ -n "$NETLIFY_AUTH_TOKEN" ] || { echo "Secret NETLIFY_AUTH_TOKEN absent : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          if [ -n "$APPLIS" ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then echo "publier=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # Dernier commit publié : dans le titre de la publication en ligne (« commit <sha> »)
+          titre=$(curl -fsS -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" "https://api.netlify.com/api/v1/sites/$SITE_ID" \
+                  | python3 -c "import json,sys; print((json.load(sys.stdin).get('published_deploy') or {}).get('title') or '')")
+          avant=$(echo "$titre" | grep -oE '[0-9a-f]{40}' | head -1)
+          if [ -n "$avant" ] && git cat-file -e "$avant^{commit}" 2>/dev/null && git diff --quiet "$avant" "$SHA" -- site/; then
+            echo "publier=0" >> "$GITHUB_OUTPUT"
+            echo "Ni le site ni un numéro de version n'ont changé depuis ${avant:0:7} : rien à publier." | tee -a "$GITHUB_STEP_SUMMARY"
+          else echo "publier=1" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Publier
+        if: steps.utile.outputs.publier == '1'
+        working-directory: ${{ env.DIST }}
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+        run: npx -y netlify-cli@27.20.1 deploy --prod --no-build --dir . --site "$SITE_ID" --message "commit $SHA"
+
+      - name: Contrôle en ligne
+        if: steps.utile.outputs.publier == '1'
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os, time, urllib.request, urllib.error
+          url, dist = os.environ["URL"], os.environ["DIST"]
+          attendu = json.load(open(f"{dist}/version.json", encoding="utf-8"))
+          def get(u):
+              req = urllib.request.Request(u, headers={"Cache-Control": "no-cache", "User-Agent": "controle"})
+              return urllib.request.urlopen(req, timeout=120).read()
+          for i in range(6):
+              if json.loads(get(f"{url}/version.json")) == attendu: break
+              time.sleep(10)
+          else: raise SystemExit("version.json en ligne différent de celui publié")
+          lignes = []
+          for cle, e in attendu.items():
+              h = hashlib.sha256(get(e["url"])).hexdigest()
+              if h != e["sha256"]: raise SystemExit(f"{cle} : SHA-256 en ligne différent")
+              lignes.append(f"- {cle} {e['versionName']} ({e['versionCode']}) : SHA-256 {h[:8]}… vérifié")
+          class Stop(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *a, **k): return None
+          op = urllib.request.build_opener(Stop)
+          for court, nom in (("t", "Telecommande.apk"), ("b", "TelecommandeBox.apk"), ("e", "TelecommandeEnfant.apk")):
+              try: op.open(f"{url}/{court}", timeout=60); raise SystemExit(f"/{court} ne redirige pas")
+              except urllib.error.HTTPError as err:
+                  if err.code != 302 or not err.headers.get("Location", "").endswith(nom): raise SystemExit(f"/{court} : {err.code} {err.headers.get('Location')}")
+              lignes.append(f"- /{court} → {nom}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("### En ligne\n" + "\n".join(lignes) + "\n")
+          print("\n".join(lignes))
+          PY

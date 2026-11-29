@@ -1,5 +1,16 @@
 # Règles du projet
 
+## Publication : une seule porte, GitHub (`.github/workflows/publication.yml`, « Publication »)
+- Après chaque passage vert des « Tests ciblés » sur `main`, le workflow attend le « Build Android APK » du même commit ;
+  s'il est vert, `tools/build_site.py` prépare le site et le publie sur Netlify, puis contrôle en ligne `version.json`,
+  les SHA-256 et les raccourcis `/t`, `/b`, `/e`. **Claude ne publie plus jamais à la main** (ni connecteur Netlify, ni `npx`).
+- Une appli est publiée quand son `versionCode` augmente ; les autres sont reprises à l'identique depuis le site en ligne.
+- **Avec chaque nouveau numéro de version** : écrire ses notes en français simple dans `publication/notes.json`
+  (`"phone"` / `"box"` / `"enfant"` : `versionCode` = le nouveau numéro, `notes`). Sans elles, rien n'est publié.
+- Rien n'est publié si un test ou le build est rouge, si un envoi plus récent est arrivé sur `main` (lui publiera),
+  ou si ni `site/` ni un numéro de version n'ont changé. Résultat : résumé du passage « Publication » (onglet Actions).
+- Secret : `NETLIFY_AUTH_TOKEN`. « Run workflow » à la main : republie le dernier commit de `main`.
+
 ## Tests : deux voies, tout le travail chez GitHub
 
 Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont remplacés depuis le 28/11/2026 par deux voies.
