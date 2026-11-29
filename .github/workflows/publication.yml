@@ -1,7 +1,8 @@
 name: Publication
 
 # La seule porte de publication sur Netlify (telecommande-box.netlify.app).
-# Après chaque passage vert des « Tests ciblés » sur main (envoi), on attend le « Build Android APK » du même commit :
+# Après chaque passage vert des « Tests ciblés » sur main (envoi), on vérifie que tous les envois depuis la dernière
+# publication ont leurs tests ciblés verts, puis on attend le « Build Android APK » du même commit :
 # s'il est vert, tools/build_site.py prépare le site (site/ + APK des applis dont le versionCode a augmenté, les
 # autres repris à l'identique depuis le site en ligne + version.json), puis on publie et on contrôle en ligne.
 # Rien n'est publié si un test ou le build est rouge, si un envoi plus récent est arrivé sur main (il publiera),
@@ -54,6 +55,34 @@ jobs:
             echo "Envoi plus récent sur main (${tete:0:7}) : c'est lui qui publiera." | tee -a "$GITHUB_STEP_SUMMARY"
           else echo "suite=1" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Tous les envois depuis la dernière publication sont verts ?
+        if: steps.dernier.outputs.suite == '1'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+        run: |
+          [ -n "$NETLIFY_AUTH_TOKEN" ] || { echo "Secret NETLIFY_AUTH_TOKEN absent : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          # Dernier commit publié : dans le titre de la publication en ligne (« commit <sha> »)
+          titre=$(curl -fsS -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" "https://api.netlify.com/api/v1/sites/$SITE_ID" \
+                  | python3 -c "import json,sys; print((json.load(sys.stdin).get('published_deploy') or {}).get('title') or '')")
+          avant=$(echo "$titre" | grep -oE '[0-9a-f]{40}' | head -1)
+          if [ -n "$avant" ] && git cat-file -e "$avant^{commit}" 2>/dev/null; then
+            echo "AVANT=$avant" >> "$GITHUB_ENV"; envois=$(git rev-list --first-parent "$avant..$SHA")
+          else envois=$(git rev-list --first-parent -n 15 "$SHA"); fi
+          # Chaque envoi doit avoir ses tests ciblés verts : un envoi suivant ne teste que ses propres changements.
+          rouges=""
+          for c in $envois; do
+            for i in $(seq 1 90); do
+              r=$(gh api "repos/$REPO/actions/workflows/tests.yml/runs?head_sha=$c&event=push&per_page=1" \
+                  --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"' 2>/dev/null)
+              case "$r" in ""|null*|"completed "*) break;; esac   # pas de passage (envoi groupé) ou passage fini
+              sleep 20
+            done
+            case "$r" in ""|null*|"completed success"|"completed skipped") ;; *) rouges="$rouges ${c:0:7} ($r)";; esac
+          done
+          if [ -n "$rouges" ]; then
+            echo "Tests ciblés pas verts pour :$rouges — rien n'est publié tant qu'ils ne sont pas corrigés." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1
+          fi
+
       - name: Attendre le build Android du même commit
         if: steps.dernier.outputs.suite == '1'
         run: |
@@ -87,18 +116,13 @@ jobs:
         if: steps.dernier.outputs.suite == '1'
         env:
           APPLIS: ${{ steps.prep.outputs.applis }}
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
         run: |
-          [ -n "$NETLIFY_AUTH_TOKEN" ] || { echo "Secret NETLIFY_AUTH_TOKEN absent : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
-          if [ -n "$APPLIS" ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then echo "publier=1" >> "$GITHUB_OUTPUT"; exit 0; fi
-          # Dernier commit publié : dans le titre de la publication en ligne (« commit <sha> »)
-          titre=$(curl -fsS -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" "https://api.netlify.com/api/v1/sites/$SITE_ID" \
-                  | python3 -c "import json,sys; print((json.load(sys.stdin).get('published_deploy') or {}).get('title') or '')")
-          avant=$(echo "$titre" | grep -oE '[0-9a-f]{40}' | head -1)
-          if [ -n "$avant" ] && git cat-file -e "$avant^{commit}" 2>/dev/null && git diff --quiet "$avant" "$SHA" -- site/; then
+          if [ -n "$APPLIS" ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ -z "${AVANT:-}" ] || ! git diff --quiet "$AVANT" "$SHA" -- site/; then
+            echo "publier=1" >> "$GITHUB_OUTPUT"
+          else
             echo "publier=0" >> "$GITHUB_OUTPUT"
-            echo "Ni le site ni un numéro de version n'ont changé depuis ${avant:0:7} : rien à publier." | tee -a "$GITHUB_STEP_SUMMARY"
-          else echo "publier=1" >> "$GITHUB_OUTPUT"; fi
+            echo "Ni le site ni un numéro de version n'ont changé depuis ${AVANT:0:7} : rien à publier." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Publier
         if: steps.utile.outputs.publier == '1'
