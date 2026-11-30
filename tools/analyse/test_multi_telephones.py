@@ -156,7 +156,8 @@ try:
     verif(ra.get("dailyTotalMin") == 75 and ra.get("version") == v1, "A récupère les règles changées sur B", "75 min, v%s" % ra.get("version"))
     # A modifie une copie dépassée (partie de v0) : refusé, la TV lui renvoie sa version
     vieux = dict(regles_a); vieux["dailyTotalMin"] = 200; vieux["enabled"] = False
-    r = appel(ID_A, "set_rules", rules=vieux, base=v0)
+    # base 0 = « pas encore de règles » pour la TV (jamais un conflit) : si la TV partait de v0, la copie de A date d'avant v1
+    r = appel(ID_A, "set_rules", rules=vieux, base=v0 or v1 - 1)
     verif(r.get("conflict") is True and (r.get("rules") or {}).get("dailyTotalMin") == 75,
           "Copie dépassée refusée : la TV renvoie sa version", "aucune règle écrasée")
     # Horloge du téléphone en retard : la version ne recule jamais
