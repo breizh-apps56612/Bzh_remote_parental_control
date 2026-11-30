@@ -58,6 +58,13 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   arrêt forcé). → Étape mise en dernier, pour ne plus fausser le reste du crible (minuit, redémarrage du téléphone de Léo
   qui ne trouvait plus la TV). Voir « Bugs de l'appli à voir avec Paul ».
 
+- 2026-11-30 · **La veille de 3 h 17 n'a pas tourné** cette nuit (aucun passage planifié chez GitHub ; la veille-ci était
+  partie avec 8 h de retard). → Deuxième horaire de secours à 5 h 47 (heure d'hiver), qui s'arrête tout seul si la veille
+  a déjà tourné sur le même commit.
+- 2026-11-30 · Essai Android 14 (veille/groupes-wifi) : tout le crible vert comme sur Android 11, sauf l'arrêt forcé de la
+  TV (connu) ; « Wi-Fi partagé indisponible » car la TV n'a pas de wlan0 (elle est en filaire, eth0) : le banc concluait
+  trop vite. → Adresse eth0 prise en compte, adresses écrites dans le résumé ; nouvel essai.
+
 ## Bugs de l'appli à voir avec Paul
 
 - 2026-11-30 · **TV, après un arrêt forcé** (Paramètres › Applis › Contrat parental TV › Forcer l'arrêt) : l'écran

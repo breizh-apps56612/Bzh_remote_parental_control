@@ -18,6 +18,9 @@ name: Veille de nuit (test profond)
 on:
   schedule:
     - cron: "17 2 * * *"
+    # Secours : GitHub retarde ou saute parfois les passages planifiés (29/11 : parti avec 8 h de retard ; 30/11 : aucun).
+    # Si la veille a déjà tourné sur ce commit, le passage de secours s'arrête tout de suite (même veille-sha).
+    - cron: "47 4 * * *"
   workflow_dispatch:
   push:
     branches: [ "veille/**" ]   # essai réduit (2 émulateurs, sans stress) pour vérifier la veille elle-même
