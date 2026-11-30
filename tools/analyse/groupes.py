@@ -815,7 +815,8 @@ def main():
         ko("Groupe", "un appareil n'est pas appairé : la suite du crible n'est pas faite"); return
     etapes = [("famille", etape_famille), ("vraie appli du parent", etape_appli_parent), ("contrats", etape_contrats), ("temps", etape_temps), ("quota épuisé", etape_quota_epuise), ("récompense", etape_bonus),
               ("hors ligne", etape_hors_ligne), ("deux parents", etape_deux_parents), ("intrus", etape_intrus),
-              ("arrêt forcé", etape_relance), ("redémarrage", etape_redemarrage), ("minuit", etape_minuit)]
+              ("redémarrage", etape_redemarrage), ("minuit", etape_minuit),
+              ("arrêt forcé", etape_relance)]   # en dernier : sur la TV, la protection ne revient pas (carnet, 30/11/2026)
     par_protocole = {"famille", "contrats", "temps", "quota épuisé", "récompense", "deux parents"}   # à rendre humain
     for nom, f in etapes:
         t0 = time.time(); PROTOCOLE[0] = nom in par_protocole

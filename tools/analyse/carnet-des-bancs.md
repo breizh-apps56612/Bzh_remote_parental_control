@@ -48,6 +48,24 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   rouge (« aucun échange réussi », bonus et contrat pas repris par la TV) alors que les groupes, sur des émulateurs
   séparés, sont verts. À trier par la revue : bug du banc complet (redirections) ou de l'appli (commit 7df5801).
 
+- 2026-11-30 · Deuxième essai : **Wi-Fi partagé absent**. Émulateur 37.3.10 (donc ≥ 36.5), mais sur les images
+  Android 11 (API 30) tous les émulateurs ont la même adresse 10.0.2.16 (ancien réseau). La vraie appli du parent n'a donc
+  pas pu chercher les appareils (étape « non testable »). → Essai sur des images plus récentes (API 35), branche
+  veille/groupes-wifi ; les groupes restent sur API 30 + redirections tant que ce n'est pas prouvé.
+- 2026-11-30 · Deuxième essai : **arrêt forcé de la TV, deuxième rouge** — on arrête de corriger le banc sur ce point.
+  L'écran dit : « Elle a été coupée de force. Réactivez-la en dessous ; si elle ne repart pas, redémarrez la TV ». Le banc
+  a redémarré la TV : la protection n'est **pas** revenue en 150 s (Android retire le service de l'accessibilité lors d'un
+  arrêt forcé). → Étape mise en dernier, pour ne plus fausser le reste du crible (minuit, redémarrage du téléphone de Léo
+  qui ne trouvait plus la TV). Voir « Bugs de l'appli à voir avec Paul ».
+
+## Bugs de l'appli à voir avec Paul
+
+- 2026-11-30 · **TV, après un arrêt forcé** (Paramètres › Applis › Contrat parental TV › Forcer l'arrêt) : l'écran
+  conseille, si la réactivation ne marche pas, de redémarrer la TV ; sur Android TV 11 (émulateur), le redémarrage ne
+  rend pas la protection (captures tv-apres-arret-force, artefact groupe-g5-tv-leo du 30/11). Le conseil « redémarrez »
+  semble faux sur cette version : seul « Activer la protection » (Paramètres › Accessibilité) la remet. À décider : changer
+  le message, ou trouver une parade. À vérifier sur la vraie Freebox.
+
 ## Écrans connus
 
 Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la revue à partir de `journaux/ecrans-*.jsonl`.
@@ -61,7 +79,10 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
   (lignes « … Appli Contrat parental Enfant »), « Créer le code parent » (« Nouveau code », « Confirmer le code »,
   « Créer »), « Code affiché sur l'appareil de l'enfant » (champ « Code à 6 chiffres », « Relier »).
 
-### Appli TV (Box) — à remplir par les captures lues
+### Appli TV (Box) — lu sur les captures (OCR)
+- Après un arrêt forcé : « La protection est arrêtée », « Elle a été coupée de force. Réactivez-la en dessous ; si elle ne
+  repart pas, redémarrez la TV (débranchez-la 10 secondes). », bouton « Activer la protection », « Paramètres >
+  Accessibilité > Contrat parental TV > Activer », « Mises à jour », « Version 1.5.0 », « Appairer le téléphone du parent ».
 ### Appli enfant — à remplir par les captures lues
 
 ## À rendre humain (par le protocole aujourd'hui)
