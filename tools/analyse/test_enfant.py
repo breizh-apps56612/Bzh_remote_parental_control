@@ -11,7 +11,7 @@ Les écrans de l'appli sont lus par le protocole (« status » → overlays) et 
 le service d'accessibilité de l'appli (vu avec l'appli Box le 28/11/2026). Les boutons se pressent au clavier :
 un toucher neutre remet l'écran en mode tactile, puis Entrée prend le bouton choisi d'office et Entrée l'appuie.
 """
-import hashlib, json, os, socket, subprocess, sys, time
+import hashlib, json, os, socket, subprocess, sys, time, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import boxcli, lire_code  # noqa: E402  (outils du dépôt : téléphone de test, lecture du code d'appairage)
 
@@ -56,6 +56,58 @@ def capture(nom):
     p = os.path.join(OUT, "captures", nom + ".png")
     with open(p, "wb") as f: f.write(adb("exec-out", "screencap", "-p"))
     return p
+
+
+def _plat(t): return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if not unicodedata.combining(c))
+
+
+def _lignes_lues(png):
+    """Lignes de texte lues (OCR) sur une capture : [(texte, x, y du centre)]. Trois lectures : gris, gris inversé,
+    et le blanc pur seul (texte blanc sur un bouton en dégradé, ex. « J'arrive ! »). Vide si tesseract manque."""
+    try:
+        from PIL import Image, ImageOps
+        g = ImageOps.grayscale(Image.open(png))
+    except Exception:
+        return []
+    sortie = []
+    for i, im in enumerate((g, ImageOps.invert(g), g.point(lambda v: 0 if v >= 250 else 255))):
+        p = "%s.ocr%d.png" % (png, i)
+        try:
+            im.save(p)
+            r = subprocess.run(["tesseract", p, "-", "--psm", "11", "tsv"], capture_output=True, timeout=60).stdout.decode(errors="replace")
+        except Exception:
+            r = ""
+        finally:
+            try: os.remove(p)
+            except OSError: pass
+        lignes = {}
+        for l in r.splitlines()[1:]:
+            c = l.split("\t")
+            if len(c) < 12 or not c[11].strip(): continue
+            x, y, w, h = (int(v) for v in c[6:10])
+            k = next((k for k in lignes if abs(k - (y + h / 2)) < max(h, 12)), y + h / 2)
+            lignes.setdefault(k, []).append((x, y, w, h, c[11]))
+        for ws in lignes.values():
+            ws.sort()
+            sortie.append((" ".join(w[4] for w in ws), (min(w[0] for w in ws) + max(w[0] + w[2] for w in ws)) // 2,
+                           (min(w[1] for w in ws) + max(w[1] + w[3] for w in ws)) // 2))
+    return sortie
+
+
+def texte_lu(png): return " · ".join(t for t, _, _ in _lignes_lues(png))
+
+
+def toucher_bouton(nom, *mots):
+    """Comme un humain : regarde l'écran (capture + OCR), trouve le bouton par son texte et appuie dessus au doigt.
+    Bouton introuvable (OCR absent ou illisible) : repli sur la touche Entrée, écrit dans le résumé."""
+    png = capture(nom)
+    for t, x, y in _lignes_lues(png):
+        if any(_plat(m) in _plat(t) for m in mots):
+            sh("input", "tap", str(x), str(y)); time.sleep(0.8)
+            return t
+    info("Enfant : bouton « %s » pas lu à l'écran" % mots[0], "repli sur la touche Entrée (capture %s)" % nom)
+    bouton_par_defaut()
+    return None
 
 
 def appel(cmd, **p):
@@ -181,16 +233,18 @@ if vu:
     ouvrir(test)
     st, vu = attendre(lambda s: ecrans(s).get("block"), 15)
 if vu:
-    bouton_par_defaut()   # « Demander 15 min de plus »
+    time.sleep(1.5)   # l'écran de blocage finit de s'afficher (animation d'ouverture)
+    # Au doigt sur « Demander… » : la double touche Entrée tombait parfois sur « Code parent : continuer » (30/11/2026)
+    toucher_bouton("e05a-enfant-avant-demande", "Demander")
     st, envoyee = attendre(lambda s: len(s.get("pending") or []) > 0, 10)
     capture("e05-enfant-demande-envoyee")
     verdict(envoyee, "Enfant : demande de temps envoyée au parent", "depuis l'écran de blocage", "aucune demande en attente")
     if envoyee:
         rid = (st.get("pending") or [{}])[0].get("id", "")
         r = appel("respond", rid=rid, accept=True, minutes=15)
-        st, rouvert = attendre(lambda s: not ecrans(s).get("block") and s.get("pkg") == test, 12)
+        st, rouvert = attendre(lambda s: not ecrans(s).get("block") and not ecrans(s).get("pin") and s.get("pkg") == test, 12)
         verdict(r.get("ok") and rouvert, "Enfant : demande acceptée, l'appli se rouvre", "+15 min",
-                "réponse %s, appli %s, blocage %s" % (json.dumps(r)[:60], st.get("pkg"), ecrans(st).get("block")))
+                "réponse %s, appli %s, blocage %s, pavé %s" % (json.dumps(r)[:60], st.get("pkg"), ecrans(st).get("block"), ecrans(st).get("pin")))
 
 # ---------- 6. Paramètres protégés par le code parent ----------
 r = appel("set_pin", pinHash=PIN_HASH)
@@ -198,8 +252,12 @@ regles(profiles=[])   # plus de couvre-feu ; Paramètres protégés
 touche("HOME"); time.sleep(1)
 sh("am", "start", "-a", "android.settings.SETTINGS")
 st, pave = attendre(lambda s: ecrans(s).get("pin"), 12)
-capture("e06-enfant-parametres-proteges")
-verdict(pave, "Enfant : Paramètres protégés par le code parent", "pavé affiché", "pas de pavé : %s" % json.dumps(ecrans(st)))
+time.sleep(0.8)
+lu = texte_lu(capture("e06-enfant-parametres-proteges"))   # ce que l'humain voit : le titre du pavé
+autre = pave and "param" not in _plat(lu) and "continuer" in _plat(lu)   # 30/11 : pavé « Continuer (+30 min) » resté ouvert
+verdict(pave and not autre, "Enfant : Paramètres protégés par le code parent", "pavé « Paramètres protégés » affiché",
+        "pavé d'une autre fenêtre à l'écran : %s" % lu[:100] if autre else "pas de pavé : %s" % json.dumps(ecrans(st)))
+pave = pave and not autre
 if pave:
     touche("0", "0", "0", "0", "ENTER")
     time.sleep(1.5)
@@ -231,7 +289,7 @@ st, msg = attendre(lambda s: ecrans(s).get("message"), 8)
 capture("e09-enfant-message")
 verdict(msg, "Enfant : message du parent affiché", "« À table ! »", "message absent")
 if msg:
-    bouton_par_defaut()   # « J'arrive ! »
+    toucher_bouton("e09a-enfant-message-avant-jarrive", "arrive")   # au doigt sur « J'arrive ! »
     st, ferme = attendre(lambda s: not ecrans(s).get("message"), 8)
     verdict(ferme, "Enfant : « J'arrive ! » referme le message", "", "message toujours affiché")
 

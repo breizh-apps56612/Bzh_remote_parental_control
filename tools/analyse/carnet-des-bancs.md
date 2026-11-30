@@ -57,6 +57,15 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   a redémarré la TV : la protection n'est **pas** revenue en 150 s (Android retire le service de l'accessibilité lors d'un
   arrêt forcé). → Étape mise en dernier, pour ne plus fausser le reste du crible (minuit, redémarrage du téléphone de Léo
   qui ne trouvait plus la TV). Voir « Bugs de l'appli à voir avec Paul ».
+- 2026-11-30 · Revue du matin (veille 46362987684, tablette Android 14) : « code parent juste, Paramètres ouverts » rouge,
+  et instable sur 4 autres émulateurs. Les captures montrent la vraie cause : à l'écran de blocage, la double touche
+  Entrée de `bouton_par_defaut()` est tombée sur « Code parent : continuer » au lieu de « Demander 15 min de plus ». La
+  demande est quand même partie (le banc était content), mais un pavé « Continuer (+30 min) » est resté ouvert ; le banc
+  a pris ce pavé pour celui des Paramètres, puis le bon code a donné +30 min (retour au calendrier) au lieu d'ouvrir les
+  Paramètres. Bug du banc. → Le banc regarde l'écran (OCR) et appuie **au doigt** sur « Demander… » et « J'arrive ! »
+  (Entrée seulement en repli, écrit « INFO ») ; il lit le titre du pavé (« Paramètres protégés ») ; « l'appli se rouvre »
+  exige aussi qu'aucun pavé ne la recouvre. Probablement la même cause : « demande de temps non envoyée » (ordinateur
+  Android 14 et 17, téléphone 15 instable) — à confirmer la nuit prochaine.
 
 - 2026-11-30 · **La veille de 3 h 17 n'a pas tourné** cette nuit (aucun passage planifié chez GitHub ; la veille-ci était
   partie avec 8 h de retard). → Deuxième horaire de secours à 5 h 47 (heure d'hiver), qui s'arrête tout seul si la veille
@@ -72,6 +81,10 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   rend pas la protection (captures tv-apres-arret-force, artefact groupe-g5-tv-leo du 30/11). Le conseil « redémarrez »
   semble faux sur cette version : seul « Activer la protection » (Paramètres › Accessibilité) la remet. À décider : changer
   le message, ou trouver une parade. À vérifier sur la vraie Freebox.
+- 2026-11-30 · **Appli enfant, pavé « Continuer (+30 min) » qui reste** (à confirmer, vu une fois) : ouvert depuis
+  l'écran de blocage, il reste affiché après que le parent a accepté la demande (bandeau « Demande acceptée : +15 min »
+  au-dessus du pavé), puis après la touche Accueil et par-dessus les Paramètres ; le bon code y donne +30 min de plus.
+  L'enfant peut croire qu'il doit encore taper un code. Captures e05/e06/e07, artefact matrice-tablette-34 du 30/11.
 
 ## Écrans connus
 
@@ -91,6 +104,14 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
   repart pas, redémarrez la TV (débranchez-la 10 secondes). », bouton « Activer la protection », « Paramètres >
   Accessibilité > Contrat parental TV > Activer », « Mises à jour », « Version 1.5.0 », « Appairer le téléphone du parent ».
 ### Appli enfant — à remplir par les captures lues
+- Écran de blocage (couvre-feu) : « C'est l'heure de dormir », « L'écran est disponible à partir de … », bouton
+  « Demander 15 min de plus » ; après la demande : « Demande envoyée, en attente… », « Tes parents ont reçu ta demande sur
+  leur téléphone. », « Code parent : continuer », « J'ai compris », « Appeler un parent », « Appeler, les SMS et le réveil
+  restent toujours possibles. »
+- Pavés du code parent : titre « Paramètres protégés » (🔒) ou « Continuer (+30 min) », « Validez sur le téléphone du
+  parent (empreinte ou code), ou tapez le code ici. », chiffres, « OK », « Annuler ».
+- Message du parent : emoji, titre (« À table ! »), texte, bouton « J'arrive ! » (texte blanc sur dégradé : l'OCR le lit
+  seulement en ne gardant que le blanc pur).
 
 ## À rendre humain (par le protocole aujourd'hui)
 
@@ -100,3 +121,10 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
 - Côté enfant : ouvrir une appli depuis l'écran d'accueil (aujourd'hui `monkey`), « Qui regarde ? » à la télécommande,
   « Qui utilise la tablette ? » au doigt (aujourd'hui `set_profile`).
 - Deuxième parent : un deuxième émulateur avec la vraie appli (aujourd'hui un téléphone de test).
+
+## Tests instables à surveiller
+
+- « Enfant : code parent juste, Paramètres ouverts » (tablette 14 et 16, téléphone 7.0 et 12L, le 30/11) : cause trouvée
+  (bouton de l'écran de blocage), corrigée le 30/11. Revient-il ? Alors deuxième rouge : s'arrêter et expliquer.
+- « Enfant : demande de temps envoyée au parent » (téléphone 15 instable, ordinateur 14 et 17 rouges, le 30/11) :
+  sans doute la même touche Entrée ; à relire après la correction.
