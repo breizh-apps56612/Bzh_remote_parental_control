@@ -19,6 +19,8 @@ import io
 import json
 import os
 import re
+import shutil
+import socket
 import struct
 import subprocess
 import threading
@@ -47,11 +49,30 @@ def noms():
     return d
 
 
+def adb():
+    """Le même adb que le banc (emu-lib.sh met $ANDROID_HOME/platform-tools en tête du PATH)."""
+    for base in (os.environ.get("ANDROID_HOME"), os.environ.get("ANDROID_SDK_ROOT")):
+        if base and os.path.exists(os.path.join(base, "platform-tools", "adb")):
+            return os.path.join(base, "platform-tools", "adb")
+    return shutil.which("adb") or "adb"
+
+
+def serveur_adb_actif():
+    """On ne démarre jamais le serveur adb nous-mêmes : c'est le banc qui le lance (clé adb avant les émulateurs)."""
+    try:
+        with socket.create_connection(("127.0.0.1", 5037), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
 def ecrans():
     if DEMO:
         return ["emulator-5554", "emulator-5556"]
+    if not serveur_adb_actif():
+        return []
     try:
-        out = subprocess.run(["timeout", "5", "adb", "devices"], capture_output=True, text=True).stdout
+        out = subprocess.run(["timeout", "5", adb(), "devices"], capture_output=True, text=True).stdout
     except OSError:
         return []
     return [l.split()[0] for l in out.splitlines()[1:] if l.strip().endswith("device")]
@@ -76,7 +97,7 @@ def demo_image(serie, n):
 def capture(serie):
     """Une image de l'écran : JPEG réduit si Pillow est là, sinon PNG."""
     if Image is not None:
-        r = subprocess.run(["timeout", "6", "adb", "-s", serie, "exec-out", "screencap"], capture_output=True)
+        r = subprocess.run(["timeout", "6", adb(), "-s", serie, "exec-out", "screencap"], capture_output=True)
         brut = r.stdout
         if len(brut) >= 12:
             w, h = struct.unpack_from("<II", brut, 0)
@@ -89,7 +110,7 @@ def capture(serie):
                     b = io.BytesIO()
                     img.save(b, "JPEG", quality=68)
                     return b.getvalue(), "image/jpeg"
-    r = subprocess.run(["timeout", "6", "adb", "-s", serie, "exec-out", "screencap", "-p"], capture_output=True)
+    r = subprocess.run(["timeout", "6", adb(), "-s", serie, "exec-out", "screencap", "-p"], capture_output=True)
     if r.stdout.startswith(b"\x89PNG"):
         return r.stdout, "image/png"
     return b"", "image/png"
