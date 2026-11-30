@@ -141,10 +141,13 @@ def main():
         casse.append("**Tour des écrans** : aucun écran relevé (job « %s »)" % res)
     arret(resultats, "tour", "Tour des écrans", casse, n0)
 
-    vert = not casse
+    vert = not casse and not instable   # instable : pas d'échec compté, mais les versions d'essai ne passent pas en stable
+    etat = "vert" if vert else ("rouge" if casse else "instable")
     jour = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=1))).strftime("%d/%m/%Y")
-    out = ["## %s Veille du %s%s" % ("✅" if vert else "❌", jour, " (essai réduit)" if essai else ""), ""]
-    out.append("**%s**" % ("Tout est vert : rien à faire." if vert else "%d problème(s) trouvé(s) : voir « Ce qui a cassé »." % len(casse)))
+    out = ["## %s Veille du %s%s" % ({"vert": "✅", "rouge": "❌", "instable": "⚠️"}[etat], jour, " (essai réduit)" if essai else ""), ""]
+    out.append("**%s**" % ("Tout est vert : rien à faire." if vert else
+                           "%d problème(s) trouvé(s) : voir « Ce qui a cassé »." % len(casse) if casse else
+                           "Rien de cassé, mais %d passage(s) instable(s) (rouge puis vert) : les versions d'essai restent en essai cette nuit." % len(instable)))
     out.append("")
     out.append("Version testée : téléphone %s, Box %s — commit `%s`." % (
         os.environ.get("VERSION_TEL", "?"), os.environ.get("VERSION_BOX", "?"), sha[:7]))
@@ -155,7 +158,7 @@ def main():
             out.append("- … et %d autre(s) : voir le passage complet." % (len(casse) - 60))
         out.append("")
     if instable:
-        out += ["### Instable (rouge puis vert à la relance, pas compté en échec)", ""] + ["- " + i.replace("|", "/") for i in instable[:30]] + [""]
+        out += ["### Instable (rouge puis vert à la relance : pas d'essai → stable cette nuit)", ""] + ["- " + i.replace("|", "/") for i in instable[:30]] + [""]
     out.append("À vérifier de toute façon sur la vraie Freebox : Oqee et la télécommande Free (aucun émulateur ne les a).")
     if os.environ.get("RUN_URL"):
         out.append("")
@@ -165,7 +168,7 @@ def main():
     sys.stdout.write("\n".join(out) + "\n")
     if sortie:
         with open(sortie, "a", encoding="utf-8") as o:
-            o.write("etat=%s\n" % ("vert" if vert else "rouge"))
+            o.write("etat=%s\n" % etat)
 
 
 if __name__ == "__main__":

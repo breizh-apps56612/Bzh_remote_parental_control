@@ -4,11 +4,11 @@
     "notes": "En direct : en haut de l'accueil, le temps de chaque enfant aujourd'hui, tous écrans confondus, et l'écran qu'il utilise en ce moment. Vous êtes prévenu quand il reste 10 minutes et quand le temps est fini (Réglages › En direct). L'historique est maintenant gardé sur votre téléphone pendant 13 mois : l'onglet Activité s'affiche même TV éteinte."
   },
   "box": {
-    "versionCode": 184,
-    "notes": "La TV envoie le temps d'écran en direct au téléphone du parent. Un enfant ajouté ou retiré arrive tout seul sur les autres écrans de la famille, et la TV est retrouvée si son adresse change sur le Wi-Fi. L'historique part sur le téléphone du parent : la TV ne garde que le récent."
+    "versionCode": 185,
+    "notes": "Ce qui change sur la tablette d'un enfant (contrat, bonus, temps passé) arrive plus vite sur la TV : un échange raté avec la tablette est retenté tout de suite, au lieu d'attendre la minute suivante."
   },
   "enfant": {
-    "versionCode": 7,
-    "notes": "Ton temps d'écran part en direct sur le téléphone de tes parents. Nouveau : « Ma semaine », ton temps des 7 derniers jours, quand le téléphone de tes parents est à la maison."
+    "versionCode": 8,
+    "notes": "Ce qui change sur ta tablette (contrat, bonus, temps) arrive plus vite sur la TV, même quand la TV met un peu de temps à répondre."
   }
 }

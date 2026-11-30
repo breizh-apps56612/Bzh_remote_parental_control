@@ -198,4 +198,35 @@ class FamilySyncTest {
         val again = FamilyHub(FakePort("tel2", rules, emptyMap()).apply { prefs.putAll(p.prefs) })
         assertEquals(1, again.state().getJSONObject("counters").getJSONObject("devices").length())
     }
+
+    @Test fun failedExchangeIsRetriedEvenAtRest() {
+        // Le contrat change sur la tablette au repos alors que la TV ne répond pas encore : l'échange est retenté seul
+        val tvRules = arrayOf(BoxRules(enabled = true, profiles = mutableListOf(leo(45, 1_000))))
+        val tabRules = arrayOf(BoxRules(enabled = true, profiles = mutableListOf(leo(50, 2_000))))
+        val tvPort = FakePort("tv", tvRules, emptyMap()); val tabPort = FakePort("tablette", tabRules, emptyMap())
+        val tvFp = BoxProtocol.fingerprint(tvPort.id.second); val tabFp = BoxProtocol.fingerprint(tabPort.id.second)
+        val tv = FamilyHub(tvPort); val tab = FamilyHub(tabPort)
+        tv.setMembers(listOf(FamilyMember(tabFp, "Tablette de Léo", "127.0.0.1", 1)))
+        val port = java.net.ServerSocket(0).use { it.localPort }   // port libre, rien n'écoute encore
+        tab.setMembers(listOf(FamilyMember(tvFp, "TV", "127.0.0.1", port)))
+        assertEquals(0, tab.maybeSync(false))                       // TV pas encore là : raté
+        val server = BoxProtocol.sslContext(tvPort.id.first, tvPort.id.second).serverSocketFactory.createServerSocket() as SSLServerSocket
+        server.reuseAddress = true; server.bind(InetSocketAddress("127.0.0.1", port)); server.needClientAuth = true
+        val t = thread {
+            runCatching {
+                (server.accept() as SSLSocket).use { s ->
+                    s.startHandshake()
+                    val from = BoxProtocol.fingerprint(s.session.peerCertificates[0] as X509Certificate)
+                    BoxProtocol.write(s.outputStream, tv.handle(BoxProtocol.LineReader(s.inputStream).next()!!, from, "127.0.0.1"))
+                }
+            }
+        }
+        assertEquals(0, tab.maybeSync(false))                       // trop tôt : on attend le délai de nouvel essai
+        Thread.sleep(FamilyHub.MIN_GAP_MS + 200)
+        assertEquals(1, tab.maybeSync(false))                       // au repos, sans nouveau changement : retenté et joint
+        t.join(5000); server.close()
+        assertEquals(50, tvRules[0].profiles[0].dailyTotalMin)
+        Thread.sleep(FamilyHub.MIN_GAP_MS + 200)
+        assertEquals(0, tab.maybeSync(false))                       // réussi : plus de nouvel essai
+    }
 }

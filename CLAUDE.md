@@ -79,7 +79,8 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   Aucune discussion ne la lance ni ne l'attend.
 - Tous les Android (un émulateur par version et par format, liste lue chez Google : `tools/analyse/matrice.py`), banc complet
   + stress test sur Android 11 (`tools/analyse/stress.sh`), 600 appuis, vidéos, site dans les navigateurs, tour des écrans.
-- Un passage rouge est relancé une fois ; rouge puis vert = « instable », pas compté en échec.
+- Un passage rouge est relancé une fois ; rouge puis vert = « instable », pas compté en échec, mais la nuit n'est pas verte :
+  pas d'essai → stable, ticket ouvert pour le dire.
 - **La missive** : un seul ticket « Veille de nuit » (étiquette `veille`, onglet Issues) écrit par `tools/analyse/missive.py`.
   Il s'ouvre (e-mail + appli GitHub) quand quelque chose casse et se ferme tout seul quand tout redevient vert.
   **En début de discussion, lire ce ticket s'il est ouvert** : `gh issue list -R breizh-apps56612/Bzh_remote_parental_control --label veille`.

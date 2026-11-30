@@ -28,8 +28,11 @@ def ligne(etat, nom, detail=""):
     print("%s|%s|%s" % (etat, nom, str(detail).replace("|", "/").replace("\n", " ")[:170]), flush=True)
 
 
+ROUGES = []
+
+
 def ok(n, d=""): ligne("OK", n, d)
-def ko(n, d=""): ligne("KO", n, d)
+def ko(n, d=""): ROUGES.append(n); ligne("KO", n, d)
 def info(n, d=""): ligne("INFO", n, d)
 def verdict(cond, n, d_ok="", d_ko=""): ok(n, d_ok) if cond else ko(n, d_ko)
 
@@ -308,6 +311,12 @@ verdict(not a_zoe(), "Famille : enfant retiré sur la TV, retiré de la tablette
 journal_tv = appel("tv", "box_log", max=400_000).get("log", "")
 verdict("Annoncée sur le Wi-Fi" in journal_tv, "Famille : la TV s'annonce sur le Wi-Fi", "retrouvée par son empreinte si son adresse change",
         "pas d'annonce au journal de la TV")
+
+# Un rouge : les derniers échanges de la famille notés par chaque appareil (joint, injoignable, contrat repris), pour la cause
+if ROUGES:
+    for qui, nom in (("tv", "TV"), ("enfant", "tablette")):
+        lignes = [l.strip() for l in appel(qui, "box_log", max=400_000).get("log", "").splitlines() if "amille" in l or "FAMILLE" in l]
+        for l in lignes[-6:] or ["rien au journal"]: info("Famille : journal (%s)" % nom, l)
 
 # ---------- 5. Appareil retiré de la famille : chacun reprend son propre temps ----------
 appel("enfant", "set_family", members=[])

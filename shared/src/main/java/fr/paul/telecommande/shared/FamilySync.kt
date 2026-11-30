@@ -261,7 +261,11 @@ class FamilyHub(private val port: Port) {
     private val lastOk = HashMap<String, Long>()
     private val reachable = HashMap<String, Boolean>()
     @Volatile private var lastSync = 0L
-    @Volatile private var soon = false
+    /** Échange demandé tout de suite (règles, bonus, réveil…) : gardé tant qu'un échange ne l'a pas pris en charge. */
+    private val soon = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Échange raté : nouvel essai à [retryAt] (3 s, 6 s, 12 s, 24 s, 48 s), puis au rythme normal. */
+    @Volatile private var retryAt = 0L
+    @Volatile private var failures = 0
 
     @Synchronized fun members(): List<FamilyMember> = members
     @Synchronized fun isMember(fp: String) = members.any { it.fp == fp }
@@ -277,7 +281,8 @@ class FamilyHub(private val port: Port) {
             port.save(K_COUNTERS, counters.toJson().toString())
         }
         port.log(if (clean.isEmpty()) "Famille : aucun autre appareil" else "Famille : " + clean.joinToString { it.name.ifBlank { it.host } })
-        soon = true
+        failures = 0; retryAt = 0L
+        soon.set(true)
     }
 
     private fun rollBonus(today: Int) { if (today != bonusDay) { bonus.clear(); bonusDay = today } }
@@ -290,7 +295,7 @@ class FamilyHub(private val port: Port) {
             bonus[profileId] = ((bonus[profileId] ?: 0L) + ms).coerceAtMost(FamilySync.DAY_MS)
             port.save(K_BONUS, JSONObject().put("day", bonusDay).put("ms", JSONObject().apply { bonus.forEach { (k, v) -> put(k, v) } }).toString())
         }
-        soon = true
+        soon.set(true)
     }
 
     /** Temps des autres appareils de la famille pour un enfant aujourd'hui : [utilisé, bonus] (ms). */
@@ -341,19 +346,26 @@ class FamilyHub(private val port: Port) {
     }
 
     /** À relancer dès que possible (règles reçues, bonus accordé, appareil déverrouillé…). */
-    fun soon() { soon = true }
+    fun soon() { soon.set(true) }
 
     /**
      * À appeler régulièrement sur un fil de fond : échange avec chaque autre appareil, au plus toutes les minutes
      * quand l'appareil sert ([active]), et tout de suite après [soon]. Renvoie le nombre d'appareils joints.
+     * Un échange raté n'est pas perdu : il est retenté peu après (3 s, 6 s, 12 s, 24 s, 48 s), même appareil au repos,
+     * sinon un changement fait sur la tablette n'arrivait sur la TV qu'au prochain échange de la TV (une minute ou plus).
      */
     fun maybeSync(active: Boolean): Int {
         val list = members()
         if (list.isEmpty()) return 0
         val t = System.currentTimeMillis()
-        if (t - lastSync < MIN_GAP_MS || (!soon && (!active || t - lastSync < EVERY_MS))) return 0
-        soon = false; lastSync = t
-        return list.count { exchange(it) }
+        if (t - lastSync < MIN_GAP_MS) return 0
+        val retry = retryAt in 1..t
+        if (!soon.get() && !retry && (!active || t - lastSync < EVERY_MS)) return 0
+        soon.set(false); lastSync = t; retryAt = 0L   // un soon() arrivé après cette ligne relancera un échange
+        val joined = list.count { exchange(it) }
+        if (joined < list.size && failures < MAX_RETRIES) { retryAt = t + (MIN_GAP_MS shl failures); failures++ }
+        else if (joined == list.size) failures = 0
+        return joined
     }
 
     private fun exchange(m: FamilyMember): Boolean {
@@ -386,6 +398,7 @@ class FamilyHub(private val port: Port) {
     companion object {
         const val EVERY_MS = 60_000L
         const val MIN_GAP_MS = 3_000L
+        const val MAX_RETRIES = 5
         const val CONNECT_MS = 4_000
         const val READ_MS = 8_000
         private const val K_MEMBERS = "family_members"

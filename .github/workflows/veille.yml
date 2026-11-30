@@ -7,7 +7,8 @@ name: Veille de nuit (test profond)
 #  - banc complet + stress test sur Android 11 : toutes les zones, 600 appuis au hasard, vidéos, 15 épreuves de stress ;
 #  - site dans les navigateurs (Windows, tablettes et téléphones Android) ;
 #  - tour de tous les écrans des deux applis (galerie).
-# Un passage rouge est relancé une fois avant d'être compté en échec (un raté d'émulateur ne doit pas faire de fausse alerte).
+# Un passage rouge est relancé une fois avant d'être compté en échec (un raté d'émulateur ne doit pas faire de fausse alerte) ;
+# rouge puis vert = « instable » : pas compté en échec, mais pas d'essai → stable cette nuit (ticket ouvert pour le dire).
 # La missive : un seul ticket « Veille de nuit » (étiquette veille) dans les Issues du dépôt. Il s'ouvre (e-mail et appli
 # GitHub) quand quelque chose casse, se ferme tout seul quand tout redevient vert ; une nuit verte n'envoie rien.
 # À la main : « Run workflow » (passe même si main n'a pas changé). Essai réduit : envoi sur une branche veille/….
@@ -419,7 +420,7 @@ jobs:
             exit 0
           fi
           gh issue edit "$num" -R "$DEPOT" --body-file "$f" >/dev/null
-          if [ "$ETAT" = rouge ]; then
+          if [ "$ETAT" = rouge ] || [ "$ETAT" = instable ]; then   # instable : pas d'essai → stable, Paul est prévenu
             [ "$etat_ticket" = CLOSED ] && gh issue reopen "$num" -R "$DEPOT" >/dev/null
             gh issue comment "$num" -R "$DEPOT" --body-file "$f" >/dev/null
             echo "Ticket #$num : problème signalé"
