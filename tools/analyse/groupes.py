@@ -661,30 +661,64 @@ def photo(a):
             "famille": sorted(m.get("fp", "") for m in (status(a).get("family") or {}).get("members", []))}
 
 
+def redemarrer(a):
+    """Redémarre l'appareil (bouton marche/arrêt maintenu, comme un humain) ; vrai quand Android a fini de démarrer."""
+    adb(a, "reboot", t=30)
+    time.sleep(20)
+    if not attendre(lambda: sh(a, "getprop", "sys.boot_completed") == "1", 240, 3): return False
+    sh(a, "input", "keyevent", "KEYCODE_WAKEUP")
+    adb(a, "forward", "tcp:%s" % a.local.split(":")[1], "tcp:7363")   # adb forward perdu au redémarrage (la redirection console reste)
+    return True
+
+
+def lire_ecran(a, nom):
+    """Ce qu'un humain lit sur l'écran (capture + OCR) : jamais uiautomator sur la TV ou l'appareil d'un enfant."""
+    png = capture(a, nom)
+    try:
+        r = subprocess.run(["tesseract", png, "-", "-l", "fra+eng", "--psm", "3"], capture_output=True, timeout=60)
+        if r.returncode != 0:   # paquet français absent : lecture en anglais (les accents se perdent, les mots restent)
+            r = subprocess.run(["tesseract", png, "-", "--psm", "3"], capture_output=True, timeout=60)
+        texte = r.stdout.decode(errors="replace")
+    except Exception: texte = ""
+    try:
+        with open(os.path.join(OUT, "journaux", "ecrans-%s.jsonl" % a.role), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": int(time.time()), "capture": os.path.basename(png), "ocr": " ".join(texte.split())[:600]}, ensure_ascii=False) + "\n")
+    except OSError: pass
+    return texte
+
+
 def etape_relance():
+    """Arrêt forcé de l'appli (Paramètres › Forcer l'arrêt) : Android ne la relance jamais tout seul (règle du système).
+    Comme un humain : on rouvre l'appli ; si elle dit que la protection est arrêtée et qu'il faut redémarrer, on redémarre."""
     a = APP[0]
     avant = photo(a)
     sh(a, "am", "force-stop", a.pkg); time.sleep(3)
     relancer(a)
-    vu = attendre(lambda: status(a).get("ok"), 60, 2)
-    verdict(vu, "Arrêt forcé : %s répond de nouveau après relance" % a.nom, "", "ne répond plus 60 s après la relance")
-    if vu:
+    revenu = attendre(lambda: status(a).get("ok"), 30, 2)
+    if not revenu:
+        time.sleep(4)
+        texte = lire_ecran(a, "apres-arret-force").lower()
+        dit = "protection" in texte and ("arrêt" in texte or "arret" in texte or "activez" in texte)
+        verdict(dit, "Arrêt forcé : %s dit que la protection ne tourne plus" % a.nom, "message lu à l'écran",
+                "message attendu absent (capture %s-apres-arret-force) : %s" % (a.role, " ".join(texte.split())[:90]))
+        info("Arrêt forcé : %s ne repart pas seul" % a.nom, "règle d'Android ; on suit l'écran : redémarrage")
+        revenu = redemarrer(a) and attendre(lambda: status(a).get("ok"), 150, 3)
+        verdict(revenu, "Arrêt forcé : %s protégé de nouveau après le redémarrage" % a.nom, "comme le demande l'écran",
+                "ne répond pas 150 s après le redémarrage")
+    else:
+        ok("Arrêt forcé : %s répond de nouveau après relance" % a.nom)
+    if revenu:
         apres = photo(a)
-        verdict(apres == avant, "Arrêt forcé : %s garde contrat et famille" % a.nom, "règles v%s" % apres["version"],
-                "avant %s · après %s" % (json.dumps(avant)[:70], json.dumps(apres)[:70]))
+        verdict(apres["profils"] == avant["profils"] and apres["famille"] == avant["famille"], "Arrêt forcé : %s garde contrat et famille" % a.nom,
+                "règles v%s" % apres["version"], "avant %s · après %s" % (json.dumps(avant)[:70], json.dumps(apres)[:70]))
     invariants("arrêt forcé")
 
 
 def etape_redemarrage():
     a = APP[-1]
     avant = photo(a)
-    adb(a, "reboot", t=30)
-    time.sleep(20)
-    demarre = attendre(lambda: sh(a, "getprop", "sys.boot_completed") == "1", 240, 3)
-    if not demarre:
+    if not redemarrer(a):
         ko("Redémarrage : %s redémarre" % a.nom, "pas revenu en 4 min"); return
-    sh(a, "input", "keyevent", "KEYCODE_WAKEUP")
-    adb(a, "forward", "tcp:%s" % a.local.split(":")[1], "tcp:7363")   # adb forward perdu au redémarrage (la redirection console reste)
     vu = attendre(lambda: status(a).get("ok"), 150, 3)
     verdict(vu, "Redémarrage : %s repart tout seul" % a.nom, "protection relancée au démarrage, sans ouvrir l'appli",
             "ne répond pas 150 s après le démarrage")

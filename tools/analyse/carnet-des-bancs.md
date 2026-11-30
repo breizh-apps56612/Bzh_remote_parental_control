@@ -39,6 +39,14 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   main. → Groupes sur le **Wi-Fi partagé** des émulateurs 36.5+ (vérifié à chaque passage) : l'appli trouve les appareils
   toute seule, comme à la maison.
 - 2026-11-30 · Paul : tout doit être reproduit comme une utilisation humaine — la règle d'or ci-dessus.
+- 2026-11-30 · Premier essai des groupes (TV + téléphone de Léo ; TV + tablette + téléphone) : tout le crible vert
+  (liaisons, contrats depuis chaque écran, quota global, quota épuisé + demande, récompense, coupure réseau, intrus),
+  sauf après l'arrêt forcé de la TV : Android ne relance jamais une appli arrêtée de force, l'appli TV dit « la protection
+  est arrêtée, redémarrez la TV ». Le banc attendait au lieu de faire comme l'humain. → Il lit l'écran (OCR) et redémarre
+  la TV. Bug du banc, pas de l'appli.
+- 2026-11-30 · Même nuit d'essai, banc complet (TV + appli enfant sur le même émulateur, redirections 10.0.2.2) : famille
+  rouge (« aucun échange réussi », bonus et contrat pas repris par la TV) alors que les groupes, sur des émulateurs
+  séparés, sont verts. À trier par la revue : bug du banc complet (redirections) ou de l'appli (commit 7df5801).
 
 ## Écrans connus
 
