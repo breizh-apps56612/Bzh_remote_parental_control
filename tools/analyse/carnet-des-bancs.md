@@ -65,7 +65,27 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   TV (connu) ; « Wi-Fi partagé indisponible » car la TV n'a pas de wlan0 (elle est en filaire, eth0) : le banc concluait
   trop vite. → Adresse eth0 prise en compte, adresses écrites dans le résumé ; nouvel essai.
 
+- 2026-11-30 · **Première veille complète avec les 9 groupes** (lancée par Paul de jour, run 46362987684) : 49 passages
+  verts, 25 rouges. Groupes : tout le crible vert sauf trois choses. (1) Arrêt forcé : la protection ne revient pas, même
+  après redémarrage, sur **tous** les appareils (TV, tablette, téléphone) → comportement d'Android, voir bugs de l'appli.
+  (2) Minuit : voir bugs de l'appli. (3) « Redémarrage : garde contrat et famille » comparait aussi le numéro de version
+  des règles, qui bouge à chaque échange → bug du banc, corrigé.
+
 ## Bugs de l'appli à voir avec Paul
+
+- 2026-11-30 · **Minuit, appli enfant : le bonus d'hier reste.** Reproduit 4 fois sur 4 (Android 11 et 14) quand le
+  dernier appareil du groupe est un appareil d'enfant (téléphone de Léo, tablette, téléphone de Zoé) : après minuit, il
+  affiche le contrat + le bonus de la veille (99 min au lieu de 60 pour Léo, 49 au lieu de 45 pour Zoé), tandis que la TV
+  repart bien au contrat du jour. Jamais vu quand le dernier appareil est la TV. Réserve : minuit est simulé en avançant
+  l'horloge. Groupes concernés : TV + téléphone de Léo, tablette + téléphone (sans TV), TV + téléphones de Léo et Zoé,
+  famille complète (Android 14).
+- 2026-11-30 · **Arrêt forcé : la protection ne revient jamais seule, ni après redémarrage**, sur la TV, la tablette et le
+  téléphone (Android retire le service d'accessibilité lors d'un arrêt forcé). L'écran de la TV conseille de redémarrer :
+  ça ne marche pas. Il faut repasser par Paramètres › Accessibilité. À décider : message, parade, ou alerte au parent.
+- 2026-11-30 · **Même veille, tous les Android** (pas les groupes) : appli du parent qui **plante sur Android 5.0**
+  (téléphone et tablette : 600 appuis, visite guidée et accueil absents) ; **Android TV 8.0 et 8.1 : Paramètres rouverts
+  sans redemander le code** ; appli enfant : **appels recouverts par le couvre-feu** (Android 6, 14, 17) ; demande de
+  temps non envoyée (ordinateur Android 14 et 17) ; appairage de l'appli enfant impossible sur Android 17 (tablette).
 
 - 2026-11-30 · **TV, après un arrêt forcé** (Paramètres › Applis › Contrat parental TV › Forcer l'arrêt) : l'écran
   conseille, si la réactivation ne marche pas, de redémarrer la TV ; sur Android TV 11 (émulateur), le redémarrage ne
