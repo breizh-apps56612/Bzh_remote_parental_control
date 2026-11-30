@@ -109,6 +109,9 @@ jobs:
   emulateur:
     name: ${{ matrix.nom }}
     needs: [ liste, compiler ]
+    permissions:
+      contents: read
+      statuses: write   # annonce de l'écran en direct (appli Banc)
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -119,6 +122,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Écran en direct pour l'appli Banc (tunnel temporaire, en arrière-plan, ne ralentit rien sans spectateur).
+      - name: Écran en direct (appli Banc)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIRECT_JOB: ${{ matrix.nom }}
+        run: nohup bash tools/analyse/ecran-direct.sh > "$RUNNER_TEMP/ecran-direct.log" 2>&1 &
       - name: Activer KVM (accélération des émulateurs)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -172,6 +182,9 @@ jobs:
   banc-complet:
     name: Banc complet + stress + scénarios (Android 11)
     needs: [ verifier, compiler ]
+    permissions:
+      contents: read
+      statuses: write   # annonce de l'écran en direct (appli Banc)
     runs-on: ubuntu-latest
     timeout-minutes: 330
     env:
@@ -182,6 +195,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Écran en direct pour l'appli Banc (tunnel temporaire, en arrière-plan, ne ralentit rien sans spectateur).
+      - name: Écran en direct (appli Banc)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIRECT_JOB: Banc complet + stress + scénarios (Android 11)
+        run: nohup bash tools/analyse/ecran-direct.sh > "$RUNNER_TEMP/ecran-direct.log" 2>&1 &
       - name: Activer KVM (accélération des émulateurs)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -298,6 +318,9 @@ jobs:
   tour:
     name: Tour des écrans
     needs: [ verifier, compiler ]
+    permissions:
+      contents: read
+      statuses: write   # annonce de l'écran en direct (appli Banc)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -307,6 +330,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Écran en direct pour l'appli Banc (tunnel temporaire, en arrière-plan, ne ralentit rien sans spectateur).
+      - name: Écran en direct (appli Banc)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIRECT_JOB: Tour des écrans
+        run: nohup bash tools/analyse/ecran-direct.sh > "$RUNNER_TEMP/ecran-direct.log" 2>&1 &
       - name: Activer KVM (accélération des émulateurs)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

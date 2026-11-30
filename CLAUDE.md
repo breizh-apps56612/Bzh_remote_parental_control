@@ -87,6 +87,12 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - « Run workflow » à la main possible ; essai réduit (2 émulateurs, sans stress) : envoi sur une branche `veille/…`.
 
 ### Toujours
+- **Écran en direct** (appli Banc, dépôt `breizh-apps56612/banc-de-test`) : chaque job à émulateurs (tests ciblés « Émulateurs »,
+  veille « matrice », « Banc complet », « Tour des écrans ») lance d'abord en arrière-plan `tools/analyse/ecran-direct.sh` :
+  `ecran_direct.py` (images `screencap`, seulement quand quelqu'un regarde, `timeout` sur chaque adb) derrière un tunnel
+  Cloudflare temporaire sans compte ni secret (`cloudflared` figé par version + SHA-256). L'adresse est annoncée par un statut
+  de commit « Écran en direct · <job> » : c'est la seule raison de `statuses: write` sur ces jobs. Étape `continue-on-error` :
+  un tunnel en panne ne fait jamais échouer un test.
 - Ne jamais monter d'émulateur local. Règles du banc : `timeout` sur chaque commande adb, aucun secret, aucune donnée personnelle.
 - Ce qui ne peut être vérifié qu'avec une vraie TV (Freebox, Oqee, télécommande Free) est signalé à part, à chaque fois.
 - Ce qui n'est pas testable sur une version d'Android (outil absent de l'émulateur) est noté « non testable », pas en échec.
