@@ -53,6 +53,7 @@ jobs:
           DEPOT: ${{ github.repository }}
         run: |
           essai=0; [[ $BRANCHE == veille/* ]] && essai=1
+          [[ $BRANCHE == veille/nuit-complete* ]] && essai=0   # veille complète lancée de jour (code de main), sans essai → stable
           lancer=1
           if [ "$EVENEMENT" = schedule ]; then
             dernier=$(gh issue list -R "$DEPOT" --label veille --state all --limit 1 --json body -q '.[0].body // ""' 2>/dev/null | grep -oE 'veille-sha: [0-9a-f]{40}' | cut -d' ' -f2 || true)
