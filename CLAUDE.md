@@ -84,7 +84,32 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - **La missive** : un seul ticket « Veille de nuit » (étiquette `veille`, onglet Issues) écrit par `tools/analyse/missive.py`.
   Il s'ouvre (e-mail + appli GitHub) quand quelque chose casse et se ferme tout seul quand tout redevient vert.
   **En début de discussion, lire ce ticket s'il est ouvert** : `gh issue list -R breizh-apps56612/Bzh_remote_parental_control --label veille`.
-- « Run workflow » à la main possible ; essai réduit (2 émulateurs, sans stress) : envoi sur une branche `veille/…`.
+- **Groupes synchronisés** (job « Groupe — … », `tools/analyse/groupes.py` + `tools/analyse/groupes-emu.sh`) : 9 groupes
+  (parent + téléphone de Léo, + tablette partagée, + TV, TV + tablette, TV + téléphone, tablette + téléphone sans TV,
+  famille complète TV + tablette + téléphone, deux parents, deux enfants avec chacun son téléphone), jusqu'à 4 émulateurs
+  ensemble sur une machine, reliés par 10.0.2.2:74i1. Le crible : appairage, famille, liaison de chaque appareil avec
+  chacun des autres, contrat changé depuis chaque appareil, téléphone d'un enfant qui ne porte que lui, temps cumulé et
+  quota global, quota épuisé + demande de temps accordée, récompense, deux enfants séparés, coupure réseau puis retour,
+  arrêt forcé, redémarrage, deux parents en même temps, intrus, minuit ; après chaque étape : tout répond, le temps ne
+  recule jamais. **Vraie appli du parent** sur un émulateur de plus, pilotée par ses écrans (uiautomator permis : aucun
+  service de protection sur le téléphone du parent) : elle trouve les appareils des enfants sur le **Wi-Fi partagé** des
+  émulateurs (émulateur 36.5+, vérifié à chaque passage), s'y relie (code lu sur l'appareil) et distribue la famille elle-même.
+  Un téléphone de test (`boxcli.py`) relié en premier sert d'observateur et valide l'appli du parent. Encore à faire : la TV
+  et les contrats réglés depuis les écrans de l'appli. **En rodage depuis le 30/11/2026** :
+  écrits dans la missive (« Groupes en rodage ») sans bloquer l'essai → stable ; `GROUPES_BLOQUANTS=1` dans le job
+  « Missive » quand ils sont fiables. Nouveau groupe : une ligne dans `GROUPES` (groupes.py).
+- « Run workflow » à la main possible ; essai réduit (2 émulateurs, 2 groupes, sans stress) : envoi sur une branche `veille/…`.
+
+### La règle d'or des bancs et la boucle (Paul, 30/11/2026)
+- **Tout est reproduit comme une utilisation humaine : de la manipulation.** Agir seulement au doigt (téléphone,
+  tablette) ou à la télécommande (TV), dans les vraies applis ; regarder ce qu'un humain voit ; le protocole (`boxcli.py`)
+  ne sert que de **juge** après coup, jamais à faire à la place de l'humain. Une étape pas encore manipulée porte
+  « (par le protocole) » dans son nom.
+- **Carnet des bancs** : `tools/analyse/carnet-des-bancs.md` — règle d'or, leçons datées, écrans connus, ce qui reste à
+  rendre humain. **À lire avant de toucher un banc, à compléter après chaque lecture de résultats.**
+- **Revue du matin** (tâche planifiée « Revue des bancs ») : lit la missive et les traces de la nuit, trie chaque rouge
+  (bug de l'appli / bug du banc / instable), corrige le banc, écrit ses leçons au carnet. Bug de l'appli : expliqué à
+  Paul dans le ticket, pas corrigé en douce.
 
 ### Toujours
 - **Écran en direct** (appli Banc, dépôt `breizh-apps56612/banc-de-test`) : chaque job à émulateurs (tests ciblés « Émulateurs »,

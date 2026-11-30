@@ -1,0 +1,95 @@
+# Carnet des bancs
+
+Ce que les bancs ont appris, nuit après nuit. **À lire avant de toucher un banc** ; à compléter après chaque lecture
+de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a vu, ce qu'on en fait.
+
+## La règle d'or : de la manipulation, comme un humain
+
+- **Agir** : seulement comme une personne le ferait. Doigt sur l'écran du téléphone ou de la tablette (`input tap`,
+  `input text`, `input swipe`), touches de la télécommande sur la TV (`input keyevent DPAD_*`, `ENTER`, `BACK`, `HOME`).
+  Le parent règle tout dans la vraie appli du parent ; l'enfant ouvre ses applis depuis l'écran d'accueil, choisit
+  « Qui regarde ? » à la télécommande, appuie sur « Demander du temps ».
+- **Regarder** : ce qu'un humain voit. Écran du parent lu avec uiautomator (permis : aucun service de protection sur
+  le téléphone du parent) ; écrans de la TV et des appareils des enfants en **captures + lecture (OCR)**, jamais
+  uiautomator (il suspend leur service d'accessibilité).
+- **Juger** : le protocole (`boxcli.py` : `status`, `get_rules`…) sert seulement de **juge**, pour vérifier après coup
+  ce que l'humain a obtenu. Il ne doit jamais **faire** à la place de l'humain. Une vérification faite par le juge et
+  une manipulation faite par le banc s'écrivent à part dans le résumé.
+- Tant qu'une étape n'est pas encore manipulée, elle est marquée « (par le protocole) » dans son nom : on voit
+  d'un coup d'œil ce qui reste à rendre humain.
+
+## La boucle
+
+1. La nuit, les bancs manipulent et gardent leurs traces : captures, écrans lus (`journaux/ecrans-*.jsonl`), journaux.
+2. Le matin, la revue (tâche planifiée « Revue des bancs ») lit la missive et les traces, trie chaque rouge :
+   **bug de l'appli** (à corriger dans l'appli, avec Paul), **bug du banc** (corrigé tout de suite), **instable**
+   (noté ici, surveillé).
+3. Elle écrit ce qu'elle a appris ci-dessous et met à jour « Écrans connus » quand un écran a changé.
+4. La nuit suivante repart de là. Au deuxième rouge sur le même problème : on s'arrête et on explique à Paul.
+
+## Leçons
+
+- 2026-11-28 · uiautomator sur la TV ou l'appareil d'un enfant suspend leur service d'accessibilité : la fenêtre
+  d'appairage se referme. → Ces écrans se lisent en capture + OCR, jamais uiautomator.
+- 2026-11-29 · tesseract sur l'écran entier lisait les 5 comme des 9. → `lire_code.py` découpe la ligne des 6 chiffres.
+- 2026-11-29 · Les émulateurs figés se réveillent à la date de leur instantané : TV et tablette pas au même jour.
+  → Mise à l'heure de GitHub au démarrage.
+- 2026-11-30 · Émulateurs plus anciens que 36.5 : chacun derrière son propre routeur, joignables seulement par
+  10.0.2.2:<port> — or l'appli du parent parle toujours au port 7363 et ne laisse pas ajouter un appareil d'enfant à la
+  main. → Groupes sur le **Wi-Fi partagé** des émulateurs 36.5+ (vérifié à chaque passage) : l'appli trouve les appareils
+  toute seule, comme à la maison.
+- 2026-11-30 · Paul : tout doit être reproduit comme une utilisation humaine — la règle d'or ci-dessus.
+- 2026-11-30 · Premier essai des groupes (TV + téléphone de Léo ; TV + tablette + téléphone) : tout le crible vert
+  (liaisons, contrats depuis chaque écran, quota global, quota épuisé + demande, récompense, coupure réseau, intrus),
+  sauf après l'arrêt forcé de la TV : Android ne relance jamais une appli arrêtée de force, l'appli TV dit « la protection
+  est arrêtée, redémarrez la TV ». Le banc attendait au lieu de faire comme l'humain. → Il lit l'écran (OCR) et redémarre
+  la TV. Bug du banc, pas de l'appli.
+- 2026-11-30 · Même nuit d'essai, banc complet (TV + appli enfant sur le même émulateur, redirections 10.0.2.2) : famille
+  rouge (« aucun échange réussi », bonus et contrat pas repris par la TV) alors que les groupes, sur des émulateurs
+  séparés, sont verts. À trier par la revue : bug du banc complet (redirections) ou de l'appli (commit 7df5801).
+
+- 2026-11-30 · Deuxième essai : **Wi-Fi partagé absent**. Émulateur 37.3.10 (donc ≥ 36.5), mais sur les images
+  Android 11 (API 30) tous les émulateurs ont la même adresse 10.0.2.16 (ancien réseau). La vraie appli du parent n'a donc
+  pas pu chercher les appareils (étape « non testable »). → Essai sur des images plus récentes (API 35), branche
+  veille/groupes-wifi ; les groupes restent sur API 30 + redirections tant que ce n'est pas prouvé.
+- 2026-11-30 · Deuxième essai : **arrêt forcé de la TV, deuxième rouge** — on arrête de corriger le banc sur ce point.
+  L'écran dit : « Elle a été coupée de force. Réactivez-la en dessous ; si elle ne repart pas, redémarrez la TV ». Le banc
+  a redémarré la TV : la protection n'est **pas** revenue en 150 s (Android retire le service de l'accessibilité lors d'un
+  arrêt forcé). → Étape mise en dernier, pour ne plus fausser le reste du crible (minuit, redémarrage du téléphone de Léo
+  qui ne trouvait plus la TV). Voir « Bugs de l'appli à voir avec Paul ».
+
+## Bugs de l'appli à voir avec Paul
+
+- 2026-11-30 · **TV, après un arrêt forcé** (Paramètres › Applis › Contrat parental TV › Forcer l'arrêt) : l'écran
+  conseille, si la réactivation ne marche pas, de redémarrer la TV ; sur Android TV 11 (émulateur), le redémarrage ne
+  rend pas la protection (captures tv-apres-arret-force, artefact groupe-g5-tv-leo du 30/11). Le conseil « redémarrez »
+  semble faux sur cette version : seul « Activer la protection » (Paramètres › Accessibilité) la remet. À décider : changer
+  le message, ou trouver une parade. À vérifier sur la vraie Freebox.
+
+## Écrans connus
+
+Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la revue à partir de `journaux/ecrans-*.jsonl`.
+
+### Appli du parent
+- Première ouverture : visite guidée « 1 SUR 6 », bouton « Passer ».
+- Accueil vide : « Ajouter ma TV » ; avec des écrans : ligne « Ajouter un écran ».
+- « Ajouter un écran » : « Une TV ou une box », « Le téléphone ou la tablette d'un enfant », « Autres façons » ›
+  « Ma TV n'est pas trouvée ».
+- Appareil d'enfant : attente « Recherche des téléphones et tablettes d'enfant… », puis « Appareils d'enfant trouvés »
+  (lignes « … Appli Contrat parental Enfant »), « Créer le code parent » (« Nouveau code », « Confirmer le code »,
+  « Créer »), « Code affiché sur l'appareil de l'enfant » (champ « Code à 6 chiffres », « Relier »).
+
+### Appli TV (Box) — lu sur les captures (OCR)
+- Après un arrêt forcé : « La protection est arrêtée », « Elle a été coupée de force. Réactivez-la en dessous ; si elle ne
+  repart pas, redémarrez la TV (débranchez-la 10 secondes). », bouton « Activer la protection », « Paramètres >
+  Accessibilité > Contrat parental TV > Activer », « Mises à jour », « Version 1.5.0 », « Appairer le téléphone du parent ».
+### Appli enfant — à remplir par les captures lues
+
+## À rendre humain (par le protocole aujourd'hui)
+
+- Relier la TV depuis l'appli du parent (« Une TV ou une box » › télécommande › appli TV).
+- Créer les enfants et régler leurs contrats dans l'onglet Enfants de l'appli du parent.
+- Récompense et réponse à une demande de temps depuis l'appli du parent (notification, bouton).
+- Côté enfant : ouvrir une appli depuis l'écran d'accueil (aujourd'hui `monkey`), « Qui regarde ? » à la télécommande,
+  « Qui utilise la tablette ? » au doigt (aujourd'hui `set_profile`).
+- Deuxième parent : un deuxième émulateur avec la vraie appli (aujourd'hui un téléphone de test).
