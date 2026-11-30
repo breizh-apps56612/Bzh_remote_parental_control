@@ -313,6 +313,7 @@ jobs:
         env:
           GROUPE: ${{ matrix.cle }}
           ROLES: ${{ matrix.appareils }}
+          API: "34"   # essai : Wi-Fi partagé des émulateurs, absent sur les images Android 11 (carnet, 30/11/2026)
           APK_PHONE: apk/app-release.apk
           APK_BOX: apk/box-release.apk
           APK_ENFANT: apk/enfant-release.apk

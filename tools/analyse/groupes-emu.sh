@@ -91,7 +91,9 @@ for i in "${!ROLE[@]}"; do
   timeout 20 adb -s $d forward tcp:$((7400 + 10 * i)) tcp:7363 >/dev/null
   timeout 20 adb -s $d emu redir add tcp:$((7401 + 10 * i)):7363 >/dev/null
 done
-wifi_ip() { timeout 20 adb -s "$1" shell ip -4 addr show wlan0 2>/dev/null | grep -oE 'inet [0-9.]+' | cut -d' ' -f2 | head -1; }
+# Adresse réseau de l'appareil : Wi-Fi (wlan0) ; la TV Android est souvent en filaire (eth0)
+wifi_ip() { for itf in wlan0 eth0; do a=$(timeout 20 adb -s "$1" shell ip -4 addr show $itf 2>/dev/null | grep -oE 'inet [0-9.]+' | cut -d' ' -f2 | head -1)
+  [ -n "$a" ] && { echo "$a"; return; }; done; }
 APPAREILS="["; PARENT=""; n=0; IPS=()
 for i in "${!ROLE[@]}"; do IPS[$i]=$(wifi_ip "$(serie $i)"); done
 for i in "${!ROLE[@]}"; do
@@ -104,9 +106,11 @@ done
 APPAREILS+="]"
 # Wi-Fi partagé : chaque émulateur joint l'appli de chacun des autres par son adresse Wi-Fi (port 7363), comme à la maison
 WIFI_PARTAGE=1
+info "Adresses réseau" "$(for i in "${!ROLE[@]}"; do printf '%s %s · ' "${ROLE[$i]}" "${IPS[$i]:-aucune}"; done)"
 for i in "${!ROLE[@]}"; do
-  [ -n "${IPS[$i]}" ] || { WIFI_PARTAGE=0; info "Wi-Fi de ${ROLE[$i]}" "pas d'adresse wlan0"; }
+  [ -n "${IPS[$i]}" ] || { WIFI_PARTAGE=0; info "Réseau de ${ROLE[$i]}" "pas d'adresse (wlan0 ni eth0)"; }
 done
+[ $WIFI_PARTAGE = 1 ] && [ "$(printf '%s\n' "${IPS[@]}" | sort -u | wc -l)" -lt ${#ROLE[@]} ] && { WIFI_PARTAGE=0; info "Wi-Fi partagé" "plusieurs appareils ont la même adresse : ancien réseau, chacun derrière son routeur"; }
 if [ $WIFI_PARTAGE = 1 ]; then
   for i in "${!ROLE[@]}"; do for j in "${!ROLE[@]}"; do
     [ $i = $j ] || [ "${ROLE[$j]}" = parent ] && continue
