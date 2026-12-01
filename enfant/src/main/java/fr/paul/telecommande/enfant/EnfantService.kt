@@ -317,11 +317,23 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
     /** Filet de sécurité : l'appli réellement au premier plan, relue toutes les 4 s et quand les fenêtres changent. */
     private fun verifyForeground() {
         relockIfLeftSettings()
-        val top = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return
+        var top = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return
+        // Notre écran de blocage est la fenêtre active : l'appli ouverte dessous (appel, SMS…) se lit dans la liste des
+        // fenêtres. Sur Android 6, l'appli Téléphone ouverte pendant le couvre-feu restait cachée sous l'écran « C'est
+        // l'heure de dormir » : Android n'avait rien signalé d'autre (veille de nuit du 30/11/2026).
+        if (top == packageName) top = appWindowBelow() ?: return
         if (top == current || top == packageName || top in SystemApps.TRANSIENT || isIme(top)) return
         EnfantLog.log("APPLI", "Premier plan relu : ${label(top)} (Android n'a rien signalé)")
         foreground(top)
     }
+
+    /** Appli d'une fenêtre d'application à l'écran, sous nos propres fenêtres (null s'il n'y en a pas). */
+    private fun appWindowBelow(): String? = runCatching {
+        windows.asSequence()
+            .filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+            .mapNotNull { w -> runCatching { w.root?.packageName?.toString() }.getOrNull() }
+            .firstOrNull { it != packageName && it !in SystemApps.TRANSIENT && !isIme(it) }
+    }.getOrNull()
 
     private fun foreground(pkg: String) {
         if (pkg == current) { relockIfLeftSettings(); return }
@@ -331,6 +343,9 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
             settingsUnlockedUntil = 0L; settingsUnlockedWall = 0L
             EnfantLog.log("CODE", "Paramètres quittés (${label(pkg)}) : de nouveau protégés")
         }
+        // Le pavé des Paramètres ne survit pas aux Paramètres : une autre appli au premier plan le referme
+        if (pkg != packageName && !SystemApps.isSettings(pkg) && !SystemApps.isInstaller(pkg))
+            overlays.closePinIfTitled(setOf("Paramètres protégés", "Installer ou supprimer une appli"))
         EnfantLog.log("APPLI", "${label(pkg)} ($pkg)")
         lastBlockPkg = null
         if (::server.isInitialized && pkg != packageName) server.push(JSONObject().put("event", "app").put("pkg", pkg).put("label", label(pkg)))
@@ -637,10 +652,22 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
         val r = list.firstOrNull { it.optString("id") == id } ?: r0
         r.put("status", if (accept) "accepted" else "refused").put("by", by).put("minutes", minutes)
         store.saveRequests(list)
-        overlays.hideBlock(); lastBlockPkg = null
-        overlays.showBanner(if (accept) "Demande acceptée : +$minutes min" else "Demande refusée")
+        lastBlockPkg = null
         server.push(JSONObject(r.toString()).put("event", "request_update"))
-        if (accept && pkg != packageName) launch(pkg)
+        if (accept && pkg != packageName) {
+            // L'appli est rouverte PENDANT que l'écran de blocage est encore affiché : Android 13 et plus refusent
+            // l'ouverture d'une appli par un service sans fenêtre visible (l'enfant restait sur l'accueil, veille de
+            // nuit du 30/11/2026, Android 13 et 17). L'écran se retire ensuite, et on réessaie une fois si besoin.
+            main.post { launch(pkg) }
+            main.postDelayed({
+                overlays.hideBlock()
+                overlays.showBanner("Demande acceptée : +$minutes min")
+                if (current != pkg) launch(pkg)
+            }, 700)
+        } else {
+            overlays.hideBlock()
+            overlays.showBanner(if (accept) "Demande acceptée : +$minutes min" else "Demande refusée")
+        }
         return JSONObject().put("ok", true)
     }
 

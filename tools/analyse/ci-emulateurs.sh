@@ -136,7 +136,10 @@ cote_tel && { cap $PH 01-telephone-accueil; vivant $PH $PKG_PH && ok "Appli tél
 
 partie_telephone() {
 # ---------- 2b. Menus rangés (Téléphone 2.6.6) : onglet Réglages sans informations mélangées aux actions ----------
-ecran() { timeout 30 adb -s $PH shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; timeout 20 adb -s $PH exec-out cat /sdcard/ui.xml 2>/dev/null; }
+ecran() { timeout 30 adb -s $PH shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  local x; x=$(timeout 20 adb -s $PH exec-out cat /sdcard/ui.xml 2>/dev/null)
+  [[ $x == *"<node"* ]] || x=$(timeout 20 adb -s $PH shell cat /sdcard/ui.xml 2>/dev/null | tr -d '\r')   # Android 5 : exec-out peu fiable
+  printf '%s' "$x"; }
 toucher() { # toucher l'élément dont le texte est exactement $1 (dans le dernier écran lu, $2)
   local b; b=$(printf '%s' "$2" | python3 -c 'import sys,re,html
 t=sys.argv[1]; x=sys.stdin.read()
@@ -149,7 +152,8 @@ for m in re.finditer(r"<node [^>]*>", x):
 x=$(ecran)
 # ---------- 2a. L'appli expliquée (Téléphone 2.7.2) : visite guidée en 6 écrans, puis « Comment ça marche » sur l'accueil vide ----------
 if zone menus; then
-  if [[ $x == *"Deux applis en une"* && $x == *"1 SUR 6"* ]]; then ok "Visite guidée : l'appli expliquée dès l'ouverture" "écran 1 sur 6, contrat parental d'abord"
+  # Android 5 rend le texte tel qu'écrit (« 1 sur 6 »), les versions récentes en capitales : comparaison sans la casse
+  if [[ ${x^^} == *"DEUX APPLIS EN UNE"* && ${x^^} == *"1 SUR 6"* ]]; then ok "Visite guidée : l'appli expliquée dès l'ouverture" "écran 1 sur 6, contrat parental d'abord"
   else ko "Visite guidée : l'appli expliquée dès l'ouverture" "texte de la nouvelle visite absent"; fi
 fi
 # le schéma de l'écran 2 (« Vous réglez, les écrans appliquent »), en capture
@@ -157,7 +161,7 @@ zone menus && toucher "Suivant" "$x" && { sleep 1; cap $PH 01a-telephone-visite-
 toucher "Passer" "$x"; x=$(ecran)
 if zone menus; then
   cap $PH 01b-telephone-accueil-vide
-  if [[ $x == *"COMMENT ÇA MARCHE"* && $x == *"Installez l"*"appli TV dessus"* ]]; then ok "Accueil vide : comment ça marche, en 3 étapes" "Ajoutez votre TV · Installez l'appli TV · Réglez le contrat"
+  if [[ ${x^^} == *"COMMENT "*"A MARCHE"* && ${x^^} == *"INSTALLEZ L"*"APPLI TV DESSUS"* ]]; then ok "Accueil vide : comment ça marche, en 3 étapes" "Ajoutez votre TV · Installez l'appli TV · Réglez le contrat"
   else ko "Accueil vide : comment ça marche, en 3 étapes" "étapes absentes de l'accueil"; fi
   # « Ajouter un écran » : le cas conseillé d'abord, les autres façons dessous
   if toucher "Ajouter ma TV" "$x"; then

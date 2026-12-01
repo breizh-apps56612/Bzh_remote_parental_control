@@ -74,6 +74,18 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   TV (connu) ; « Wi-Fi partagé indisponible » car la TV n'a pas de wlan0 (elle est en filaire, eth0) : le banc concluait
   trop vite. → Adresse eth0 prise en compte, adresses écrites dans le résumé ; nouvel essai.
 
+- 2026-12-01 · **Minuit : faux rouge du banc, pas un bug de l'appli.** Le banc avance l'horloge à la main ; l'appli de
+  l'enfant l'ignore exprès (sinon un enfant avancerait l'heure pour récupérer son temps) alors que la TV, en « heure
+  automatique », acceptait le saut. → Le banc active l'heure automatique partout avant de passer minuit (comme une vraie
+  mise à l'heure par le réseau).
+- 2026-12-01 · Visite guidée « absente » sur Android 5.0/5.1 : elle s'affiche bien (capture) ; Android 5 rend les textes
+  tels qu'écrits (« 1 sur 6 »), les versions récentes en capitales, et `exec-out` y est peu fiable → banc corrigé
+  (comparaison sans la casse, lecture de secours par `adb shell cat`).
+- 2026-12-01 · Corrigés dans l'appli (Téléphone 2.8.1, TV 1.5.2, Enfant 1.1.2) : plantage Android 5.0 (icônes en notation
+  compacte « -.5.5 » illisibles par Android 5) ; TV 7/8 Paramètres reverrouillés à la touche Accueil ; fiche de l'appli TV
+  reconnue sous une autre fenêtre ; enfant : appli Téléphone cachée par le couvre-feu (Android 6), pavé « Paramètres
+  protégés » resté sur l'appli suivante (Android 15/17), appli pas rouverte après une demande acceptée (Android 13/17).
+
 ## Bugs de l'appli à voir avec Paul
 
 - 2026-11-30 · **TV, après un arrêt forcé** (Paramètres › Applis › Contrat parental TV › Forcer l'arrêt) : l'écran

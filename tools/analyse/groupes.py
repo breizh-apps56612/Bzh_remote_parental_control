@@ -786,6 +786,10 @@ def etape_minuit():
     défendre) : on ne dit pas ce que doit valoir le compteur, seulement que tous les écrans restent d'accord et répondent."""
     import datetime
     cible = int(datetime.datetime.now().replace(hour=23, minute=59, second=15, microsecond=0).timestamp() * 1000)
+    # Comme une vraie mise à l'heure par le réseau : « heure automatique » activée partout. Sinon l'appli traite le saut
+    # comme une heure changée à la main par l'enfant et l'ignore (protection voulue) : la TV, en heure automatique, passait
+    # minuit et le téléphone non (faux rouge du 30/11/2026, carnet des bancs).
+    for a in APP: sh(a, "settings", "put", "global", "auto_time", "1")
     if not all(heure(a, cible) for a in APP):
         info("Minuit", "non testable : heure non réglable sur un des émulateurs")
     else:

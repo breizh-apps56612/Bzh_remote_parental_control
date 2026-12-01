@@ -678,6 +678,13 @@ class GuardService : AccessibilityService() {
 
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
         if (event.action == android.view.KeyEvent.ACTION_UP) logKey(event)
+        // Touche Accueil alors que les Paramètres sont déverrouillés : on les reverrouille tout de suite. Android TV 7 et 8
+        // ne signalent pas toujours le retour à l'accueil (ni événement, ni statistiques) : les Paramètres rouverts juste
+        // après restaient libres (veille de nuit du 30/11/2026, Android TV 8.0 et 8.1).
+        if (event.action == android.view.KeyEvent.ACTION_UP && event.keyCode == android.view.KeyEvent.KEYCODE_HOME && settingsUnlockedUntil > 0L) {
+            settingsUnlockedUntil = 0L; settingsUnlockedWall = 0L
+            BoxLog.log("CODE", "Touche Accueil : Paramètres de nouveau protégés")
+        }
         if (ownWindowOnTop()) return false
         if (badgeEnd != null || swallowUpKey >= 0) badgeKey(event)?.let { return it }
         if (event.action != android.view.KeyEvent.ACTION_UP) return false
