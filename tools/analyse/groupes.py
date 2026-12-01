@@ -37,7 +37,7 @@ GROUPES = [
     {"cle": "g8-deux-parents", "nom": "Deux parents + TV + téléphone de Léo", "appareils": ["tel-leo", "tv"], "parents": 2},
     {"cle": "g9-deux-enfants", "nom": "Parent + TV + téléphones de Léo et de Zoé", "appareils": ["tv", "tel-leo", "tel-zoe"], "parents": 1},
 ]
-ESSAI = ("g5-tv-leo", "g7-famille")   # branches veille/… : essai réduit
+ESSAI = ("g4-tv-tablette",)   # branches veille/… : essai réduit
 
 
 def matrice(essai=False):
