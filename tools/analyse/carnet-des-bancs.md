@@ -74,6 +74,17 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   TV (connu) ; « Wi-Fi partagé indisponible » car la TV n'a pas de wlan0 (elle est en filaire, eth0) : le banc concluait
   trop vite. → Adresse eth0 prise en compte, adresses écrites dans le résumé ; nouvel essai.
 
+- 2026-11-30 · Essai Android 14 avec l'adresse filaire de la TV : chaque appareil a enfin sa propre adresse (10.0.2.15,
+  .16, .17…) mais **aucun ne joint les autres** : ce n'est pas le Wi-Fi partagé, chacun reste derrière son propre routeur.
+  Deuxième échec sur le même problème → on arrête d'essayer. Le Wi-Fi partagé des émulateurs n'est pas disponible sur
+  les machines GitHub (ou demande un réglage inconnu) : la vraie appli du parent ne peut pas trouver les appareils toute
+  seule ici. Piste à décider avec Paul : un vrai réseau virtuel commun monté par le banc, ou l'ajout d'un appareil par son
+  adresse dans l'appli du parent.
+- 2026-11-30 · Même essai (Android 14), groupe famille complète : contrats repris trop lentement par la tablette (3 fois
+  sur 8, plus de 35 s), et **après minuit le téléphone de Léo garde 99 min au lieu de 60** (la TV et la tablette repartent
+  à 60 min) : le bonus d'hier semble rester sur le téléphone. Vert sur Android 11. À surveiller : si ça revient, bug de
+  l'appli enfant (remise à zéro des bonus à minuit).
+
 ## Bugs de l'appli à voir avec Paul
 
 - 2026-11-30 · **TV, après un arrêt forcé** (Paramètres › Applis › Contrat parental TV › Forcer l'arrêt) : l'écran
