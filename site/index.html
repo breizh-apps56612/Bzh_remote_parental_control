@@ -174,6 +174,21 @@
   .piliers dt { font-family: "Sora", sans-serif; font-weight: 600; color: var(--nuit); font-size: 1.12rem; margin-bottom: 6px; }
   .piliers dd { margin: 0; color: var(--texte-doux); }
   .piliers q { color: var(--nuit); font-style: italic; }
+  /* En clair : les trois applis, ce qu'il faut, les mots */
+  .trio { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .trio li { background: var(--blanc); border-radius: 22px; padding: 24px; box-shadow: 0 24px 44px -30px rgba(23, 21, 59, .45); }
+  .trio .ou { display: inline-block; font-size: .9rem; font-weight: 650; color: var(--indigo); background: var(--lavande); border-radius: 999px; padding: 3px 12px; margin-bottom: 12px; }
+  .trio h3 { margin-bottom: 8px; }
+  .trio p { color: var(--texte-doux); }
+  .trio p + p { margin-top: 10px; }
+  .besoin { margin-top: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  .besoin h3 { margin-bottom: 6px; }
+  .lexique { margin: 12px 0 0; }
+  .lexique div { padding: 10px 0; border-top: 1px solid rgba(23, 21, 59, .1); }
+  .lexique dt { font-weight: 650; color: var(--nuit); }
+  .lexique dd { margin: 2px 0 0; color: var(--texte-doux); }
+  @media (max-width: 860px) { .trio, .besoin { grid-template-columns: 1fr; } }
+
   /* Fin de page */
   .appel { text-align: center; padding: 96px 0; }
   .appel h2 { margin: 0 auto; max-width: 16em; }
@@ -208,6 +223,7 @@
   <div class="enveloppe">
     <a class="marque" href="#haut"><img src="favicon.svg" alt="" width="30" height="30">Contrat parental</a>
     <nav aria-label="Sections">
+      <a href="#en-clair">Comment ça marche</a>
       <a href="#contrat">Le contrat</a>
       <a href="#enfants">Tablettes</a>
       <a href="#vie-privee">Vie privée</a>
@@ -224,10 +240,11 @@
     <div class="enveloppe">
       <div>
         <h1>Un contrat, pas un mouchard.</h1>
-        <p class="lead">Contrat parental ne surveille pas vos enfants : il vous aide à vous mettre d'accord avec eux. Vous écrivez le contrat de chacun en 5 phrases, la TV, la tablette et le téléphone de l'enfant l'appliquent, et chaque mois vous le relisez ensemble. Quand le temps est fini, c'est la TV qui dit non, pas vous.</p>
+        <p class="lead">Contrat parental est une appli gratuite qui règle le temps d'écran de vos enfants. Vous décidez, depuis votre téléphone, combien de temps chaque enfant peut regarder la TV ou utiliser sa tablette. Quand le temps est fini, l'écran l'affiche et s'arrête : c'est la TV qui dit non, pas vous.</p>
+        <p class="lead" style="margin-top:-12px">Les règles s'écrivent comme un petit contrat que l'enfant peut lire, et que vous relisez ensemble chaque mois. Rien n'est envoyé sur Internet.</p>
         <div class="actions">
           <a class="bouton" href="Telecommande.apk">Télécharger l'appli gratuite</a>
-          <a class="bouton discret" href="#contrat">Voir le contrat</a>
+          <a class="bouton discret" href="#en-clair">Comment ça marche ?</a>
         </div>
         <ul class="assurances">
           <li>Gratuit, sans publicité</li>
@@ -237,6 +254,56 @@
         </ul>
       </div>
       <div class="tele"><img src="code-parent.gif" width="960" height="540" alt="Le temps de TV est écoulé ; l'enfant demande à continuer ; le parent valide avec son empreinte sur son téléphone ; la lecture reprend."></div>
+    </div>
+  </section>
+
+  <section class="fond-fonce" id="en-clair">
+    <div class="enveloppe">
+      <h2>Comment ça marche, en clair.</h2>
+      <p class="lead" style="margin-top:18px">Il y a trois applis, une par appareil. Elles se parlent sur le Wi-Fi de la maison. Vous n'en manipulez qu'une seule au quotidien : celle de votre téléphone.</p>
+      <ol class="trio">
+        <li>
+          <span class="ou">Sur votre téléphone</span>
+          <h3>L'appli du parent</h3>
+          <p>C'est votre tableau de bord. Vous y écrivez le contrat de chaque enfant, vous voyez le temps passé, et vous recevez ses demandes de « encore un peu ».</p>
+          <p>Vous répondez d'un geste, avec votre empreinte.</p>
+        </li>
+        <li>
+          <span class="ou">Sur la TV</span>
+          <h3>L'appli TV</h3>
+          <p>Installée une fois sur la box TV, elle travaille seule. Elle demande « Qui regarde ? », compte le temps de chacun et affiche « C'est fini pour aujourd'hui » au bon moment.</p>
+          <p>Elle continue même si votre téléphone est éteint.</p>
+        </li>
+        <li>
+          <span class="ou">Sur l'appareil de l'enfant</span>
+          <h3>L'appli Enfant <small style="font-weight:600;color:var(--texte-doux)">(facultative)</small></h3>
+          <p>Même rôle que l'appli TV, sur un appareil de l'enfant. Le temps est partagé : une heure par jour, c'est une heure en tout, TV et tablette comprises.</p>
+          <p>Appeler et envoyer des SMS restent toujours possibles.</p>
+        </li>
+      </ol>
+      <div class="besoin">
+        <div>
+          <h3>Ce qu'il vous faut</h3>
+          <ul class="liste">
+            <li><b>Un téléphone Android</b> pour vous (Android 5 ou plus récent). iPhone et iPad ne sont pas pris en charge.</li>
+            <li><b>Une TV ou une box Android TV / Google TV</b> (Android 6 ou plus), par exemple la Freebox Pop. Repère simple : si votre TV ou votre box a le Play Store de Google, c'est bon.</li>
+            <li><b>Le Wi-Fi de la maison</b>, le même pour le téléphone et la TV.</li>
+            <li><b>Dix minutes</b> pour l'installation, guidée pas à pas.</li>
+          </ul>
+          <p class="note">Pas besoin de compte, d'adresse e-mail ni de carte bancaire.</p>
+        </div>
+        <div>
+          <h3>Les mots de l'appli</h3>
+          <dl class="lexique">
+            <div><dt>Le contrat</dt><dd>Les règles d'un enfant : son temps par jour, l'heure où les écrans s'éteignent, les bonus possibles.</dd></div>
+            <div><dt>Le temps d'écran</dt><dd>Le temps passé devant la TV, la tablette et le téléphone de l'enfant, additionnés.</dd></div>
+            <div><dt>Le couvre-feu</dt><dd>L'heure du soir à partir de laquelle les écrans de l'enfant s'arrêtent.</dd></div>
+            <div><dt>Un bonus</dt><dd>Du temps en plus que vous accordez, par exemple pour des devoirs faits.</dd></div>
+            <div><dt>Le code parent</dt><dd>Votre code secret, à garder pour vous. Il sert à débloquer la TV ou la tablette quand vous êtes devant.</dd></div>
+            <div><dt>Relier</dt><dd>Faire connaître la TV ou la tablette à votre téléphone, une seule fois, avec un code à 6 chiffres affiché à l'écran.</dd></div>
+          </dl>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -392,7 +459,7 @@
             <ul>
               <li>Liaison directe sur le port TCP 7363, chiffrée en TLS avec un certificat de chaque côté.</li>
               <li>Appairage SPAKE2 (RFC 9382) avec le code à 6 chiffres de la TV : le code n'est jamais envoyé, il est valable 2 minutes et 3 essais.</li>
-              <li>Ensuite, la TV n'accepte que les téléphones appairés, et le téléphone n'accepte que sa TV.</li>
+              <li>Ensuite, la TV n'accepte que les téléphones reliés, et le téléphone n'accepte que sa TV.</li>
               <li>Réglages de la TV stockés chiffrés (AES-256, clé dans le Keystore Android). Aucun serveur central.</li>
             </ul>
             <p style="margin-top:12px">Tout est vérifiable dans le <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control">code source</a>.</p>
@@ -471,10 +538,10 @@
           <summary>Installer sans l'assistant (à la main sur la TV)</summary>
           <div>
             <ol>
-              <li>Installez Downloader depuis le Play Store de la TV.</li>
+              <li>Installez Downloader depuis le Play Store de la TV (une appli gratuite qui sert à télécharger un fichier sur la TV).</li>
               <li>Ouvrez Downloader et tapez l'adresse : <span class="raccourci">telecommande-box.netlify.app/b</span></li>
               <li>Autorisez l'installation si la TV le demande, puis Installer, puis Ouvrir.</li>
-              <li>Activez l'option : Paramètres, Accessibilité, Contrat parental TV.</li>
+              <li>Activez l'option : Paramètres, Accessibilité, Contrat parental TV. C'est ce réglage d'Android qui permet à l'appli de savoir ce qui est à l'écran et d'afficher « C'est fini ».</li>
               <li>Sur le téléphone : onglet <b>Enfants</b>, <b>Déjà installée : la relier</b>, puis tapez le code affiché sur la TV.</li>
             </ol>
           </div>
@@ -489,6 +556,9 @@
       <div class="repliables">
         <details><summary>En quoi est-ce différent d'un contrôle parental classique ?</summary><div><p>Un contrôle parental classique surveille et coupe. Ici, les règles sont écrites comme un contrat que l'enfant peut voir, avec des bonus possibles et une relecture chaque mois. Et tout reste à la maison : pas de compte, pas de serveur, aucune donnée revendue.</p></div></details>
         <details><summary>C'est quoi, cette version de recette ?</summary><div><p>C'est la version que l'on présente et que l'on essaie avant de la proposer à tous. Ses applis ont une icône orange et s'installent à côté de l'appli normale : vous pouvez avoir les deux sur le même appareil.</p></div></details>
+        <details><summary>Je ne suis pas à l'aise avec la technique, c'est pour moi ?</summary><div><p>Oui. Vous installez une seule appli sur votre téléphone ; un assistant fait le reste avec vous et coche chaque étape. Ensuite, au quotidien, il n'y a rien à faire : la TV applique le contrat toute seule et vous prévient seulement quand l'enfant demande du temps.</p></div></details>
+        <details><summary>Ça marche avec un iPhone ?</summary><div><p>Non. Le téléphone du parent, la TV et l'appareil de l'enfant doivent être sous Android.</p></div></details>
+        <details><summary>Faut-il Internet ?</summary><div><p>Il faut le Wi-Fi de la maison, pour que les appareils se parlent. Internet sert seulement à télécharger les applis et leurs mises à jour : vos règles et le temps de vos enfants ne partent jamais sur Internet.</p></div></details>
         <details><summary>C'est vraiment gratuit ?</summary><div><p>Oui. C'est un projet personnel, sans publicité ni abonnement, et le code est libre.</p></div></details>
         <details><summary>Ma TV est-elle compatible ?</summary><div><p>Le contrôle parental fonctionne sur les box et TV Android TV et Google TV (Android 6 et plus). Il est testé sur Freebox Pop.</p></div></details>
         <details><summary>Faut-il taper quelque chose sur la TV ?</summary><div><p>Non. Les seuls codes se tapent sur le téléphone : celui que la TV affiche la première fois, pendant l'installation guidée, puis celui qui relie l'appli de la TV.</p></div></details>
