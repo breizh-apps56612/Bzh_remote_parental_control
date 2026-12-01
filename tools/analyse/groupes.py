@@ -723,8 +723,8 @@ def etape_redemarrage():
     verdict(vu, "Redémarrage : %s repart tout seul" % a.nom, "protection relancée au démarrage, sans ouvrir l'appli",
             "ne répond pas 150 s après le démarrage")
     if not vu: relancer(a); attendre(lambda: status(a).get("ok"), 60, 2)
-    apres = photo(a)
-    verdict(apres == avant, "Redémarrage : %s garde contrat et famille" % a.nom, "règles v%s" % apres["version"],
+    apres = photo(a)   # le numéro de version des règles bouge avec chaque échange de famille : on compare contrat et famille
+    verdict(apres["profils"] == avant["profils"] and apres["famille"] == avant["famille"], "Redémarrage : %s garde contrat et famille" % a.nom, "règles v%s" % apres["version"],
             "avant %s · après %s" % (json.dumps(avant)[:70], json.dumps(apres)[:70]))
     if len(APP) > 1:
         b = next(x for x in APP if x is not a)
