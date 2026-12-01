@@ -678,6 +678,13 @@ class GuardService : AccessibilityService() {
 
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
         if (event.action == android.view.KeyEvent.ACTION_UP) logKey(event)
+        // Touche Accueil alors que les Paramètres sont déverrouillés : on les reverrouille tout de suite. Android TV 7 et 8
+        // ne signalent pas toujours le retour à l'accueil (ni événement, ni statistiques) : les Paramètres rouverts juste
+        // après restaient libres (veille de nuit du 30/11/2026, Android TV 8.0 et 8.1).
+        if (event.action == android.view.KeyEvent.ACTION_UP && event.keyCode == android.view.KeyEvent.KEYCODE_HOME && settingsUnlockedUntil > 0L) {
+            settingsUnlockedUntil = 0L; settingsUnlockedWall = 0L
+            BoxLog.log("CODE", "Touche Accueil : Paramètres de nouveau protégés")
+        }
         if (ownWindowOnTop()) return false
         if (badgeEnd != null || swallowUpKey >= 0) badgeKey(event)?.let { return it }
         if (event.action != android.view.KeyEvent.ACTION_UP) return false
@@ -1542,7 +1549,10 @@ class GuardService : AccessibilityService() {
         if (now - lastOwnInfoCheck < 700) return
         lastOwnInfoCheck = now
         val nom = label(packageName)
-        val racines = listOfNotNull(runCatching { event.source }.getOrNull(), runCatching { rootInActiveWindow }.getOrNull())
+        // Toutes les fenêtres à l'écran, pas seulement celle du dessus : une fenêtre de la Box (code d'appairage…) posée
+        // par-dessus cachait la fiche, qui s'ouvrait alors sans code (veille de nuit du 30/11/2026, Android TV 7.0).
+        val fenetres = runCatching { windows.mapNotNull { w -> runCatching { w.root }.getOrNull() }.filter { it.packageName?.toString() == p } }.getOrNull().orEmpty()
+        val racines = listOfNotNull(runCatching { event.source }.getOrNull(), runCatching { rootInActiveWindow }.getOrNull()) + fenetres
         val mine = racines.any { r ->
             runCatching {
                 r.findAccessibilityNodeInfosByText(packageName).isNotEmpty() ||

@@ -1,14 +1,14 @@
 {
   "phone": {
-    "versionCode": 216,
-    "notes": "En direct : en haut de l'accueil, le temps de chaque enfant aujourd'hui, tous écrans confondus, et l'écran qu'il utilise en ce moment. Vous êtes prévenu quand il reste 10 minutes et quand le temps est fini (Réglages › En direct). L'historique est maintenant gardé sur votre téléphone pendant 13 mois : l'onglet Activité s'affiche même TV éteinte."
+    "versionCode": 217,
+    "notes": "Correction : l'appli ne se ferme plus toute seule sur les téléphones et tablettes Android 5.0 (écran Réglages)."
   },
   "box": {
-    "versionCode": 185,
-    "notes": "Ce qui change sur la tablette d'un enfant (contrat, bonus, temps passé) arrive plus vite sur la TV : un échange raté avec la tablette est retenté tout de suite, au lieu d'attendre la minute suivante."
+    "versionCode": 186,
+    "notes": "Protection renforcée : les Paramètres de la TV redemandent le code parent dès qu'on revient à l'accueil, et la fiche de l'appli TV (forcer l'arrêt, désinstaller) demande toujours le code, même quand une autre fenêtre est affichée par-dessus."
   },
   "enfant": {
-    "versionCode": 8,
-    "notes": "Ce qui change sur ta tablette (contrat, bonus, temps) arrive plus vite sur la TV, même quand la TV met un peu de temps à répondre."
+    "versionCode": 9,
+    "notes": "Pendant l'heure de dormir, l'appli Téléphone n'est plus cachée par l'écran de blocage (Android 6). Quand ton parent accepte ta demande de temps, ton appli se rouvre toute seule. Le pavé « Paramètres protégés » ne reste plus affiché une fois les Paramètres fermés."
   }
 }

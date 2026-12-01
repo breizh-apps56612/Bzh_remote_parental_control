@@ -185,6 +185,17 @@ class EnfantOverlays(private val ctx: Context) {
 
     private fun forgetApproval(id: String) = synchronized(approvals) { approvals.remove(id) }
 
+    /**
+     * Ferme le pavé s'il porte l'un de ces titres (sans rien déclencher : ni retour, ni accueil). Sert quand l'écran qu'il
+     * protégeait n'est plus là : le pavé « Paramètres protégés » restait sinon par-dessus l'appli suivante et cachait
+     * « Qui utilise la tablette ? » (veille de nuit du 30/11/2026, Android 15 et 17).
+     */
+    fun closePinIfTitled(titles: Set<String>) = ui {
+        val id = pinId ?: return@ui
+        if (!pin.visible || pinTitle !in titles) return@ui
+        forgetApproval(id); pin.close(); pinId = null; pinRefused = null; onPinClosed?.invoke(id)
+    }
+
     /** [check] renvoie null si le code est bon, sinon le message (code faux, pause en cours…). */
     fun showPinPad(title: String, check: (String) -> String?, onSuccess: () -> Unit, onCancel: () -> Unit) = ui {
         pinId?.let { old -> onPinClosed?.invoke(old) }
