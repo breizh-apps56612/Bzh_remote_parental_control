@@ -1549,10 +1549,7 @@ class GuardService : AccessibilityService() {
         if (now - lastOwnInfoCheck < 700) return
         lastOwnInfoCheck = now
         val nom = label(packageName)
-        // Toutes les fenêtres à l'écran, pas seulement celle du dessus : une fenêtre de la Box (code d'appairage…) posée
-        // par-dessus cachait la fiche, qui s'ouvrait alors sans code (veille de nuit du 30/11/2026, Android TV 7.0).
-        val fenetres = runCatching { windows.mapNotNull { w -> runCatching { w.root }.getOrNull() }.filter { it.packageName?.toString() == p } }.getOrNull().orEmpty()
-        val racines = listOfNotNull(runCatching { event.source }.getOrNull(), runCatching { rootInActiveWindow }.getOrNull()) + fenetres
+        val racines = listOfNotNull(runCatching { event.source }.getOrNull(), runCatching { rootInActiveWindow }.getOrNull())
         val mine = racines.any { r ->
             runCatching {
                 r.findAccessibilityNodeInfosByText(packageName).isNotEmpty() ||

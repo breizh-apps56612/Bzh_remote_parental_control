@@ -5,7 +5,7 @@
   },
   "box": {
     "versionCode": 186,
-    "notes": "Protection renforcée : les Paramètres de la TV redemandent le code parent dès qu'on revient à l'accueil, et la fiche de l'appli TV (forcer l'arrêt, désinstaller) demande toujours le code, même quand une autre fenêtre est affichée par-dessus."
+    "notes": "Protection renforcée : les Paramètres de la TV redemandent le code parent dès qu'on revient à l'accueil."
   },
   "enfant": {
     "versionCode": 9,
