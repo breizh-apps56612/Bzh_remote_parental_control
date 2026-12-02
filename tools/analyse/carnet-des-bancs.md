@@ -86,7 +86,52 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   reconnue sous une autre fenêtre ; enfant : appli Téléphone cachée par le couvre-feu (Android 6), pavé « Paramètres
   protégés » resté sur l'appli suivante (Android 15/17), appli pas rouverte après une demande acceptée (Android 13/17).
 
+- 2026-12-02 · Revue de la veille 46723890937 (lancée le 01/12 à 20 h 13, commit 7477ee1 ; celle de la nuit n'a rien
+  fait : même commit). 42/57 émulateurs verts, banc complet 144/144, site vert, groupes 0/9 (en rodage).
+- 2026-12-02 · **Appli enfant pas démarrée → faux verts puis « SSL EOF »** (tablette 15 rouge, téléphone 15, 16 et
+  ordinateur 17.1 instables). La capture montre l'écran « Deux étapes, une seule fois » encore à l'étape 1 : la protection
+  (service d'accessibilité) n'avait pas démarré, l'appli n'écoutait pas. L'attente du banc ouvrait le port local
+  d'`adb forward`, toujours ouvert : elle ne prouvait rien, et « connexion sans certificat refusée » / « téléphone inconnu
+  refusé » passaient à tort (toute erreur comptait comme un refus). Bug du banc. → Le banc regarde si l'appli écoute
+  vraiment (port 7363 sur l'appareil) ; sinon il coupe et remet la protection comme le parent, une fois ; sinon rouge clair
+  « protection en marche » et pas de tests enfant.
+- 2026-12-02 · **Appels pendant le couvre-feu rendus humains** : l'enfant appuie au doigt sur « Appeler un parent »
+  (lu à l'écran, jamais la touche Entrée qui tomberait sur « Demander… »). « Non testable » si aucune appli ne sait
+  composer un numéro (le bouton est alors caché exprès). L'ancien test (`am start DIAL`, Téléphone ouvert d'ailleurs)
+  reste, marqué « (par le protocole) ». Juge : sur l'ordinateur Android (fenêtres libres) la protection lit toujours
+  l'accueil ; le banc lit aussi la fenêtre au premier plan.
+- 2026-12-02 · **Visite guidée Android 5.0/5.1 : deuxième rouge après la correction du banc du 01/12 → on s'arrête.**
+  La capture montre bien « 1 SUR 6 · Bienvenue · Deux applis en une » ; la correction (casse, `cat` de secours) n'était
+  pas la bonne cause. Le dump uiautomator revient vide : « Suivant » et « Passer » ne sont même pas touchés (la capture
+  01b montre encore l'écran 1). Piste : sur Android 5, `uiautomator dump` échoue (« could not get idle state ») tant
+  qu'une animation tourne ; le banc jette son message d'erreur. À décider avec Paul : lire cet écran en capture + OCR
+  sur Android 5 (comme l'humain), ou noter « non testable ». Android 16 téléphone : même rouge une fois (vert au premier
+  passage) : instable.
+- 2026-12-02 · **Minuit : deuxième rouge après la correction du 01/12 → on s'arrête.** Groupes famille et deux enfants,
+  aux deux passages : la TV repart à zéro (60 min / 45 min), le téléphone de l'enfant garde la veille (≈ 99 min / 49 min,
+  quota + bonus). « Heure automatique » puis heure posée à la main ne suffit pas : l'appli enfant voit toujours un
+  changement d'heure à la main et l'ignore (anti-triche voulu). Passer minuit en changeant l'horloge n'est donc pas
+  testable pour l'appli enfant. À décider avec Paul : vrai minuit attendu (passage lancé vers 23 h 55), ou une horloge
+  de test dans le build de recette, ou « non testable » pour les appareils des enfants.
+- 2026-12-02 · Appuis au hasard sur l'appli enfant, téléphone Android 10, rouge aux deux passages : le monkey s'arrête
+  après ~100 événements sur une suite de « Injection Failed » puis le `timeout 240`. Pas de plantage ni d'ANR dans le
+  journal. Bug du banc probable (monkey bloqué), à surveiller.
+
 ## Bugs de l'appli à voir avec Paul
+
+- 2026-12-02 · **Trois corrections du 01/12 (Enfant 1.1.2, TV 1.5.2) n'ont pas suffi** — deuxième rouge, je n'y touche pas :
+  - **Téléphone ouvert pendant le couvre-feu, Android 6** (téléphone et tablette) : toujours recouvert par « C'est l'heure
+    de dormir » (capture e04, artefact matrice-telephone-23). La lecture des fenêtres sous l'écran de blocage
+    (`appWindowBelow`) ne trouve pas l'appli Téléphone sur Android 6. Même rouge sur l'ordinateur 17.0/17.1.
+  - **Demande acceptée, l'appli ne se rouvre pas** : tablette 13, ordinateur 13 et 17 (l'enfant reste sur l'accueil ;
+    sur l'ordinateur 17, c'est l'appli du parent qui passe devant). Ouvrir l'appli pendant que l'écran de blocage est
+    encore là n'a pas suffi.
+  - **TV Android 8.0 et 8.1 : Paramètres rouverts sans code** après la touche Accueil. La touche Accueil écoutée par la
+    protection (`onKeyEvent`) ne semble pas arriver sur ces versions (touche envoyée par adb : le clavier virtuel du banc
+    y est inopérant). À vérifier sur la vraie Freebox avec la télécommande Free.
+- 2026-12-02 · **Arrêt forcé de l'appli enfant** (groupes Léo, tablette, sans TV, deux parents) : comme la TV, la protection
+  ne revient pas 150 s après un redémarrage (Android retire le service d'accessibilité après un arrêt forcé). Même
+  question que pour la TV : message à revoir, ou parade.
 
 - 2026-11-30 · **TV, après un arrêt forcé** (Paramètres › Applis › Contrat parental TV › Forcer l'arrêt) : l'écran
   conseille, si la réactivation ne marche pas, de redémarrer la TV ; sur Android TV 11 (émulateur), le redémarrage ne
@@ -116,6 +161,9 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
   repart pas, redémarrez la TV (débranchez-la 10 secondes). », bouton « Activer la protection », « Paramètres >
   Accessibilité > Contrat parental TV > Activer », « Mises à jour », « Version 1.5.0 », « Appairer le téléphone du parent ».
 ### Appli enfant — à remplir par les captures lues
+- Accueil, protection pas encore activée : « CONTRAT PARENTAL ENFANT · POUR LE PARENT », « Deux étapes, une seule fois »,
+  « ÉTAPE 1 SUR 2 » « Activer la protection » (bouton), encadré « Android affiche « Paramètre restreint » ? » avec
+  « Ouvrir la fiche de l'appli », « ÉTAPE 2 SUR 2 » « Relier votre téléphone ».
 - Écran de blocage (couvre-feu) : « C'est l'heure de dormir », « L'écran est disponible à partir de … », bouton
   « Demander 15 min de plus » ; après la demande : « Demande envoyée, en attente… », « Tes parents ont reçu ta demande sur
   leur téléphone. », « Code parent : continuer », « J'ai compris », « Appeler un parent », « Appeler, les SMS et le réveil
@@ -139,4 +187,12 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
 - « Enfant : code parent juste, Paramètres ouverts » (tablette 14 et 16, téléphone 7.0 et 12L, le 30/11) : cause trouvée
   (bouton de l'écran de blocage), corrigée le 30/11. Revient-il ? Alors deuxième rouge : s'arrêter et expliquer.
 - « Enfant : demande de temps envoyée au parent » (téléphone 15 instable, ordinateur 14 et 17 rouges, le 30/11) :
-  sans doute la même touche Entrée ; à relire après la correction.
+  sans doute la même touche Entrée ; à relire après la correction. **01/12 : vert partout** (le doigt sur « Demander… »
+  marche). « Code parent juste, Paramètres ouverts » : vert partout sauf l'ordinateur 17.1 (préversion, un seul passage).
+- Appairage de l'appli enfant en « SSL EOF » (Android 15, 16, 17.1) : cause trouvée le 02/12 (protection pas démarrée),
+  banc corrigé. Revient-il ? Alors deuxième rouge : s'arrêter et expliquer.
+- Redémarrage de la tablette partagée (groupe tablette + téléphone de Léo, une fois sur deux le 01/12) : le contrat de
+  Léo passe de 27 à 60 après le redémarrage (version changée). À relire la nuit prochaine.
+- Minuit, groupe TV + téléphone de Léo : rouge une fois sur deux (toujours rouge dans les groupes famille et deux enfants).
+- Android TV 7.1 « fiche de l'appli, règles coupées : code demandé » et banc complet (pavé aux flèches, 2e téléphone) :
+  rouge puis vert le 01/12.
