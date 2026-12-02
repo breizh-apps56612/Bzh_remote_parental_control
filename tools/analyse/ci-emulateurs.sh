@@ -254,7 +254,24 @@ sleep 6; cap $PH e01-enfant-accueil
 vivant $PH $PKG_EN && ok "Appli enfant lancée" || ko "Appli enfant lancée"
 timeout 20 adb -s $PH forward tcp:7365 tcp:7363 >/dev/null    # 127.0.0.1:7365 ici : vu par l'appli comme venant de 127.0.0.1
 timeout 20 adb -s $PH emu redir add tcp:7366:7363 >/dev/null  # 127.0.0.1:7366 ici : vu comme un autre appareil (10.0.2.2)
-for i in $(seq 1 20); do timeout 5 bash -c '</dev/tcp/127.0.0.1/7365' 2>/dev/null && break; sleep 3; done
+# Protection vraiment en marche ? (revue du 02/12/2026) : l'ancienne attente ouvrait le port local d'adb forward, toujours
+# ouvert même si l'appli n'écoute pas. Sur Android 15/16 la protection ne démarrait parfois pas (écran « Deux étapes, une
+# seule fois » resté à l'étape 1) : tout l'appairage tombait en « SSL EOF » et deux tests passaient à tort. On regarde si
+# l'appli écoute sur 7363 (port 1CC3, état 0A) ; sinon on fait comme le parent : protection coupée puis remise, une fois.
+ecoute_enfant() { timeout 10 adb -s $PH shell cat /proc/net/tcp6 /proc/net/tcp 2>/dev/null | grep -qiE ':1CC3 [0-9A-F:]+ 0A'; }
+pret=0
+for essai in 1 2; do
+  for i in $(seq 1 20); do ecoute_enfant && { pret=1; break; }; sleep 3; done
+  [ $pret = 1 ] && break
+  info "Appli enfant : protection pas démarrée" "coupée puis remise dans les Réglages (capture e01b-enfant-protection-arretee)"
+  cap $PH e01b-enfant-protection-arretee
+  timeout 20 adb -s $PH shell settings put secure enabled_accessibility_services null
+  sleep 2
+  timeout 20 adb -s $PH shell settings put secure enabled_accessibility_services $PKG_EN/.EnfantService
+  timeout 20 adb -s $PH shell settings put secure accessibility_enabled 1
+done
+if [ $pret = 1 ]; then ok "Appli enfant : protection en marche" "elle attend le téléphone du parent"
+else ko "Appli enfant : protection en marche" "l'appli n'écoute pas après 2 activations (capture e01b) : tests de l'appli enfant non faits"; return; fi
 sortie=$(ID="$ID_ENFANT" BOX=127.0.0.1:7365 AUTRE=127.0.0.1:7366 PH=$PH OUT="$OUT" timeout 600 python3 -I "$HERE/test_enfant.py" 2>&1)
 echo "$sortie" > "$OUT/journaux/test-enfant.txt"
 while IFS='|' read -r etat nom detail; do

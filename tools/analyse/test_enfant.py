@@ -223,12 +223,50 @@ ouvrir(test)
 st, vu = attendre(lambda s: ecrans(s).get("block"), 15)
 capture("e03-enfant-couvre-feu")
 verdict(vu, "Enfant : couvre-feu, appli bloquée", "écran « C'est l'heure de dormir »", "pas d'écran de blocage : %s" % json.dumps(ecrans(st)))
+def telephone_devant(s):
+    """Juge : l'appli Téléphone est à l'écran et rien ne la recouvre. Sur l'ordinateur Android (fenêtres libres),
+    l'appli lue par la protection reste l'accueil : on lit aussi l'activité au premier plan."""
+    if ecrans(s).get("block"): return False
+    if "dialer" in s.get("pkg", ""): return True
+    w = sh("dumpsys", "window", "windows")
+    return any("mCurrentFocus" in l and "dialer" in l for l in w.splitlines())
+
+
 if vu:
-    sh("am", "start", "-a", "android.intent.action.DIAL")
-    st, libre = attendre(lambda s: not ecrans(s).get("block") and "dialer" in s.get("pkg", ""), 12)
-    capture("e04-enfant-appel-pendant-couvre-feu")
-    verdict(libre, "Enfant : appels jamais recouverts (couvre-feu)", "appli Téléphone ouverte, écran de blocage retiré",
-            "appli %s, blocage %s" % (st.get("pkg"), ecrans(st).get("block")))
+    time.sleep(1.5)   # l'écran de blocage finit de s'afficher
+    # 5a. Comme l'enfant : il appuie au doigt sur « Appeler un parent » (revue du 02/12/2026 ; avant : `am start DIAL`).
+    # Pas de repli sur la touche Entrée ici : elle tomberait sur « Demander 15 min de plus ».
+    # Même question que l'appli (SystemApps.canCall) : une appli répond-elle à « composer un numéro » ?
+    r = sh("cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.DIAL")
+    if "Unknown command" in r or "Error" in r or not r:   # Android 6 : pas de « cmd package » ; liste en secours
+        sait_appeler = bool(sh("pm", "list", "packages", "dialer"))
+    else:
+        sait_appeler = "No activity found" not in r
+    png = capture("e04a-enfant-avant-appeler")
+    pos = next(((x, y) for t, x, y in _lignes_lues(png) if "appeler un parent" in _plat(t)), None)
+    if pos:
+        sh("input", "tap", str(pos[0]), str(pos[1]))
+        st, libre = attendre(telephone_devant, 12)
+        capture("e04-enfant-appel-pendant-couvre-feu")
+        verdict(libre, "Enfant : « Appeler un parent » ouvre l'appli Téléphone (couvre-feu)", "au doigt, écran de blocage retiré",
+                "appli %s, blocage %s" % (st.get("pkg"), ecrans(st).get("block")))
+    elif not sait_appeler:
+        info("Enfant : « Appeler un parent »", "non testable : pas d'appli Téléphone sur cet émulateur (bouton caché, c'est voulu)")
+    else:
+        ko("Enfant : « Appeler un parent » ouvre l'appli Téléphone (couvre-feu)", "bouton pas lu à l'écran (capture e04a)")
+    # 5b. L'appli Téléphone ouverte d'ailleurs (raccourci, notification…) ne doit pas non plus être recouverte.
+    # Pas encore manipulé : l'icône du lanceur diffère d'un Android à l'autre.
+    if sait_appeler:
+        touche("HOME"); time.sleep(1)
+        ouvrir(test)
+        st, vu2 = attendre(lambda s: ecrans(s).get("block"), 15)
+        if vu2:
+            sh("am", "start", "-a", "android.intent.action.DIAL")
+            st, libre = attendre(telephone_devant, 12)
+            capture("e04b-enfant-appel-ouvert-ailleurs")
+            verdict(libre, "Enfant : appels jamais recouverts, Téléphone ouvert d'ailleurs (par le protocole)",
+                    "appli Téléphone ouverte, écran de blocage retiré",
+                    "appli %s, blocage %s" % (st.get("pkg"), ecrans(st).get("block")))
     touche("HOME"); time.sleep(1)
     ouvrir(test)
     st, vu = attendre(lambda s: ecrans(s).get("block"), 15)
