@@ -129,6 +129,11 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   - **TV Android 8.0 et 8.1 : Paramètres rouverts sans code** après la touche Accueil. La touche Accueil écoutée par la
     protection (`onKeyEvent`) ne semble pas arriver sur ces versions (touche envoyée par adb : le clavier virtuel du banc
     y est inopérant). À vérifier sur la vraie Freebox avec la télécommande Free.
+- 2026-12-02 · **Ancien contrat repris après un redémarrage** (probable) : « Redémarrage : … garde contrat et famille »
+  rouge sur la tablette (groupe g6, 01/12) puis sur le téléphone de Léo dans les deux groupes de l'essai du 02/12
+  (veille/revue-20261202, aux deux passages) : temps du jour de Léo 27 min avant, **60 min** après, avec une version de
+  règles plus récente de 8 s. Le contrat réglé (27) est remplacé par l'ancien (60) au retour dans la famille. À voir dans
+  `FamilySync` : qui envoie 60, avec quelle révision.
 - 2026-12-02 · **Arrêt forcé de l'appli enfant** (groupes Léo, tablette, sans TV, deux parents) : comme la TV, la protection
   ne revient pas 150 s après un redémarrage (Android retire le service d'accessibilité après un arrêt forcé). Même
   question que pour la TV : message à revoir, ou parade.
@@ -191,8 +196,8 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
   marche). « Code parent juste, Paramètres ouverts » : vert partout sauf l'ordinateur 17.1 (préversion, un seul passage).
 - Appairage de l'appli enfant en « SSL EOF » (Android 15, 16, 17.1) : cause trouvée le 02/12 (protection pas démarrée),
   banc corrigé. Revient-il ? Alors deuxième rouge : s'arrêter et expliquer.
-- Redémarrage de la tablette partagée (groupe tablette + téléphone de Léo, une fois sur deux le 01/12) : le contrat de
-  Léo passe de 27 à 60 après le redémarrage (version changée). À relire la nuit prochaine.
+- Redémarrage (tablette le 01/12, téléphone de Léo à l'essai du 02/12) : le contrat de
+  Léo passe de 27 à 60 après le redémarrage : plus instable, probable bug de l'appli (voir plus haut).
 - Minuit, groupe TV + téléphone de Léo : rouge une fois sur deux (toujours rouge dans les groupes famille et deux enfants).
 - Android TV 7.1 « fiche de l'appli, règles coupées : code demandé » et banc complet (pavé aux flèches, 2e téléphone) :
   rouge puis vert le 01/12.
