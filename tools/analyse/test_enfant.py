@@ -242,6 +242,9 @@ if vu:
         sait_appeler = bool(sh("pm", "list", "packages", "dialer"))
     else:
         sait_appeler = "No activity found" not in r
+    # L'appli cache aussi le bouton sans téléphonie (SystemApps.canCall : FEATURE_TELEPHONY), par exemple sur
+    # l'ordinateur Android (revue du 03/12/2026 : bouton absent de la capture e04a sur 12L, 13, 14 et 17, pas un bug).
+    telephonie = "feature:android.hardware.telephony\n" in sh("pm", "list", "features") + "\n"
     png = capture("e04a-enfant-avant-appeler")
     pos = next(((x, y) for t, x, y in _lignes_lues(png) if "appeler un parent" in _plat(t)), None)
     if pos:
@@ -252,6 +255,8 @@ if vu:
                 "appli %s, blocage %s" % (st.get("pkg"), ecrans(st).get("block")))
     elif not sait_appeler:
         info("Enfant : « Appeler un parent »", "non testable : pas d'appli Téléphone sur cet émulateur (bouton caché, c'est voulu)")
+    elif not telephonie:
+        info("Enfant : « Appeler un parent »", "non testable : appareil sans téléphonie (bouton caché, c'est voulu)")
     else:
         ko("Enfant : « Appeler un parent » ouvre l'appli Téléphone (couvre-feu)", "bouton pas lu à l'écran (capture e04a)")
     # 5b. L'appli Téléphone ouverte d'ailleurs (raccourci, notification…) ne doit pas non plus être recouverte.
