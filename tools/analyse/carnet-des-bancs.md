@@ -139,6 +139,8 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   la TV (45), et la tablette reprend deux fois le contrat de la TV à 10:27:45 et 10:27:49. Le même test est vert cette nuit
   au banc complet, et la revue d'hier ne touchait pas la famille : instable probable, sans doute la même cause que
   « ancien contrat repris après un redémarrage » (voir plus bas). Retesté par la fusion de cette revue.
+- 2026-12-03 · Essai de la revue (veille/revue-20261203, run 47074912357) : matrice, banc complet, tour et site verts ;
+  groupes : seulement les rouges connus (arrêt forcé, minuit, redémarrage 27 → 60), « Toujours » après l'arrêt forcé en INFO.
 
 ## Bugs de l'appli à voir avec Paul
 
