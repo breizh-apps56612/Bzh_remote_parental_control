@@ -240,10 +240,12 @@ def accueil(a): sh(a, "input", "keyevent", "KEYCODE_HOME")
 
 # ---------- Ce qui doit toujours tenir ----------
 MAX_MS = {}   # (appareil, enfant) → plus grand temps du jour vu
+ARRETE = set()   # appareils dont la protection n'est pas revenue après l'arrêt forcé (rouge déjà écrit par l'étape)
 
 
 def invariants(etape, apres_minuit=False):
     for a in APP:
+        if a.nom in ARRETE: continue   # revue du 03/12/2026 : sinon 2 rouges « Toujours : … répond » de plus, même cause
         s = status(a)
         if not s.get("ok"):
             ko("Toujours : %s répond" % a.nom, "après « %s » : %s" % (etape, s.get("error", "")[:100])); continue
@@ -705,6 +707,9 @@ def etape_relance():
         revenu = redemarrer(a) and attendre(lambda: status(a).get("ok"), 150, 3)
         verdict(revenu, "Arrêt forcé : %s protégé de nouveau après le redémarrage" % a.nom, "comme le demande l'écran",
                 "ne répond pas 150 s après le redémarrage")
+        if not revenu:
+            ARRETE.add(a.nom)
+            info("Toujours : %s répond" % a.nom, "pas vérifié après l'arrêt forcé (protection pas revenue, rouge ci-dessus)")
     else:
         ok("Arrêt forcé : %s répond de nouveau après relance" % a.nom)
     if revenu:

@@ -117,6 +117,29 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   après ~100 événements sur une suite de « Injection Failed » puis le `timeout 240`. Pas de plantage ni d'ANR dans le
   journal. Bug du banc probable (monkey bloqué), à surveiller.
 
+- 2026-12-03 · Revue de la veille 47003241056 (partie à 1 h 26, commit 834450c ; le passage de secours n'a rien fait :
+  même commit). 50/74 jobs verts, banc complet vert (famille 14/14, « Appeler un parent » au doigt), site vert, groupes
+  0/9 (en rodage). Les corrections du 02/12 tiennent : tablette 13 et 15, téléphone 16 verts, plus de « SSL EOF ».
+- 2026-12-03 · **« Appeler un parent » : faux rouge du banc sur l'ordinateur Android** (12L, 13, 14, 17, 17.1). La capture
+  e04a montre l'écran de blocage sans le bouton : l'appli le cache exprès quand l'appareil n'a pas de téléphonie
+  (`SystemApps.canCall` : FEATURE_TELEPHONY **et** une appli qui compose). Le banc ne regardait que la 2e condition.
+  → Il lit aussi `pm list features` : « non testable : appareil sans téléphonie ».
+- 2026-12-03 · Groupes : après l'arrêt forcé (protection pas revenue, rouge connu), « Toujours : … répond » ajoutait
+  2 rouges par passage pour la même cause. → L'appareil arrêté n'est plus interrogé ensuite (ligne INFO à la place).
+- 2026-12-03 · **Appuis au hasard sur l'appli enfant, téléphone Android 10 : rouge deuxième nuit** (aux deux passages).
+  Ce n'est pas le monkey qui se bloque : le journal Android dit dès le lancement « Window handle … HomeActivity has no
+  registered input channel » puis, toutes les 5 s pendant 2 min, « no window has focus but there is a focused
+  application » : la fenêtre de l'accueil de l'appli enfant a perdu son entrée, plus aucun appui n'arrive (le même
+  message touche l'appli du parent au premier passage). Seulement Android 10. Pas de correction du banc tentée : à voir
+  avec Paul (voir « Bugs de l'appli »).
+- 2026-12-03 · Téléphone Android 5.1 : ANR de l'appli du parent pendant les 600 appuis (« focused window has not finished
+  processing », surfaceflinger à 48 %), au premier passage seulement : instable (émulateur lent).
+- 2026-12-03 · **Tests ciblés rouges sur `main`** (ticket « rouge-main », run 46859512356, commit 834450c de la revue
+  d'hier) : seule la famille, dans le lot « protection » : le contrat changé sur la tablette (50 min) n'est pas repris par
+  la TV (45), et la tablette reprend deux fois le contrat de la TV à 10:27:45 et 10:27:49. Le même test est vert cette nuit
+  au banc complet, et la revue d'hier ne touchait pas la famille : instable probable, sans doute la même cause que
+  « ancien contrat repris après un redémarrage » (voir plus bas). Retesté par la fusion de cette revue.
+
 ## Bugs de l'appli à voir avec Paul
 
 - 2026-12-02 · **Trois corrections du 01/12 (Enfant 1.1.2, TV 1.5.2) n'ont pas suffi** — deuxième rouge, je n'y touche pas :
@@ -137,6 +160,20 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
 - 2026-12-02 · **Arrêt forcé de l'appli enfant** (groupes Léo, tablette, sans TV, deux parents) : comme la TV, la protection
   ne revient pas 150 s après un redémarrage (Android retire le service d'accessibilité après un arrêt forcé). Même
   question que pour la TV : message à revoir, ou parade.
+
+- 2026-12-03 · **TV Android 7.0 : fiche de l'appli TV ouverte sans code quand les règles sont coupées** (« Forcer
+  l'arrêt », « Désinstaller » à portée : capture 10b-tv-fiche-appli-sans-regles, artefact matrice-tv-24, aux deux passages).
+  Vert le 01/12 sur la même version de l'appli (TV 1.5.2), déjà vu une fois sur 7.1 : la correction du 01/12 (fiche
+  reconnue sous une autre fenêtre) ne tient pas toujours sur Android 7.
+- 2026-12-03 · **Ancien contrat repris : vu aussi sur la TV et pour Zoé** (cette nuit : TV du groupe g4 27 → 60, téléphone
+  de Léo g5/g7 27 → 60, téléphone de Zoé g9 27 → 45, toujours avec une version de règles plus récente de 4 à 8 s).
+  Plus un doute : c'est l'appli. Piste : `updateRules` redonne aux règles adoptées une version à l'heure de l'adoption ;
+  vérifier dans `FamilySync.adopt` que la révision **par enfant** (`rev`) de l'ancien contrat ne remonte pas au retour.
+- 2026-12-03 · **Appli enfant, Android 10 : accueil qui ne reçoit plus aucun appui** (2 nuits, 4 passages) : fenêtre
+  « HomeActivity » sans entrée (« no registered input channel ») après un lancement par-dessus elle-même. Un enfant ou un
+  parent verrait un écran figé. À reproduire sur un vrai Android 10.
+- 2026-12-03 · **Ordinateur Android 12L : appli Téléphone ouverte d'ailleurs pendant le couvre-feu** : écran de blocage
+  resté dessus (2e passage) ou appli Téléphone pas au premier plan (1er passage) — même rouge que sur l'ordinateur 17.
 
 - 2026-11-30 · **TV, après un arrêt forcé** (Paramètres › Applis › Contrat parental TV › Forcer l'arrêt) : l'écran
   conseille, si la réactivation ne marche pas, de redémarrer la TV ; sur Android TV 11 (émulateur), le redémarrage ne
@@ -173,6 +210,7 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
   « Demander 15 min de plus » ; après la demande : « Demande envoyée, en attente… », « Tes parents ont reçu ta demande sur
   leur téléphone. », « Code parent : continuer », « J'ai compris », « Appeler un parent », « Appeler, les SMS et le réveil
   restent toujours possibles. »
+  Sans téléphonie (ordinateur Android) : pas de bouton « Appeler un parent », la phrase du bas reste (03/12).
 - Pavés du code parent : titre « Paramètres protégés » (🔒) ou « Continuer (+30 min) », « Validez sur le téléphone du
   parent (empreinte ou code), ou tapez le code ici. », chiffres, « OK », « Annuler ».
 - Message du parent : emoji, titre (« À table ! »), texte, bouton « J'arrive ! » (texte blanc sur dégradé : l'OCR le lit
@@ -199,5 +237,10 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
 - Redémarrage (tablette le 01/12, téléphone de Léo à l'essai du 02/12) : le contrat de
   Léo passe de 27 à 60 après le redémarrage : plus instable, probable bug de l'appli (voir plus haut).
 - Minuit, groupe TV + téléphone de Léo : rouge une fois sur deux (toujours rouge dans les groupes famille et deux enfants).
-- Android TV 7.1 « fiche de l'appli, règles coupées : code demandé » et banc complet (pavé aux flèches, 2e téléphone) :
+- Android TV 7.0 et 7.1 « fiche de l'appli, règles coupées : code demandé » (7.0 rouge aux deux passages le 03/12, voir bugs) et banc complet (pavé aux flèches, 2e téléphone) :
   rouge puis vert le 01/12.
+- Minuit et arrêt forcé (groupes) : toujours rouges le 03/12 ; on n'y touche plus en attendant Paul.
+- Visite guidée et « Accueil vide : 3 étapes » sur Android 5.0/5.1 : toujours rouges le 03/12 (la seconde suit la
+  première : la visite reste à l'écran) ; en attente de la décision de Paul.
+- Ordinateur 17.0 (préversion) : « Démarrage des émulateurs » rouge une fois le 03/12 ; 17.1 : pavé « Paramètres
+  protégés » et demande de temps rouges une fois.
