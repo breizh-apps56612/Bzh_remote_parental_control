@@ -140,6 +140,9 @@ def _premier_plan():
     elle lit toujours l'accueil, alors on lit aussi l'activité reprise (dumpsys, jamais uiautomator)."""
     s = appel("status")
     if s.get("pkg") == ESSAI: return True
+    # Un écran de l'appli enfant apparu juste après l'appui (blocage du couvre-feu, « Qui utilise… ? ») : Coloriage s'est
+    # bien ouverte, la protection l'a aussitôt recouverte (ouvrir_au_doigt ne cherche que sur un accueil sans écran).
+    if any(ecrans(s).values()): return True
     a = sh("dumpsys", "activity", "activities")
     return any(("ResumedActivity" in l or "mFocusedActivity" in l) and ESSAI + "/" in l for l in a.splitlines())
 
@@ -216,7 +219,8 @@ def ouvrir_au_doigt():
         gestes[_chemin[0]]()
         if appui(_chemin[1], _chemin[2]): return True
         touche("HOME"); time.sleep(1)
-    for nom in ("accueil", "tiroir", "bouton"):
+    time.sleep(1)   # le lanceur finit de revenir : un glisser trop tôt n'ouvrait pas la liste (tests ciblés du 04/12)
+    for nom in ("accueil", "tiroir", "tiroir", "bouton"):   # le glisser vers le haut : deux essais, comme un enfant
         gestes[nom]()
         pos = _icone(nom)
         if pos and appui(*pos):
@@ -226,11 +230,28 @@ def ouvrir_au_doigt():
     return False
 
 
+_bilan = {"doigt": 0, "protocole": 0}
+
+
+def _dire_bilan():
+    if sum(_bilan.values()):
+        info("Enfant : Coloriage ouverte au doigt %d fois sur %d" % (_bilan["doigt"], sum(_bilan.values())),
+             "le reste par le protocole (icône introuvable ou écran de l'appli enfant devant)")
+
+
+import atexit  # noqa: E402
+atexit.register(_dire_bilan)
+
+
 def ouvrir(pkg):
     """L'enfant ouvre l'appli. Coloriage : au doigt depuis l'accueil. Repli (icône introuvable, ou appli de l'émulateur) :
     lancement par `monkey`, écrit une fois en INFO « (par le protocole) »."""
     global _repli_dit
-    if pkg == ESSAI and ouvrir_au_doigt(): return
+    if pkg == ESSAI:
+        if ouvrir_au_doigt():
+            _bilan["doigt"] += 1
+            return
+        _bilan["protocole"] += 1
     if pkg == ESSAI and not _repli_dit:
         info("Enfant : Coloriage ouverte (par le protocole)", "icône pas trouvée au doigt (captures eo*-ouvrir-coloriage-*)")
         _repli_dit = True
