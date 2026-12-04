@@ -111,8 +111,8 @@ jobs:
       # Sans les variables ANDROID_KEYSTORE_*, Gradle signe avec une clé de debug générée sur le runner.
       - name: Compiler les APK (clé de debug jetable)
         run: |
-          gradle --no-daemon :app:assembleRelease :box:assembleRelease :enfant:assembleRelease
-          mkdir -p apk && cp app/build/outputs/apk/release/app-release.apk box/build/outputs/apk/release/box-release.apk enfant/build/outputs/apk/release/enfant-release.apk apk/
+          gradle --no-daemon :app:assembleRelease :box:assembleRelease :enfant:assembleRelease :essai:assembleRelease
+          mkdir -p apk && cp app/build/outputs/apk/release/app-release.apk box/build/outputs/apk/release/box-release.apk enfant/build/outputs/apk/release/enfant-release.apk essai/build/outputs/apk/release/essai-release.apk apk/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: veille-apk
@@ -166,6 +166,7 @@ jobs:
           APK_PHONE: apk/app-release.apk
           APK_BOX: apk/box-release.apk
           APK_ENFANT: apk/enfant-release.apk
+          APK_ESSAI: apk/essai-release.apk
           OUT: ${{ runner.temp }}/resultats
         run: |
           export ANDROID_AVD_HOME=$RUNNER_TEMP/avd
@@ -265,6 +266,7 @@ jobs:
           APK_PHONE: apk/app-release.apk
           APK_BOX: apk/box-release.apk
           APK_ENFANT: apk/enfant-release.apk
+          APK_ESSAI: apk/essai-release.apk
           OUT: ${{ runner.temp }}/banc
         run: |
           for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done
@@ -319,6 +321,7 @@ jobs:
           APK_PHONE: apk/app-release.apk
           APK_BOX: apk/box-release.apk
           APK_ENFANT: apk/enfant-release.apk
+          APK_ESSAI: apk/essai-release.apk
           OUT: ${{ runner.temp }}/groupe
         run: |
           for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done

@@ -130,7 +130,132 @@ def attendre(cond, delai=15.0):
     return s, False
 
 
-def ouvrir(pkg): sh("monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1", t=60)
+ESSAI, ESSAI_NOM = "fr.paul.banc.essai", "Coloriage"   # appli d'essai du banc (module essai), installée par ci-emulateurs.sh
+_chemin = None        # dernier chemin qui a marché jusqu'à l'icône : ("accueil" | "tiroir" | "bouton", x, y)
+_repli_dit = False
+
+
+def _premier_plan():
+    """Juge : l'appli au premier plan. D'abord ce que lit la protection ; sur l'ordinateur Android (fenêtres libres)
+    elle lit toujours l'accueil, alors on lit aussi l'activité reprise (dumpsys, jamais uiautomator)."""
+    s = appel("status")
+    if s.get("pkg") == ESSAI: return True
+    # Un écran de l'appli enfant apparu juste après l'appui (blocage du couvre-feu, « Qui utilise… ? ») : Coloriage s'est
+    # bien ouverte, la protection l'a aussitôt recouverte (ouvrir_au_doigt ne cherche que sur un accueil sans écran).
+    if any(ecrans(s).values()): return True
+    a = sh("dumpsys", "activity", "activities")
+    return any(("ResumedActivity" in l or "mFocusedActivity" in l) and ESSAI + "/" in l for l in a.splitlines())
+
+
+def _taille():
+    try:
+        w, h = sh("wm", "size").splitlines()[-1].split(":")[-1].strip().split("x")
+        d = int(sh("wm", "density").splitlines()[-1].split(":")[-1].strip())
+        return int(w), int(h), d / 160
+    except Exception:
+        return 1080, 1920, 2.625
+
+
+def _mot_lu(png, mot):
+    """Centre du MOT lu (OCR) sur la capture, pas de toute la ligne : sur un lanceur, les étiquettes d'une même rangée
+    d'icônes sont lues comme une seule ligne (« Coloriage Contacts Contrat… », essai du 04/12/2026)."""
+    try:
+        from PIL import Image, ImageOps
+        g = ImageOps.grayscale(Image.open(png))
+    except Exception:
+        return None
+    for i, im in enumerate((g, ImageOps.invert(g), g.point(lambda v: 0 if v >= 250 else 255))):
+        p = "%s.mot%d.png" % (png, i)
+        try:
+            im.save(p)
+            r = subprocess.run(["tesseract", p, "-", "--psm", "11", "tsv"], capture_output=True, timeout=60).stdout.decode(errors="replace")
+        except Exception:
+            r = ""
+        finally:
+            try: os.remove(p)
+            except OSError: pass
+        global _mots_vus
+        _mots_vus = [c.split("\t")[11] for c in r.splitlines()[1:] if len(c.split("\t")) >= 12 and c.split("\t")[11].strip()]
+        for l in r.splitlines()[1:]:
+            c = l.split("\t")
+            # Début du mot seulement : le lanceur coupe les noms longs (« Coloria… » sur Android 11, tests du 04/12/2026)
+            if len(c) >= 12 and _plat(c[11]).strip(".…").startswith(_plat(mot)[:5]) and len(c[11].strip(".…")) >= 5:
+                x, y, w, h = (int(v) for v in c[6:10])
+                return x + w // 2, y + h // 2
+    return None
+
+
+_n_capture = 0
+_mots_vus = []   # mots lus sur la dernière capture (pour comprendre un échec sans la télécharger)
+
+
+def _icone(geste):
+    """Capture numérotée (une par tentative : les suivantes n'écrasent plus la première) et position de l'étiquette."""
+    global _n_capture
+    _n_capture += 1
+    return _mot_lu(capture("eo%02d-ouvrir-coloriage-%s" % (_n_capture, geste)), ESSAI_NOM)
+
+
+def ouvrir_au_doigt():
+    """Comme l'enfant : touche Accueil, cherche l'icône « Coloriage » à l'écran (capture + OCR), sinon ouvre la liste
+    des applis (glisser vers le haut, ou le bouton du milieu des anciens lanceurs) et appuie sur l'icône.
+    Renvoie True si Coloriage est arrivée au premier plan (juge : la protection / dumpsys)."""
+    global _chemin
+    w, h, dp = _taille()
+    def tiroir(): sh("input", "swipe", str(w // 2), str(int(h * 0.85)), str(w // 2), str(int(h * 0.25)), "400"); time.sleep(1.5)
+    def bouton(): sh("input", "tap", str(w // 2), str(int(h - 48 * dp - 40 * dp))); time.sleep(1.5)
+    def appui(x, y):
+        sh("input", "tap", str(x), str(y))
+        for _ in range(8):
+            time.sleep(0.8)
+            if _premier_plan(): return True
+        return False
+    gestes = {"accueil": lambda: None, "tiroir": tiroir, "bouton": bouton}
+    touche("HOME"); time.sleep(1)
+    # Un écran de l'appli enfant recouvre l'accueil (« Qui utilise… ? », pavé du code, blocage) : l'enfant ne voit pas
+    # les icônes, c'est cet écran qu'il a devant lui (tests de tests ciblés du 04/12 : « Qui utilise le téléphone ? »).
+    if any(ecrans(appel("status")).values()): return False
+    if _chemin:   # même chemin que la fois d'avant (les icônes ne bougent pas entre deux essais)
+        gestes[_chemin[0]]()
+        if appui(_chemin[1], _chemin[2]): return True
+        touche("HOME"); time.sleep(1)
+    time.sleep(1)   # le lanceur finit de revenir : un glisser trop tôt n'ouvrait pas la liste (tests ciblés du 04/12)
+    for nom in ("accueil", "tiroir", "tiroir", "bouton"):   # le glisser vers le haut : deux essais, comme un enfant
+        gestes[nom]()
+        pos = _icone(nom)
+        if pos and appui(*pos):
+            _chemin = (nom, pos[0], pos[1])
+            return True
+        touche("HOME"); time.sleep(1)
+    return False
+
+
+_bilan = {"doigt": 0, "protocole": 0}
+
+
+def _dire_bilan():
+    if sum(_bilan.values()):
+        info("Enfant : Coloriage ouverte au doigt %d fois sur %d" % (_bilan["doigt"], sum(_bilan.values())),
+             "le reste par le protocole (icône introuvable ou écran de l'appli enfant devant)")
+
+
+import atexit  # noqa: E402
+atexit.register(_dire_bilan)
+
+
+def ouvrir(pkg):
+    """L'enfant ouvre l'appli. Coloriage : au doigt depuis l'accueil. Repli (icône introuvable, ou appli de l'émulateur) :
+    lancement par `monkey`, écrit une fois en INFO « (par le protocole) »."""
+    global _repli_dit
+    if pkg == ESSAI:
+        if ouvrir_au_doigt():
+            _bilan["doigt"] += 1
+            return
+        _bilan["protocole"] += 1
+    if pkg == ESSAI and not _repli_dit:
+        info("Enfant : Coloriage ouverte (par le protocole)", "icône pas trouvée au doigt (captures eo*-ouvrir-coloriage-*)")
+        _repli_dit = True
+    sh("monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1", t=60)
 
 
 def vivant():   # pidof absent des vieux Android : liste des processus en secours
@@ -224,6 +349,16 @@ def s_ouvre(pkg):
 
 candidates = [a for a in connues if a in apps] + [a for a in apps if a not in connues and not a.startswith("fr.paul")]
 test = None
+if ESSAI in sh("pm", "list", "packages", ESSAI):
+    # Coloriage (la même partout, rien qui plante) : l'appli enfant doit la proposer au parent, et l'enfant l'ouvre au doigt
+    verdict(ESSAI in apps, "Enfant : appli installée après coup proposée au parent", "Coloriage dans les applis à régler",
+            "Coloriage absente de la liste (%d applis)" % len(apps))
+    test, candidates = ESSAI, []
+    if ouvrir_au_doigt():
+        ok("Enfant : Coloriage ouverte au doigt depuis l'accueil", "chemin : %s, appui en %d,%d" % _chemin)
+    else:
+        info("Enfant : Coloriage ouverte au doigt", "icône pas trouvée (captures eo*-ouvrir-coloriage-*) ; lu en dernier : %s" % " ".join(_mots_vus[:20]))
+    touche("HOME"); time.sleep(1)
 for c in candidates[:5]:
     if s_ouvre(c):
         test = c

@@ -138,7 +138,7 @@ jobs:
       - name: Compiler en fond (clé de debug jetable)
         run: |
           taches=":box:assembleRelease"; [ "$PARTIE_TEL" = 1 ] && taches=":app:assembleRelease $taches"
-          [ "$PARTIE_ENFANT" = 1 ] && taches="$taches :enfant:assembleRelease"
+          [ "$PARTIE_ENFANT" = 1 ] && taches="$taches :enfant:assembleRelease :essai:assembleRelease"
           nohup bash -c "gradle --no-daemon $taches > '$RUNNER_TEMP/gradle.log' 2>&1; echo \$? > '$RUNNER_TEMP/gradle.rc'" >/dev/null 2>&1 &
 
       - name: Version de l'émulateur
@@ -193,6 +193,7 @@ jobs:
           APK_PHONE: app/build/outputs/apk/release/app-release.apk
           APK_BOX: box/build/outputs/apk/release/box-release.apk
           APK_ENFANT: enfant/build/outputs/apk/release/enfant-release.apk
+          APK_ESSAI: essai/build/outputs/apk/release/essai-release.apk
           OUT: ${{ runner.temp }}/emu-resultats
         run: |
           if [ "$PARTIE_TV" = 1 ] || [ "$PARTIE_ENFANT" = 1 ]; then for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done; fi
