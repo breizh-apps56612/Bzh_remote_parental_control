@@ -67,6 +67,7 @@ CARTE = [
     (E + r"(EnfantService|EnfantServer|EnfantStore)\.kt$", {"enfant", "famille"}),
     (E, {"enfant"}),
     (r"enfant/", {"enfant"}),
+    (r"essai/", {"enfant"}),   # « Coloriage », l'appli d'essai du banc (jamais publiée) : ouverte par l'enfant
     # --- Code commun (téléphone + TV + appli enfant) ---
     (S + r"(Spake2|SelfSignedCert|BoxProtocol)\.kt$", {"socle-tv", "socle-tel", "multi", "enfant"}),
     (S + r"PhonePins\.kt$", {"code-parent", "multi", "enfant"}),

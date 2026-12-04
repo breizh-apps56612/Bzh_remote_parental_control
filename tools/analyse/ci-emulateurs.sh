@@ -6,6 +6,7 @@
 #
 # Entrées (variables d'environnement) :
 #   APK_PHONE, APK_BOX   chemins des APK à tester (obligatoires)
+#   APK_ESSAI            APK de « Coloriage », l'appli d'essai du banc (module essai) : ouverte par l'enfant (facultatif)
 #   APK_ENFANT           APK de l'appli enfant (Contrat parental Enfant) : testée sur l'émulateur téléphone, après la
 #                        partie téléphone (facultatif : sans lui, pas de partie enfant)
 #   API_PHONE, API_TV    niveaux d'API des émulateurs (défaut 30)
@@ -240,6 +241,10 @@ fi
 partie_enfant() {
 if [ "$(api_num "$API_PHONE")" -lt 23 ]; then info "Appli enfant" "non testable : elle demande Android 6 ou plus récent"; return; fi
 installer $PH "$APK_ENFANT" "$API_PHONE" "Installation appli enfant"
+# « Coloriage », l'appli d'essai du banc (module essai, jamais publiée) : la même sur tous les Android, l'enfant l'ouvre au
+# doigt depuis l'accueil et la protection doit la recouvrir. Installée avant l'appli enfant lancée (elle la voit tout de suite).
+if [ -n "${APK_ESSAI:-}" ] && [ -f "$APK_ESSAI" ]; then installer $PH "$APK_ESSAI" "$API_PHONE" "Installation appli d'essai (Coloriage)"
+else info "Appli d'essai (Coloriage)" "APK absent : le banc reprend une appli de l'émulateur"; fi
 if [ -n "$AAPT" ]; then
   be=$(timeout 60 "$AAPT" dump badging "$APK_ENFANT" 2>/dev/null)
   [[ $be == *"application-label:'Contrat parental Enfant'"* ]] && ok "Nom de l'appli enfant" "Contrat parental Enfant" || ko "Nom de l'appli enfant" "attendu : Contrat parental Enfant"

@@ -171,6 +171,12 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   attente**. Le journal Android : l'appli enfant tourne sous l'utilisateur 10 sur ces images. Deuxième rouge après la
   correction du 30/11 → arrêt. Préversions d'Android : à décider avec Paul (bug de l'appli sur les fenêtres libres, ou
   préversion notée « non testable »).
+- 2026-12-04 · **« Coloriage », l'appli d'essai du banc** (module `essai`, demandé par Paul) : fini les applis de Google
+  qui changent ou plantent d'une image à l'autre. L'enfant l'ouvre **au doigt** : touche Accueil, icône cherchée sur la
+  capture (OCR), sinon liste des applis (glisser vers le haut, ou bouton du milieu des anciens lanceurs) ; le chemin qui a
+  marché est rejoué ensuite. Juge : la protection (`status` → `pkg`) ou l'activité reprise (dumpsys). Repli `monkey` écrit
+  « (par le protocole) ». Leçon de l'essai sur images : l'OCR lit une rangée d'étiquettes comme une seule ligne
+  (« Coloriage Contacts Contrat… ») → on vise le **mot**, pas le centre de la ligne (`_mot_lu`).
 
 ## Bugs de l'appli à voir avec Paul
 
@@ -262,7 +268,8 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
 - Relier la TV depuis l'appli du parent (« Une TV ou une box » › télécommande › appli TV).
 - Créer les enfants et régler leurs contrats dans l'onglet Enfants de l'appli du parent.
 - Récompense et réponse à une demande de temps depuis l'appli du parent (notification, bouton).
-- Côté enfant : ouvrir une appli depuis l'écran d'accueil (aujourd'hui `monkey`), « Qui regarde ? » à la télécommande,
+- Côté enfant : ouvrir une appli depuis l'écran d'accueil (fait dans `test_enfant.py` avec Coloriage le 04/12 ; encore `monkey`
+  dans les groupes, la famille et les scénarios, et sur l'ordinateur Android dont le lanceur a une barre des tâches), « Qui regarde ? » à la télécommande,
   « Qui utilise la tablette ? » au doigt (aujourd'hui `set_profile`).
 - Deuxième parent : un deuxième émulateur avec la vraie appli (aujourd'hui un téléphone de test).
 

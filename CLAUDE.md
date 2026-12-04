@@ -125,6 +125,10 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - **Appli enfant** (module `enfant`, « Contrat parental Enfant », téléphones et tablettes Android 6+) : même protocole que la Box.
   Testée sur l'émulateur téléphone après l'appli du parent (`tools/analyse/test_enfant.py`, zone `enfant`) ; ses écrans se lisent
   par le protocole (`status` → `overlays`), jamais avec uiautomator (il suspend son service d'accessibilité).
+- **Appli d'essai « Coloriage »** (module `essai`, `fr.paul.banc.essai`, jamais publiée, clé de debug) : la même sur tous les
+  Android (5.0+), sans dépendance. Installée par le banc avant l'appli enfant ; l'enfant l'ouvre **au doigt** depuis l'accueil
+  (capture + OCR de l'icône, liste des applis si besoin) et la protection doit la recouvrir. Avant (04/12/2026), le banc prenait
+  une appli de Google (Agenda…), qui plantait sur certaines images. Repli « (par le protocole) » si l'icône n'est pas trouvée.
 - **Famille** (`shared/FamilySync.kt`) : la TV et les appareils des enfants partagent entre eux, sur le Wi-Fi, le temps du jour
   et le contrat de chaque enfant (liste donnée par le téléphone du parent, « set_family » ; échanges « family_sync »).
   Testée par la zone `famille` (`tools/analyse/test_famille.py`, TV + appli enfant via les redirections 7364 / 7366).
