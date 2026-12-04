@@ -171,6 +171,8 @@ def _mot_lu(png, mot):
         finally:
             try: os.remove(p)
             except OSError: pass
+        global _mots_vus
+        _mots_vus = [c.split("\t")[11] for c in r.splitlines()[1:] if len(c.split("\t")) >= 12 and c.split("\t")[11].strip()]
         for l in r.splitlines()[1:]:
             c = l.split("\t")
             if len(c) >= 12 and _plat(mot) in _plat(c[11]):
@@ -179,8 +181,15 @@ def _mot_lu(png, mot):
     return None
 
 
-def _icone(nom):
-    return _mot_lu(capture(nom), ESSAI_NOM)   # l'étiquette sous l'icône : un appui dessus ouvre l'appli
+_n_capture = 0
+_mots_vus = []   # mots lus sur la dernière capture (pour comprendre un échec sans la télécharger)
+
+
+def _icone(geste):
+    """Capture numérotée (une par tentative : les suivantes n'écrasent plus la première) et position de l'étiquette."""
+    global _n_capture
+    _n_capture += 1
+    return _mot_lu(capture("eo%02d-ouvrir-coloriage-%s" % (_n_capture, geste)), ESSAI_NOM)
 
 
 def ouvrir_au_doigt():
@@ -199,13 +208,16 @@ def ouvrir_au_doigt():
         return False
     gestes = {"accueil": lambda: None, "tiroir": tiroir, "bouton": bouton}
     touche("HOME"); time.sleep(1)
+    # Un écran de l'appli enfant recouvre l'accueil (« Qui utilise… ? », pavé du code, blocage) : l'enfant ne voit pas
+    # les icônes, c'est cet écran qu'il a devant lui (tests de tests ciblés du 04/12 : « Qui utilise le téléphone ? »).
+    if any(ecrans(appel("status")).values()): return False
     if _chemin:   # même chemin que la fois d'avant (les icônes ne bougent pas entre deux essais)
         gestes[_chemin[0]]()
         if appui(_chemin[1], _chemin[2]): return True
         touche("HOME"); time.sleep(1)
     for nom in ("accueil", "tiroir", "bouton"):
         gestes[nom]()
-        pos = _icone("eo-ouvrir-coloriage-%s" % nom)
+        pos = _icone(nom)
         if pos and appui(*pos):
             _chemin = (nom, pos[0], pos[1])
             return True
@@ -219,7 +231,7 @@ def ouvrir(pkg):
     global _repli_dit
     if pkg == ESSAI and ouvrir_au_doigt(): return
     if pkg == ESSAI and not _repli_dit:
-        info("Enfant : Coloriage ouverte (par le protocole)", "icône pas trouvée au doigt (captures eo-ouvrir-coloriage-*)")
+        info("Enfant : Coloriage ouverte (par le protocole)", "icône pas trouvée au doigt (captures eo*-ouvrir-coloriage-*)")
         _repli_dit = True
     sh("monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1", t=60)
 
@@ -321,9 +333,9 @@ if ESSAI in sh("pm", "list", "packages", ESSAI):
             "Coloriage absente de la liste (%d applis)" % len(apps))
     test, candidates = ESSAI, []
     if ouvrir_au_doigt():
-        ok("Enfant : Coloriage ouverte au doigt depuis l'accueil", "chemin : %s (capture eo-ouvrir-coloriage-%s)" % (_chemin[0], _chemin[0]))
+        ok("Enfant : Coloriage ouverte au doigt depuis l'accueil", "chemin : %s, appui en %d,%d" % _chemin)
     else:
-        info("Enfant : Coloriage ouverte au doigt", "icône pas trouvée : ouverte par le protocole ensuite (captures eo-ouvrir-coloriage-*)")
+        info("Enfant : Coloriage ouverte au doigt", "icône pas trouvée (captures eo*-ouvrir-coloriage-*) ; lu en dernier : %s" % " ".join(_mots_vus[:20]))
     touche("HOME"); time.sleep(1)
 for c in candidates[:5]:
     if s_ouvre(c):
