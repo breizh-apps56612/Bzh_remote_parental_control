@@ -142,7 +142,37 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
 - 2026-12-03 · Essai de la revue (veille/revue-20261203, run 47074912357) : matrice, banc complet, tour et site verts ;
   groupes : seulement les rouges connus (arrêt forcé, minuit, redémarrage 27 → 60), « Toujours » après l'arrêt forcé en INFO.
 
+- 2026-12-04 · Revue de la veille 47257028298 (partie à 3 h 09, commit db8b789 ; le passage de secours n'a rien fait :
+  même commit). 43/57 émulateurs verts, banc complet 146/146, site vert, groupes 0/9 (en rodage, seulement les rouges
+  connus : arrêt forcé, minuit, redémarrage de la tablette 27 → 60). Android TV 6.0 instable (appairage SPAKE2 rouge puis vert).
+- 2026-12-04 · **Tablette Android 13 : l'appli de test plante, pas l'appli enfant.** Capture e03 : l'accueil de l'appli
+  enfant (« Mon contrat ») au lieu de l'écran de blocage ; le journal Android dit que l'Agenda (`com.android.calendar`)
+  plante à chaque ouverture (« ClassCastException : kotlin.Unit », AllInOneActivity, 14 fois). Au 1er passage, le blocage
+  avait le temps de s'afficher, mais « demande acceptée, l'appli se rouvre » retombait sur l'accueil : l'appli à rouvrir
+  n'existe plus. Bug du banc. → Avant le couvre-feu, le banc essaie l'appli comme un enfant (ouverte, encore à l'écran
+  3 s plus tard, juge `dumpsys window`) ; sinon il prend la suivante (ligne INFO « écartée »). À revoir ensuite : le
+  « demande acceptée, l'appli ne se rouvre pas » des « Bugs de l'appli » sur la tablette 13 venait peut-être de là.
+- 2026-12-04 · **Tests ciblés rouges sur `main`, deuxième fois de suite** (run 47081172401, commit db8b789, comme
+  46859512356 la veille) : toujours la famille dans le lot « protection » (contrat de la tablette pas repris par la TV,
+  bonus et temps comptés trop tard). Le journal montre un aller-retour : la TV reprend le contrat de la tablette à 10:06:26,
+  puis la tablette reprend **celui de la TV** à 10:07:31 et 10:07:34, chaque fois avec une version neuve. C'est le même
+  dessin que « Ancien contrat repris » (bug de l'appli, voir plus bas). Deuxième rouge → je n'y touche pas : à voir avec
+  Paul. **Rien n'est publié depuis le 02/12 tant que ce ticket est ouvert.**
+- 2026-12-04 · **Ordinateur Android 17.0 / 17.1 : « demande de temps envoyée » rouge deuxième nuit** (17.1 aux deux passages,
+  17.0 au premier). Plus la touche Entrée : l'OCR lit bien « Demander 15 min de plus » (relu ce matin : 1921, 540 sur
+  3840×2160) et le banc y appuie ; la capture e05 suivante montre le bureau, écran de blocage parti, **aucune demande en
+  attente**. Le journal Android : l'appli enfant tourne sous l'utilisateur 10 sur ces images. Deuxième rouge après la
+  correction du 30/11 → arrêt. Préversions d'Android : à décider avec Paul (bug de l'appli sur les fenêtres libres, ou
+  préversion notée « non testable »).
+
 ## Bugs de l'appli à voir avec Paul
+
+- 2026-12-04 · **Tests ciblés rouges sur `main` depuis le 02/12 : famille** — la tablette reprend l'ancien contrat de la
+  TV juste après que la TV a repris le sien (voir leçon du 04/12). Ça bloque toute publication. Même piste que « Ancien
+  contrat repris » : `FamilySync.adopt` compare `rev` par enfant, mais `updateRules` repose une `version` neuve à chaque
+  adoption ; si la TV renvoie le profil avec une révision plus grande sans en avoir changé le contenu, la tablette le reprend.
+- 2026-12-04 · **TV Android 7.1 aussi : fiche de l'appli TV ouverte sans code, règles coupées** (après 7.0 le 03/12).
+- 2026-12-04 · **Appli enfant, Android 10 : accueil qui ne reçoit plus d'appui — troisième nuit.**
 
 - 2026-12-02 · **Trois corrections du 01/12 (Enfant 1.1.2, TV 1.5.2) n'ont pas suffi** — deuxième rouge, je n'y touche pas :
   - **Téléphone ouvert pendant le couvre-feu, Android 6** (téléphone et tablette) : toujours recouvert par « C'est l'heure
@@ -208,6 +238,8 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
 - Accueil, protection pas encore activée : « CONTRAT PARENTAL ENFANT · POUR LE PARENT », « Deux étapes, une seule fois »,
   « ÉTAPE 1 SUR 2 » « Activer la protection » (bouton), encadré « Android affiche « Paramètre restreint » ? » avec
   « Ouvrir la fiche de l'appli », « ÉTAPE 2 SUR 2 » « Relier votre téléphone ».
+- Accueil une fois relié (04/12, tablette 13) : « MON CONTRAT », « Bonjour », « Vendredi · ton temps d'écran du jour »,
+  cercle « Libre aujourd'hui », « Pas de limite de temps », « Demander du temps », « Lire mon contrat », « Espace parent ».
 - Écran de blocage (couvre-feu) : « C'est l'heure de dormir », « L'écran est disponible à partir de … », bouton
   « Demander 15 min de plus » ; après la demande : « Demande envoyée, en attente… », « Tes parents ont reçu ta demande sur
   leur téléphone. », « Code parent : continuer », « J'ai compris », « Appeler un parent », « Appeler, les SMS et le réveil
@@ -245,4 +277,8 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
 - Visite guidée et « Accueil vide : 3 étapes » sur Android 5.0/5.1 : toujours rouges le 03/12 (la seconde suit la
   première : la visite reste à l'écran) ; en attente de la décision de Paul.
 - Ordinateur 17.0 (préversion) : « Démarrage des émulateurs » rouge une fois le 03/12 ; 17.1 : pavé « Paramètres
-  protégés » et demande de temps rouges une fois.
+  protégés » et demande de temps rouges une fois. **04/12 : demande de temps rouge de nouveau (17.0 et 17.1)** → arrêt, voir leçon.
+- Ordinateur 13 et 17 : « Téléphone ouvert d'ailleurs (par le protocole) » rouge le 04/12 (déjà dans les bugs pour 12L/17) ;
+  17.1 vert au 2e passage : la fenêtre Téléphone ne vient pas toujours devant (fenêtres libres).
+- Android TV 6.0 : appairage SPAKE2 rouge puis vert le 04/12 (première fois).
+- Tablette 13 : rouges dus à l'Agenda qui plante (04/12), banc corrigé. Revient-il ? Alors deuxième rouge : s'arrêter.

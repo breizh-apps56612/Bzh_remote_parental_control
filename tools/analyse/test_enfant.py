@@ -205,7 +205,33 @@ verdict(vivant(), "Enfant : message JSON très imbriqué, appli toujours en marc
 apps = [a.get("pkg") for a in appel("apps").get("apps", [])]
 connues = ["com.android.calculator2", "com.android.calendar", "com.android.gallery3d", "com.android.camera2",
            "com.android.documentsui", "org.chromium.webview_shell", "com.android.music", "com.android.quicksearchbox"]
-test = next((a for a in connues if a in apps), next((a for a in apps if not a.startswith("fr.paul")), None))
+def s_ouvre(pkg):
+    """Comme un enfant qui essaie l'appli avant le couvre-feu : elle s'ouvre et reste à l'écran (pas de plantage).
+    Revue du 04/12/2026 : l'Agenda de la tablette Android 13 plante à l'ouverture (ClassCastException dans
+    AllInOneActivity) : l'écran de blocage n'avait rien à recouvrir et « demande acceptée, l'appli se rouvre »
+    retombait sur l'accueil. Juge : fenêtre au premier plan (dumpsys), jamais uiautomator."""
+    ouvrir(pkg)
+    for _ in range(8):
+        time.sleep(1)
+        if any(("mCurrentFocus" in l or "mFocusedApp" in l) and pkg + "/" in l for l in sh("dumpsys", "window", "windows").splitlines()):
+            time.sleep(2)   # encore là deux secondes plus tard : elle n'a pas planté en démarrant
+            ok_ = any("mCurrentFocus" in l and pkg + "/" in l for l in sh("dumpsys", "window", "windows").splitlines())
+            touche("HOME"); time.sleep(1)
+            return ok_
+    touche("HOME"); time.sleep(1)
+    return False
+
+
+candidates = [a for a in connues if a in apps] + [a for a in apps if a not in connues and not a.startswith("fr.paul")]
+test = None
+for c in candidates[:5]:
+    if s_ouvre(c):
+        test = c
+        break
+    info("Enfant : appli de test %s écartée" % c, "ne s'ouvre pas ou plante sur cet émulateur (pas l'appli enfant)")
+if not test and candidates:   # aucune vue au premier plan (lecture impossible ?) : comme avant, la première connue
+    test = candidates[0]
+    info("Enfant : appli de test", "aucune vue ouverte au premier plan, %s prise quand même" % test)
 appels = [a for a in apps if a in ("com.android.dialer", "com.android.messaging", "com.android.deskclock", "com.android.contacts")]
 verdict(not appels, "Enfant : appels, SMS et réveil jamais limités", "absents des applis à régler", "dans la liste : %s" % appels)
 if not test:
