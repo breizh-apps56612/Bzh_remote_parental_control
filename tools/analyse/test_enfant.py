@@ -175,7 +175,8 @@ def _mot_lu(png, mot):
         _mots_vus = [c.split("\t")[11] for c in r.splitlines()[1:] if len(c.split("\t")) >= 12 and c.split("\t")[11].strip()]
         for l in r.splitlines()[1:]:
             c = l.split("\t")
-            if len(c) >= 12 and _plat(mot) in _plat(c[11]):
+            # Début du mot seulement : le lanceur coupe les noms longs (« Coloria… » sur Android 11, tests du 04/12/2026)
+            if len(c) >= 12 and _plat(c[11]).strip(".…").startswith(_plat(mot)[:5]) and len(c[11].strip(".…")) >= 5:
                 x, y, w, h = (int(v) for v in c[6:10])
                 return x + w // 2, y + h // 2
     return None
