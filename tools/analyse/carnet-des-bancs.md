@@ -177,6 +177,13 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   marché est rejoué ensuite. Juge : la protection (`status` → `pkg`) ou l'activité reprise (dumpsys). Repli `monkey` écrit
   « (par le protocole) ». Leçon de l'essai sur images : l'OCR lit une rangée d'étiquettes comme une seule ligne
   (« Coloriage Contacts Contrat… ») → on vise le **mot**, pas le centre de la ligne (`_mot_lu`).
+- 2026-12-04 · **Coloriage, essais du soir** (branche veille/appli-essai) : trois erreurs du banc vues sur les captures et
+  corrigées — nom coupé par le lanceur (« Coloria… » : on reconnaît le début du mot) ; glisser vers le haut trop tôt après
+  Accueil (on attend et on le refait une fois) ; pendant le couvre-feu, l'écran de blocage recouvre aussitôt Coloriage (le juge
+  le compte comme une ouverture réussie). Android 11 : ouverte **au doigt 3 fois sur 4** (liste des applis, appui en 742,491) ;
+  la 4e, « Qui utilise le téléphone ? » est devant l'accueil (voulu). Tests ciblés verts ; veille réduite : seuls rouges, les
+  groupes connus et la famille du banc complet (même aller-retour de contrat que sur `main` depuis le 02/12, test qui n'utilise
+  pas Coloriage). Fusionné. La nuit dira pour les autres lanceurs (Android 6 à 17, tablettes, ordinateur).
 
 ## Bugs de l'appli à voir avec Paul
 
