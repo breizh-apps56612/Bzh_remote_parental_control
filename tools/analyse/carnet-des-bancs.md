@@ -156,6 +156,9 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   premier plan sur Android 11 (les 5 applis écartées à tort), et après ces 5 ouvertures d'affilée l'appli enfant ne
   répondait plus (« SSL EOF », banc complet rouge aux deux passages). Pas fusionné. → Juge plus simple : l'appli ouverte
   n'a pas de nouveau « Process: <appli> » dans le journal des plantages ; une seule appli essayée à la fois. Nouvel essai.
+- 2026-12-04 · Deuxième essai (run 47316361995) : banc complet, téléphone et TV Android 11, tour et site verts (appli de
+  test : Agenda, gardée du premier coup) ; groupes : seulement les rouges connus (arrêt forcé, minuit, redémarrage 27 → 60).
+  Fusionné. La tablette 13 dira la nuit prochaine si l'Agenda est bien écarté.
 - 2026-12-04 · **Tests ciblés rouges sur `main`, deuxième fois de suite** (run 47081172401, commit db8b789, comme
   46859512356 la veille) : toujours la famille dans le lot « protection » (contrat de la tablette pas repris par la TV,
   bonus et temps comptés trop tard). Le journal montre un aller-retour : la TV reprend le contrat de la tablette à 10:06:26,
