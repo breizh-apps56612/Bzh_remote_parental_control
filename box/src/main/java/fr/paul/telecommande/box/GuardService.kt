@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import fr.paul.telecommande.shared.BoxRules
 import fr.paul.telecommande.shared.FamilyHub
@@ -1616,12 +1617,31 @@ class GuardService : AccessibilityService() {
         val p = event.packageName?.toString() ?: return
         val installer = ProtectedApps.isInstaller(p)
         if (!ProtectedApps.isSettings(p) && !installer) return
+        if (ownInfoLocked(installer)) return
+        // Lu tout de suite, puis relu un peu plus tard : à l'ouverture, l'arbre de la fiche est souvent encore vide, et
+        // les événements suivants tombaient dans les 700 ms d'attente : la fiche restait ouverte sans code (Android 7, 11)
         val now = nowMs()
-        if (!store.hasPin() || now < settingsUnlockedUntil || overlays.pinVisible || (installer && now < selfUpdateUntil)) return
-        if (now - lastOwnInfoCheck < 700) return
-        lastOwnInfoCheck = now
+        if (now - lastOwnInfoCheck >= 700) { lastOwnInfoCheck = now; checkOwnAppInfo(p, installer, runCatching { event.source }.getOrNull()) }
+        if (!ownInfoRecheck) {
+            ownInfoRecheck = true
+            main.postDelayed({ checkOwnAppInfo(p, installer, null) }, 400)
+            main.postDelayed({ ownInfoRecheck = false; checkOwnAppInfo(p, installer, null) }, 1_200)
+        }
+    }
+
+    @Volatile private var ownInfoRecheck = false
+
+    private fun ownInfoLocked(installer: Boolean): Boolean {
+        val now = nowMs()
+        return !store.hasPin() || now < settingsUnlockedUntil || overlays.pinVisible || (installer && now < selfUpdateUntil)
+    }
+
+    private fun checkOwnAppInfo(p: String, installer: Boolean, source: AccessibilityNodeInfo?) {
+        if (ownInfoLocked(installer)) return
         val nom = label(packageName)
-        val racines = listOfNotNull(runCatching { event.source }.getOrNull(), runCatching { rootInActiveWindow }.getOrNull())
+        val racines = listOfNotNull(source, runCatching { rootInActiveWindow }.getOrNull())
+        // Encore la bonne fenêtre ? (relecture : l'enfant a pu en sortir)
+        if (source == null && racines.none { it.packageName?.toString() == p }) return
         val mine = racines.any { r ->
             runCatching {
                 r.findAccessibilityNodeInfosByText(packageName).isNotEmpty() ||

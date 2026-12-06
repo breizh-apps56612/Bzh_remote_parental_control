@@ -201,6 +201,9 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   contrat repris » : `FamilySync.adopt` compare `rev` par enfant, mais `updateRules` repose une `version` neuve à chaque
   adoption ; si la TV renvoie le profil avec une révision plus grande sans en avoir changé le contenu, la tablette le reprend.
 - 2026-12-04 · **TV Android 7.1 aussi : fiche de l'appli TV ouverte sans code, règles coupées** (après 7.0 le 03/12).
+  → 2026-12-06 : vu aussi en tests ciblés (TV 11). Cause trouvée dans l'appli : la fiche n'était lue qu'une fois par 700 ms,
+  souvent quand son arbre était encore vide, et les événements suivants tombaient dans l'attente. Box 1.5.5 la relit à
+  400 ms et 1,2 s. Bug de l'appli, pas du banc.
 - 2026-12-04 · **Appli enfant, Android 10 : accueil qui ne reçoit plus d'appui — troisième nuit.**
 
 - 2026-12-02 · **Trois corrections du 01/12 (Enfant 1.1.2, TV 1.5.2) n'ont pas suffi** — deuxième rouge, je n'y touche pas :
