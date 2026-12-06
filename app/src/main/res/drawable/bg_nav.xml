@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Barre d'onglets : capsule de verre, sur un fond nuit pour rester lisible au-dessus du contenu -->
+<!-- Barre d'onglets (recette 2.9.3) : collée en bas, pleine largeur, opaque, un filet fin au-dessus -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item><shape android:shape="rectangle"><solid android:color="#E6142338" /><corners android:radius="34dp" /></shape></item>
-    <item><shape android:shape="rectangle"><solid android:color="@color/surface" /><stroke android:width="1dp" android:color="@color/stroke" /><corners android:radius="34dp" /></shape></item>
+    <item><shape><solid android:color="@color/line" /></shape></item>
+    <item android:top="1dp"><shape><solid android:color="@color/bg_mid" /></shape></item>
 </layer-list>

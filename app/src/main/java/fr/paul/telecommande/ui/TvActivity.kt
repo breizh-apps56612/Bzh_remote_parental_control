@@ -55,7 +55,7 @@ class TvActivity : AppCompatActivity() {
         win = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_hero)
-            elevation = dp(18).toFloat()
+            elevation = dp(3).toFloat()
             setPadding(dp(16), dp(16), dp(16), dp(20))
         }
         val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; clipToPadding = false; addView(win) }

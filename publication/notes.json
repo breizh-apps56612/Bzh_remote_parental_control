@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 215,
-    "notes": "Mise en page « Verre » : l'accueil n'est plus que la pile des écrans, la TV s'ouvre au premier plan, une demande de temps arrive devant. Enfants : une fenêtre par enfant, son contrat en phrase et en tubes de verre. Activité et contrat dans des fenêtres flottantes."
+    "versionCode": 216,
+    "notes": "Nouvelle disposition, mêmes couleurs : barre d'onglets classique collée en bas, « + » en haut à droite de l'accueil, titres alignés à gauche, demandes de temps en lignes fixes, plus d'effets qui flottent ni d'animations en cascade."
   },
   "box": {
     "versionCode": 181,

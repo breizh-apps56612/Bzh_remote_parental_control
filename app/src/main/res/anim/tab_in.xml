@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Recette « Verre » : la fenêtre suivante avance depuis le fond (légèrement plus petite, puis à sa taille) -->
-<set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="320" android:interpolator="@android:interpolator/decelerate_cubic">
-    <alpha android:fromAlpha="0" android:toAlpha="1" />
-    <scale android:fromXScale="0.92" android:toXScale="1" android:fromYScale="0.92" android:toYScale="1"
-        android:pivotX="50%" android:pivotY="60%" />
-    <translate android:fromYDelta="3%p" android:toYDelta="0" />
-</set>
+<!-- Recette 2.9.3 : passage d'un onglet à l'autre en simple fondu, sans effet de profondeur -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="180" android:interpolator="@android:interpolator/decelerate_quad"
+    android:fromAlpha="0" android:toAlpha="1" />

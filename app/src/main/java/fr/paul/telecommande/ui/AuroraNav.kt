@@ -7,8 +7,6 @@ import android.content.res.ColorStateList
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -17,11 +15,9 @@ import fr.paul.telecommande.core.Device
 import fr.paul.telecommande.core.DeviceStore
 
 /**
- * Navigation de l'appli (2.5) partagée par les écrans principaux :
- * une capsule de verre flottante (Maison · Enfants · Activité · Réglages ; l'Aide s'ouvre depuis Réglages), l'onglet en cours sur une pastille claire,
- * et à côté un bouton rond « + » pour ajouter un écran (recette « Verre »),
- * quatre onglets de même largeur (recette « contrôle parental pur » : plus de touche Télécommande).
- * La barre se range quand on fait défiler vers le bas et revient dès qu'on remonte.
+ * Navigation de l'appli partagée par les écrans principaux (recette 2.9.3) : une barre d'onglets classique,
+ * collée en bas sur toute la largeur (Maison · Enfants · Activité · Réglages ; l'Aide s'ouvre depuis Réglages),
+ * l'onglet en cours en couleur. « Ajouter un écran » est le « + » en haut à droite de l'accueil.
  */
 object AuroraNav {
     /** Les onglets de la barre : Maison, Enfants (règles), Activité, Réglages. Aide s'ouvre depuis Réglages. */
@@ -31,8 +27,8 @@ object AuroraNav {
     private const val KEY_PRIMARY = "primary_device"
     private const val KEY_KIDS = "kids_device"
 
-    /** Hauteur réservée en bas du contenu pour ne pas passer sous la barre. */
-    fun bottomSpace(c: Context) = Ui.dp(c, 128)
+    /** Petit espace en bas du contenu, au-dessus de la barre d'onglets. */
+    fun bottomSpace(c: Context) = Ui.dp(c, 24)
 
     /**
      * TV « principale » : la dernière ouverte depuis l'accueil, sinon la première box équipée, sinon le premier écran.
@@ -65,47 +61,33 @@ object AuroraNav {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_KIDS, d.id).apply()
     }
 
-    /**
-     * Enveloppe [content] (en général un ScrollView) avec la barre flottante.
-     * Le contenu doit garder un espace libre de [bottomSpace] en bas.
-     */
-    fun wrap(a: Activity, content: View, selected: Tab): FrameLayout {
-        val root = FrameLayout(a).apply { setBackgroundResource(R.drawable.bg_screen) }
-        root.addView(content, FrameLayout.LayoutParams(-1, -1))
-        val bar = bar(a, selected)
-        root.addView(bar, FrameLayout.LayoutParams(-1, Ui.dp(a, 112), Gravity.BOTTOM))
-        (content as? android.widget.ScrollView)?.let { Motion.attach(it, bar) }
+    /** Pose [content] (en général un ScrollView) au-dessus de la barre d'onglets, collée en bas de l'écran. */
+    fun wrap(a: Activity, content: View, selected: Tab): LinearLayout {
+        val root = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.bg_screen) }
+        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(bar(a, selected), LinearLayout.LayoutParams(-1, Ui.dp(a, 62)))
         return root
     }
 
+    /** Barre d'onglets classique : quatre onglets de même largeur, icône et nom, l'onglet en cours en couleur. */
     private fun bar(a: Activity, selected: Tab): View {
         val c: Context = a
-        val frame = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
-        val pill = LinearLayout(c).apply {
+        val bar = LinearLayout(c).apply {
             setBackgroundResource(R.drawable.bg_nav)
-            elevation = Ui.dp(c, 12).toFloat()
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ui.dp(c, 1), 0, 0)
         }
         fun item(tab: Tab, icon: Int, label: String) = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             val on = tab == selected
-            val col = Ui.color(c, if (on) R.color.ink else R.color.muted)
-            // L'onglet en cours : son icône sur une pastille de verre claire (qui apparaît avec un petit rebond)
-            val chip = FrameLayout(c).apply {
-                if (on) background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = Ui.dp(c, 16).toFloat(); setColor(0x40FFFFFF)
-                }
-                addView(ImageView(c).apply {
-                    setImageResource(icon); imageTintList = ColorStateList.valueOf(Ui.color(c, if (on) R.color.ink else R.color.muted))
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, FrameLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22), Gravity.CENTER))
-            }
-            addView(chip, LinearLayout.LayoutParams(Ui.dp(c, 54), Ui.dp(c, 32)))
-            if (on) Motion.pop(chip, 60)
+            val col = Ui.color(c, if (on) R.color.accent else R.color.muted)
+            addView(ImageView(c).apply {
+                setImageResource(icon); imageTintList = ColorStateList.valueOf(col)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 24)))
             addView(TextView(c).apply {
-                text = label; textSize = 11f; setTextColor(col); maxLines = 1
-                typeface = if (on) Ui.bold else Ui.medium
-            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(c, 3) })
+                text = label; textSize = 11f; setTextColor(col); maxLines = 1; typeface = Ui.medium
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(c, 2) })
             isClickable = true; isFocusable = true
             contentDescription = label + if (on) ", page actuelle" else ""
             val tv = android.util.TypedValue()
@@ -113,26 +95,11 @@ object AuroraNav {
             setBackgroundResource(tv.resourceId)
             setOnClickListener { if (tab != selected) open(a, tab) }
         }
-        // Quatre onglets de même largeur : contrôle parental pur, sans télécommande ; l'Activité a le sien
-        pill.addView(item(Tab.HOME, R.drawable.ic_house, "Maison"), LinearLayout.LayoutParams(0, -1, 1f))
-        pill.addView(item(Tab.KIDS, R.drawable.ic_shield, "Enfants"), LinearLayout.LayoutParams(0, -1, 1f))
-        pill.addView(item(Tab.ACTIVITY, R.drawable.ic_stats, "Activité"), LinearLayout.LayoutParams(0, -1, 1f))
-        pill.addView(item(Tab.SETTINGS, R.drawable.ic_settings, "Réglages"), LinearLayout.LayoutParams(0, -1, 1f))
-        frame.addView(pill, FrameLayout.LayoutParams(-1, Ui.dp(c, 68), Gravity.BOTTOM).apply {
-            setMargins(Ui.dp(c, 14), 0, Ui.dp(c, 14 + 68 + 10), Ui.dp(c, 16))
-        })
-        // Ajouter un écran : bouton rond de verre à côté de la capsule
-        frame.addView(ImageButton(c).apply {
-            setImageResource(R.drawable.gl_add); imageTintList = ColorStateList.valueOf(Ui.color(c, R.color.ink))
-            setBackgroundResource(R.drawable.bg_nav)
-            elevation = Ui.dp(c, 12).toFloat()
-            contentDescription = "Ajouter un écran"
-            setOnClickListener { a.startActivity(Intent(a, MainActivity::class.java).putExtra(MainActivity.EXTRA_ADD, true).top()) }
-            Motion.pressable(this, 0.9f)
-        }, FrameLayout.LayoutParams(Ui.dp(c, 68), Ui.dp(c, 68), Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, Ui.dp(c, 14), Ui.dp(c, 16))
-        })
-        return frame
+        bar.addView(item(Tab.HOME, R.drawable.ic_house, "Maison"), LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(item(Tab.KIDS, R.drawable.ic_shield, "Enfants"), LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(item(Tab.ACTIVITY, R.drawable.ic_stats, "Activité"), LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(item(Tab.SETTINGS, R.drawable.ic_settings, "Réglages"), LinearLayout.LayoutParams(0, -1, 1f))
+        return bar
     }
 
     private fun Intent.top() = addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -199,6 +166,6 @@ object AuroraNav {
     /** Réglages : l'écran Réglages de l'appli (gardé pour les anciens appels). */
     fun settings(a: Activity) = open(a, Tab.SETTINGS)
 
-    /** Espace en bas d'une liste pour qu'elle ne passe pas sous la barre flottante. */
+    /** Petit espace en bas d'une liste, avant la barre d'onglets. */
     fun spacer(c: Context) = View(c).apply { layoutParams = ViewGroup.LayoutParams(1, bottomSpace(c)) }
 }

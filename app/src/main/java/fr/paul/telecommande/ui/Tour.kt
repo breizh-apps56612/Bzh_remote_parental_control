@@ -48,7 +48,7 @@ object Tour {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         var index = 0
 
-        val rootView = FrameLayout(c).apply { background = Premium.heroBackground(c) }
+        val rootView = FrameLayout(c).apply { setBackgroundResource(R.drawable.bg_screen) }
         val col = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(Ui.dp(c, 28), Ui.dp(c, 44), Ui.dp(c, 28), Ui.dp(c, 28))
@@ -86,7 +86,6 @@ object Tour {
 
         showStep(c, 0, views, next, false)
         dialog.setContentView(rootView, ViewGroup.LayoutParams(-1, -1))
-        dialog.setOnShowListener { Motion.pop(schema, 80) }
         dialog.show()
     }
 

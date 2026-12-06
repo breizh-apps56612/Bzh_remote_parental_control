@@ -399,8 +399,9 @@ class BoxDashboardActivity : AppCompatActivity() {
     private fun familyHero(rules: fr.paul.telecommande.shared.BoxRules): LinearLayout {
         val c = this
         val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 16), Ui.dp(c, 22), Ui.dp(c, 16), 0) }
-        wrap.addView(Ui.label(c, "Enfants · " + tvState().first))
-        wrap.addView(Ui.title(c, activityProfile(rules)?.name ?: "Enfants", 34f), Ui.lp(c, 4))
+        // Recette 2.9.3 : grand titre à gauche, l'état de l'écran dessous en texte simple (plus de petites capitales au-dessus)
+        wrap.addView(Ui.title(c, activityProfile(rules)?.name ?: "Enfants", 32f).apply { setPadding(Ui.dp(c, 4), 0, 0, 0) })
+        wrap.addView(Ui.text(c, tvState().first, 13.5f, muted = true).apply { setPadding(Ui.dp(c, 4), 0, 0, 0) }, Ui.lp(c, 4))
         val p = activityProfile(rules)
         val others = rules.profiles.filter { it.id != p?.id }.take(2).reversed()
         val frame = android.widget.FrameLayout(c).apply { clipChildren = false }
@@ -434,7 +435,7 @@ class BoxDashboardActivity : AppCompatActivity() {
         val h = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_hero)
-            elevation = Ui.dp(c, 16).toFloat()
+            elevation = Ui.dp(c, 3).toFloat()
             setPadding(Ui.dp(c, 18), Ui.dp(c, 18), Ui.dp(c, 18), Ui.dp(c, 20))
         }
         if (p == null) {

@@ -41,8 +41,6 @@ class MainActivity : AppCompatActivity() {
     /** Dernier état connu de chaque TV équipée de l'appli Box (null = injoignable). */
     private val status = HashMap<String, org.json.JSONObject?>()
     private var loading: kotlinx.coroutines.Job? = null
-    /** La fenêtre de devant est déjà arrivée (son animation d'entrée ne se rejoue pas à chaque mise à jour). */
-    private var arrived = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,35 +106,42 @@ class MainActivity : AppCompatActivity() {
         // La TV principale au premier plan (jamais l'appareil d'un enfant : rien à piloter dessus)
         val main = AuroraNav.primary(this)
         val children = devices.filter { it.isChildDevice }
-        // Recette « Verre » : les demandes de temps viennent devant tout, comme une fenêtre qui arrive
-        devices.forEach { d -> pendingCards(d).forEach { list.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }) } }
-        // La pile : les autres écrans en retrait derrière, la fenêtre de devant flotte
+        // Recette 2.9.3 : les demandes de temps en lignes fixes, en haut de l'accueil (une liste groupée)
+        val rows = devices.flatMap { d -> pendingRows(d) }
+        if (rows.isNotEmpty()) {
+            list.addView(Ui.groupTitle(this, if (rows.size > 1) "Demandes de temps" else "Demande de temps"), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+            val g = Ui.group(this)
+            rows.forEach { Ui.addRow(g, it) }
+            list.addView(g, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        }
+        // La pile : les autres écrans en retrait derrière, la fenêtre de devant (immobile)
         val front = if (main != null) heroCard(main, devices.count { !it.isChildDevice } > 1) else childHero(children.first())
         val frontId = main?.id ?: children.first().id
         list.addView(stack(devices.filter { it.id != frontId }, front), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-        // Recette « Verre » : rien d'autre sous la pile (ni tuiles ni liste) ; les écrans se règlent depuis leur fenêtre
-        list.addView(Ui.text(this, if (devices.size > 1) "Touchez une fenêtre de derrière pour la faire passer devant. Appui long : modifier l'écran."
-            else "Appui long sur la fenêtre : modifier l'écran. « + » en bas pour en ajouter un.", 12.5f, muted = true).apply { gravity = android.view.Gravity.CENTER },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+        // Rien d'autre sous la pile ; les écrans se règlent depuis leur fenêtre (appui long : modifier)
+        list.addView(Ui.text(this, if (devices.size > 1) "Touchez un écran de derrière pour le faire passer devant. Appui long : modifier l'écran."
+            else "Appui long sur l'écran : le modifier.", 12.5f, muted = true).apply { setPadding(dp(4), 0, dp(4), 0) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         list.addView(AuroraNav.spacer(this))
     }
 
+    /** En-tête (recette 2.9.3) : grand titre « Maison » aligné à gauche, « + » (ajouter un écran) à droite. */
     private fun header(): View {
-        val row = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        texts.addView(TextView(this).apply {
-            text = (java.text.SimpleDateFormat("EEEE · HH:mm", java.util.Locale.FRANCE).format(java.util.Date())).uppercase(java.util.Locale.FRANCE)
-            textSize = 12.5f; typeface = Ui.medium; letterSpacing = 0.06f; setTextColor(col(R.color.muted))
-        })
-        texts.addView(TextView(this).apply {
-            text = if (hour >= 18 || hour < 5) "Bonsoir" else "Bonjour"
-            textSize = 34f; typeface = Ui.bold; letterSpacing = -0.03f; setTextColor(col(R.color.ink)); includeFontPadding = false
+        val row = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(4), 0, 0, 0) }
+        row.addView(TextView(this).apply {
+            text = "Maison"
+            textSize = 32f; typeface = Ui.bold; letterSpacing = -0.02f; setTextColor(col(R.color.ink)); includeFontPadding = false
             // Accès caché au menu Administrateur : 7 touches rapprochées
             setOnClickListener { AdminMenu.secretTap(this@MainActivity) }
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
-        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(android.widget.ImageButton(this).apply {
+            setImageResource(R.drawable.gl_add); imageTintList = android.content.res.ColorStateList.valueOf(col(R.color.accent))
+            val tv = android.util.TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+            setBackgroundResource(tv.resourceId)
+            contentDescription = "Ajouter un écran"
+            setOnClickListener { showAddMenu() }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
         return row
     }
 
@@ -172,7 +177,7 @@ class MainActivity : AppCompatActivity() {
     private fun heroBase() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundResource(R.drawable.bg_hero)
-        elevation = dp(16).toFloat()
+        elevation = dp(3).toFloat()
         setPadding(dp(18), dp(16), dp(18), dp(18))
     }
 
@@ -216,8 +221,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * La pile de verre : jusqu'à deux autres écrans en retrait derrière (plus petits, plus pâles),
-     * la fenêtre [front] devant, qui flotte doucement. Toucher une fenêtre de derrière la fait passer devant.
+     * La pile de verre : jusqu'à trois autres écrans en retrait derrière (plus petits, plus pâles),
+     * la fenêtre [front] devant, immobile. Toucher une fenêtre de derrière la fait passer devant.
      */
     private fun stack(others: List<Device>, front: View): View {
         val frame = android.widget.FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
@@ -247,26 +252,6 @@ class MainActivity : AppCompatActivity() {
             frame.addView(w, android.widget.FrameLayout.LayoutParams(-1, -2).apply { topMargin = dp(22 * (back.size - depth)) })
         }
         frame.addView(front, android.widget.FrameLayout.LayoutParams(-1, -2).apply { topMargin = dp(22 * back.size + 14 * (if (back.isEmpty()) 0 else 1)) })
-        // Arrivée depuis le fond (une fois par ouverture de l'écran), puis flottement léger
-        if (Motion.enabled(this)) {
-            val float = {
-                val anim = android.animation.ObjectAnimator.ofFloat(front, "translationY", 0f, -dp(4).toFloat()).apply {
-                    duration = 2600; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE
-                    interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-                }
-                front.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                    override fun onViewAttachedToWindow(v: View) {}
-                    override fun onViewDetachedFromWindow(v: View) { anim.cancel() }
-                })
-                anim.start()
-            }
-            if (!arrived) {
-                arrived = true
-                front.scaleX = 0.94f; front.scaleY = 0.94f; front.alpha = 0f; front.translationY = dp(24).toFloat()
-                front.animate().scaleX(1f).scaleY(1f).alpha(1f).translationY(0f).setDuration(520)
-                    .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.9f, 0.3f, 1.05f)).withEndAction { float() }.start()
-            } else front.post { float() }
-        }
         return frame
     }
 
@@ -388,20 +373,20 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    /** Demandes de temps en attente, envoyées depuis la TV : réponse en un geste. */
-    private fun pendingCards(d: Device): List<View> {
+    /** Demandes de temps en attente, envoyées depuis la TV : une ligne chacune, réponse en un geste. */
+    private fun pendingRows(d: Device): List<View> {
         val arr = status[d.id]?.optJSONArray("pending") ?: return emptyList()
         return (0 until arr.length()).map { i ->
             val r = arr.getJSONObject(i)
             val card = LinearLayout(this).apply {
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                background = android.graphics.drawable.GradientDrawable().apply { setColor(col(R.color.notice_bg)); cornerRadius = dp(28).toFloat(); setStroke(dp(1), 0x80FFB547.toInt()) }
-                elevation = dp(20).toFloat()
-                setPadding(dp(18), dp(16), dp(12), dp(16))
+                gravity = android.view.Gravity.CENTER_VERTICAL; minimumHeight = dp(60)
+                background = Ui.rowBackground(this@MainActivity)
+                setPadding(dp(16), dp(10), dp(12), dp(10))
             }
+            card.addView(Ui.badge(this, "⏳", tint = col(R.color.amber_soft)), LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(14) })
             val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            texts.addView(TextView(this).apply { text = "+${r.optInt("minutes")} min demandées"; textSize = 17f; typeface = Ui.bold; setTextColor(col(R.color.ink)) })
-            texts.addView(TextView(this).apply { text = listOf(r.optString("label"), d.name).filter { it.isNotBlank() }.joinToString(" · "); textSize = 13f; setTextColor(col(R.color.notice_ink)) })
+            texts.addView(TextView(this).apply { text = "+${r.optInt("minutes")} min demandées"; textSize = 16f; typeface = Ui.medium; setTextColor(col(R.color.ink)) })
+            texts.addView(TextView(this).apply { text = listOf(r.optString("label"), d.name).filter { it.isNotBlank() }.joinToString(" · "); textSize = 13f; setTextColor(col(R.color.muted)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
             card.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
             fun send(accept: Boolean) = lifecycleScope.launch {
                 fr.paul.telecommande.core.BoxLink.respond(this@MainActivity, d, r.optString("id"), accept, r.optInt("minutes", 15))
@@ -425,12 +410,12 @@ class MainActivity : AppCompatActivity() {
                 setImageResource(R.drawable.ic_close); imageTintList = android.content.res.ColorStateList.valueOf(col(R.color.ink))
                 background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(col(R.color.surface)) }
                 contentDescription = "Refuser"; setOnClickListener { answer(false) }
-            }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(8) })
+            }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(8) })
             card.addView(android.widget.ImageButton(this).apply {
                 setImageResource(R.drawable.ic_ok); imageTintList = android.content.res.ColorStateList.valueOf(col(R.color.on_primary))
                 background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(col(R.color.primary)) }
                 contentDescription = "Accepter"; setOnClickListener { answer(true) }
-            }, LinearLayout.LayoutParams(dp(46), dp(46)))
+            }, LinearLayout.LayoutParams(dp(38), dp(38)))
             card
         }
     }
@@ -452,7 +437,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Une demande de temps au premier plan (recette « Verre ») : la fenêtre arrive devant la pile qui recule ;
+     * Une demande de temps (recette 2.9.3) : un volet qui monte du bas, sans effet ;
      * on choisit 15 min, 30 min ou jusqu'au couvre-feu, ou « Pas ce soir ». Accorder demande le code parent.
      */
     private fun requestWindow(d: Device, r: org.json.JSONObject, answer: (Boolean, Int) -> Unit) {
@@ -460,8 +445,9 @@ class MainActivity : AppCompatActivity() {
         val root = android.widget.FrameLayout(this).apply { setBackgroundColor(0xB3070B14.toInt()); setOnClickListener { dlg.dismiss() } }
         val win = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(col(R.color.bg_dialog)); cornerRadius = dp(34).toFloat(); setStroke(dp(1), 0x66FFFFFF) }
-            setPadding(dp(20), dp(22), dp(20), dp(20)); isClickable = true; elevation = dp(24).toFloat()
+            val rad = dp(24).toFloat()
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(col(R.color.bg_dialog)); cornerRadii = floatArrayOf(rad, rad, rad, rad, 0f, 0f, 0f, 0f) }
+            setPadding(dp(20), dp(22), dp(20), dp(24)); isClickable = true
         }
         val asked = r.optInt("minutes", 15)
         var minutes = asked
@@ -500,13 +486,12 @@ class MainActivity : AppCompatActivity() {
             Ui.requirePin(this, "Code parent pour accorder ce temps.") { dlg.dismiss(); answer(true, minutes) }
         }, Ui.lp(this, 18))
         win.addView(Ui.button(this, "Pas ce soir") { dlg.dismiss(); answer(false, asked) }, Ui.lp(this, 8))
-        root.addView(win, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.TOP).apply { setMargins(dp(14), dp(90), dp(14), 0) })
+        root.addView(win, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
         dlg.setContentView(root)
         dlg.show()
         if (Motion.enabled(this)) {
-            win.translationY = -dp(320).toFloat(); win.scaleX = 0.92f; win.scaleY = 0.92f
-            win.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(520)
-                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.9f, 0.3f, 1.08f)).start()
+            win.translationY = dp(240).toFloat()
+            win.animate().translationY(0f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
         }
     }
 
@@ -640,42 +625,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Recherche sur le Wi-Fi (recette « Verre ») : une fenêtre de verre avec des ondes qui partent du centre,
-     * le temps que la recherche se fasse (≈ 10 s).
+     * Recherche sur le Wi-Fi (recette 2.9.3) : une fenêtre simple, une petite roue de chargement à côté du titre,
+     * le temps que la recherche se fasse (≈ 10 s). Les écrans trouvés s'affichent ensuite en liste.
      */
     private fun searching(): android.app.Dialog {
         val dlg = android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar)
         val root = android.widget.FrameLayout(this).apply { setBackgroundColor(0xB3070B14.toInt()) }
         val win = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(col(R.color.bg_dialog)); cornerRadius = dp(32).toFloat(); setStroke(dp(1), col(R.color.stroke)) }
-            setPadding(dp(24), dp(28), dp(24), dp(28))
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(col(R.color.bg_dialog)); cornerRadius = dp(20).toFloat() }
+            setPadding(dp(20), dp(20), dp(20), dp(22))
         }
-        val waves = android.widget.FrameLayout(this)
-        val sets = mutableListOf<android.animation.AnimatorSet>()
-        repeat(3) { i ->
-            val ring = View(this).apply {
-                background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(dp(2), col(R.color.accent)) }
-            }
-            waves.addView(ring, android.widget.FrameLayout.LayoutParams(dp(70), dp(70), android.view.Gravity.CENTER))
-            val set = android.animation.AnimatorSet().apply {
-                playTogether(
-                    android.animation.ObjectAnimator.ofFloat(ring, "scaleX", 0.4f, 1.7f).apply { repeatCount = android.animation.ValueAnimator.INFINITE },
-                    android.animation.ObjectAnimator.ofFloat(ring, "scaleY", 0.4f, 1.7f).apply { repeatCount = android.animation.ValueAnimator.INFINITE },
-                    android.animation.ObjectAnimator.ofFloat(ring, "alpha", 0.8f, 0f).apply { repeatCount = android.animation.ValueAnimator.INFINITE })
-                duration = 2100; startDelay = i * 700L; interpolator = android.view.animation.DecelerateInterpolator()
-            }
-            set.start(); sets += set
-        }
-        dlg.setOnDismissListener { sets.forEach { it.cancel() } }
-        waves.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.gl_tv); imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+        val row = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        row.addView(android.widget.ProgressBar(this).apply {
+            isIndeterminate = true; indeterminateTintList = android.content.res.ColorStateList.valueOf(col(R.color.accent))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, android.widget.FrameLayout.LayoutParams(dp(30), dp(30), android.view.Gravity.CENTER))
-        win.addView(waves, LinearLayout.LayoutParams(dp(150), dp(150)))
-        win.addView(Ui.title(this, "Recherche sur le Wi-Fi", 20f).apply { gravity = android.view.Gravity.CENTER }, Ui.lp(this, 8))
-        win.addView(Ui.text(this, "Les TV et les box allumées apparaissent dans une dizaine de secondes.", 14f, muted = true).apply { gravity = android.view.Gravity.CENTER }, Ui.lp(this, 6))
-        root.addView(win, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER).apply { setMargins(dp(28), 0, dp(28), 0) })
+        }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
+        row.addView(Ui.title(this, "Recherche sur le Wi-Fi", 18f), LinearLayout.LayoutParams(0, -2, 1f))
+        win.addView(row)
+        win.addView(Ui.text(this, "Les TV et les box allumées apparaissent dans une dizaine de secondes.", 14f, muted = true), Ui.lp(this, 10))
+        root.addView(win, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER).apply { setMargins(dp(24), 0, dp(24), 0) })
         dlg.setContentView(root)
         dlg.setCancelable(false)
         dlg.show()
