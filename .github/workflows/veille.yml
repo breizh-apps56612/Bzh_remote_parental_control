@@ -464,6 +464,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       etat: ${{ steps.m.outputs.etat }}
+      promouvoir: ${{ steps.m.outputs.promouvoir }}
     permissions:
       contents: read
       issues: write
@@ -543,10 +544,11 @@ jobs:
   # Nuit verte sur main : les versions d'essai (publiées le jour même) passent en stable, pour tous les appareils.
   # Nuit rouge : elles restent en essai, le ticket « Veille de nuit » dit pourquoi.
   promotion:
-    name: Essai → stable (nuit verte)
+    name: Essai → stable (appli par appli)
     needs: [ verifier, missive ]
+    # Chaque appli passe en stable si aucun problème de la nuit ne la touche (missive.py, règle du 06/12/2026)
     if: >-
-      always() && needs.missive.outputs.etat == 'vert' && needs.verifier.outputs.essai != '1' &&
+      always() && needs.missive.result == 'success' && needs.missive.outputs.promouvoir != '' && needs.verifier.outputs.essai != '1' &&
       github.ref == 'refs/heads/main' && github.repository_owner == 'breizh-apps56612'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -556,6 +558,7 @@ jobs:
       SITE_ID: 3cdb5a0a-7c9f-4501-8c57-66c0c59d6cf9
       URL: https://telecommande-box.netlify.app
       VEILLE_SHA: ${{ github.sha }}
+      PROMOUVOIR: ${{ needs.missive.outputs.promouvoir }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -117,8 +117,12 @@ def main():
         if essai and stable and essai["versionCode"] <= stable["versionCode"]:
             essai = None   # déjà passée en stable : l'entrée d'essai disparaît
         if mode == "promouvoir":
-            if essai and not teste_cette_nuit(essai):
-                print(f"{lisible} {essai['versionName']} : publiée après le début de la veille, reste en essai jusqu'à la prochaine nuit")
+            # Appli par appli (06/12/2026) : PROMOUVOIR = applis sans problème cette nuit (missive), toutes si absent
+            permis = os.environ.get("PROMOUVOIR")
+            retenue = permis is not None and cle not in permis.split()
+            if essai and (retenue or not teste_cette_nuit(essai)):
+                print(f"{lisible} {essai['versionName']} : " + ("un problème de la veille la touche, reste en essai" if retenue
+                      else "publiée après le début de la veille, reste en essai jusqu'à la prochaine nuit"))
                 if stable and reprendre(stable, nom, sortie, erreurs, lisible): donnees[cle] = stable
                 if reprendre(essai, nom_essai, sortie, erreurs, lisible + " (essai)"): donnees[cle + "_essai"] = essai
                 continue

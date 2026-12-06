@@ -12,7 +12,13 @@ Le dossier contient les artefacts téléchargés par .github/workflows/veille.ym
 GROUPES_BLOQUANTS=1 : un groupe rouge rend la nuit rouge. Sinon (défaut, groupes en rodage depuis le 30/11/2026) : ses
 problèmes sont écrits à part, dans « Groupes en rodage », sans bloquer le passage des versions d'essai en stable.
 Variables : RESULTATS (résultat de chaque job, JSON de « needs »), RUN_URL, SHA, ESSAI (1 = essai réduit),
-VERSION_TEL, VERSION_BOX. Écrit « etat=vert » ou « etat=rouge » dans le fichier de sortie GitHub.
+VERSION_TEL, VERSION_BOX. Écrit « etat=vert|rouge|instable » et « promouvoir=… » dans le fichier de sortie GitHub.
+
+Essai → stable appli par appli (règle de Paul du 06/12/2026) : chaque problème bloque seulement les applis qu'il touche.
+Émulateurs TV → appli TV (« box ») ; téléphones, tablettes, pliables, ordinateurs → appli du parent (« phone »), ou appli
+enfant (« enfant ») quand la vérification la nomme. Les versions d'Android pas encore sorties (« préversion ») sont
+testées et écrites, sans bloquer. Le reste (banc complet, tour des écrans, groupes bloquants, job sans résultat) bloque
+les trois ; le site ne bloque aucune appli. « promouvoir » liste les applis sans aucun problème cette nuit.
 Le rapport finit par un repère caché « veille-sha » : la veille suivante ne repasse pas si main n'a pas bougé.
 """
 import datetime
@@ -35,6 +41,23 @@ def lire_resume(dossier):
     return r
 
 
+APPLIS = ("phone", "box", "enfant")
+
+
+def applis_touchees(nom_emu, verif=""):
+    """Applis qu'un problème sur cet émulateur bloque : TV → appli TV ; sinon appli du parent ou appli enfant."""
+    if "TV" in nom_emu:
+        return {"box"}
+    v = verif.lower()
+    if not verif:
+        return {"phone", "enfant"}   # émulateur sans résultat : tout ce qui y tourne
+    return {"enfant"} if ("enfant" in v or "coloriage" in v) else {"phone"}
+
+
+def preversion(nom_emu):
+    return "préversion" in nom_emu.lower() or "preview" in nom_emu.lower()
+
+
 def job(resultats, nom):
     return (resultats.get(nom) or {}).get("result", "absent")
 
@@ -52,7 +75,13 @@ def main():
     resultats = json.loads(os.environ.get("RESULTATS") or "{}")
     essai = os.environ.get("ESSAI") == "1"
     sha = os.environ.get("SHA", "")
-    lignes, casse, instable, rodage = [], [], [], []
+    lignes, casse, instable, rodage, avenir = [], [], [], [], []
+    bloque = {a: [] for a in APPLIS}   # appli → problèmes qui la retiennent en essai
+
+    def tout(debut_casse, debut_instable):
+        """Problèmes ajoutés depuis ces positions : ils bloquent les trois applis."""
+        for c in casse[debut_casse:] + instable[debut_instable:]:
+            for a in APPLIS: bloque[a].append(c)
 
     # --- 1. Tous les Android ---
     n0 = len(casse)
@@ -69,17 +98,33 @@ def main():
         lignes.append("| Tous les Android | %s %d/%d émulateurs tout verts | %s |" % (
             etat, verts, len(passages), "téléphones, tablettes, pliable, ordinateur, Android TV, Google TV"))
         for r in passages:
+            futur = preversion(r["nom"])
             for n, d in r["ko"]:
-                casse.append("**%s** : %s — %s" % (r["nom"], n, d[:180]))
+                t = "**%s** : %s — %s" % (r["nom"], n, d[:180])
+                if futur: avenir.append(t); continue
+                casse.append(t)
+                for a in applis_touchees(r["nom"], n): bloque[a].append(t)
             if not r["resume"]:
-                casse.append("**%s** : pas de résultat (émulateur pas démarré ou passage arrêté)" % r["nom"])
-            elif r["relance"] and not r["ko"]:
-                instable.append("**%s** : rouge au premier passage, vert à la relance (%s)" % (r["nom"], r["relance"][:200]))
+                t = "**%s** : pas de résultat (émulateur pas démarré ou passage arrêté)" % r["nom"]
+                if futur: avenir.append(t)
+                else:
+                    casse.append(t)
+                    for a in applis_touchees(r["nom"]): bloque[a].append(t)
+            elif r["relance"] and not r["ko"] and not futur:
+                t = "**%s** : rouge au premier passage, vert à la relance (%s)" % (r["nom"], r["relance"][:200])
+                instable.append(t)
+                for a in applis_touchees(r["nom"], r["relance"]): bloque[a].append(t)
     else:
         res = job(resultats, "emulateur")
         lignes.append("| Tous les Android | ❌ aucun résultat | job : %s |" % res)
         casse.append("**Tous les Android** : aucun résultat (job « %s »)" % res)
+    n1 = len(casse)
     arret(resultats, "emulateur", "Tous les Android", casse, n0)
+    if not passages: tout(n0, len(instable))
+    else: tout(n1, len(instable))
+
+    # --- 2 à 5 : chaque partie bloque les trois applis (sauf le site, qui n'en bloque aucune) ---
+    n0, i0 = len(casse), len(instable)
 
     # --- 2. Banc complet + stress (Android 11) ---
     n0 = len(casse)
@@ -98,6 +143,7 @@ def main():
         lignes.append("| %s | ❌ aucun résultat | job : %s |" % (titre, res))
         casse.append("**%s** : aucun résultat (job « %s »)" % (titre, res))
     arret(resultats, "banc-complet", titre, casse, n0)
+    tout(n0, i0)
 
     # --- 3. Site ---
     n0 = len(casse)
@@ -115,7 +161,7 @@ def main():
     arret(resultats, "site", "Site", casse, n0)
 
     # --- 4. Tour des écrans ---
-    n0 = len(casse)
+    n0, i0 = len(casse), len(instable)
     dt = os.path.join(racine, "tour")
     nombres = {}
     for cote in ("telephone", "tv"):
@@ -143,6 +189,8 @@ def main():
         lignes.append("| Tour des écrans | ❌ aucun écran relevé | job : %s |" % res)
         casse.append("**Tour des écrans** : aucun écran relevé (job « %s »)" % res)
     arret(resultats, "tour", "Tour des écrans", casse, n0)
+    tout(n0, i0)
+    n0c, i0c = len(casse), len(instable)
 
     # --- 5. Groupes d'appareils synchronisés ---
     bloquants = os.environ.get("GROUPES_BLOQUANTS") == "1"
@@ -174,6 +222,8 @@ def main():
         lignes.append("| %s | ❌ aucun résultat | job : %s |" % (titre_g, res))
         cible.append("**Groupes synchronisés** : aucun résultat (job « %s »)" % res)
     arret(resultats, "groupes", "Groupes synchronisés", cible, n0)
+    tout(n0c, i0c)   # seulement si les groupes sont bloquants (sinon ils vont dans « rodage »)
+    promouvoir = [a for a in APPLIS if not bloque[a]]
 
     vert = not casse and not instable   # instable : pas d'échec compté, mais les versions d'essai ne passent pas en stable
     etat = "vert" if vert else ("rouge" if casse else "instable")
@@ -181,7 +231,7 @@ def main():
     out = ["## %s Veille du %s%s" % ({"vert": "✅", "rouge": "❌", "instable": "⚠️"}[etat], jour, " (essai réduit)" if essai else ""), ""]
     out.append("**%s**" % ("Tout est vert : rien à faire." if vert else
                            "%d problème(s) trouvé(s) : voir « Ce qui a cassé »." % len(casse) if casse else
-                           "Rien de cassé, mais %d passage(s) instable(s) (rouge puis vert) : les versions d'essai restent en essai cette nuit." % len(instable)))
+                           "Rien de cassé, mais %d passage(s) instable(s) (rouge puis vert) : les applis qu'ils touchent restent en essai cette nuit." % len(instable)))
     out.append("")
     out.append("Version testée : téléphone %s, Box %s — commit `%s`." % (
         os.environ.get("VERSION_TEL", "?"), os.environ.get("VERSION_BOX", "?"), sha[:7]))
@@ -191,10 +241,19 @@ def main():
         if len(casse) > 60:
             out.append("- … et %d autre(s) : voir le passage complet." % (len(casse) - 60))
         out.append("")
+    noms = {"phone": "appli du parent", "box": "appli TV", "enfant": "appli enfant"}
+    if not essai:
+        out += ["### Essai → stable cette nuit (appli par appli)", ""]
+        for a in APPLIS:
+            out.append("- **%s** : %s" % (noms[a], "passe en stable (aucun problème qui la touche)" if not bloque[a]
+                                          else "reste en essai (%d problème(s) qui la touchent)" % len(bloque[a])))
+        out.append("")
+    if avenir:
+        out += ["### Versions d'Android pas encore sorties (écrit, ne bloque pas)", ""] + ["- " + c.replace("|", "/") for c in avenir[:30]] + [""]
     if rodage:
         out += ["### Groupes en rodage (problèmes écrits, nuit pas bloquée)", ""] + ["- " + c.replace("|", "/") for c in rodage[:40]] + [""]
     if instable:
-        out += ["### Instable (rouge puis vert à la relance : pas d'essai → stable cette nuit)", ""] + ["- " + i.replace("|", "/") for i in instable[:30]] + [""]
+        out += ["### Instable (rouge puis vert à la relance : l'appli touchée reste en essai cette nuit)", ""] + ["- " + i.replace("|", "/") for i in instable[:30]] + [""]
     out.append("À vérifier de toute façon sur la vraie Freebox : Oqee et la télécommande Free (aucun émulateur ne les a).")
     if os.environ.get("RUN_URL"):
         out.append("")
@@ -205,6 +264,7 @@ def main():
     if sortie:
         with open(sortie, "a", encoding="utf-8") as o:
             o.write("etat=%s\n" % etat)
+            o.write("promouvoir=%s\n" % " ".join(promouvoir))
 
 
 if __name__ == "__main__":

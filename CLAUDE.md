@@ -8,9 +8,13 @@
 - **Le jour** (`.github/workflows/publication.yml`, « Publication ») : après des tests ciblés verts sur `main` et le build vert
   du même commit, `tools/build_site.py publier` met chaque appli dont le `versionCode` augmente **en essai** (avec le commit) ;
   le stable ne bouge pas. Publication, puis contrôle en ligne (`version.json`, SHA-256, `/t`, `/b`, `/e`).
-- **La nuit** (`.github/workflows/veille.yml`, job « Essai → stable ») : si la veille de nuit est verte sur `main`,
-  `tools/build_site.py promouvoir` fait passer chaque version d'essai testée cette nuit (commit contenu dans celui de la veille)
-  en stable, même fichier, même empreinte. Nuit rouge : elle reste en essai, le ticket dit pourquoi.
+- **La nuit** (`.github/workflows/veille.yml`, job « Essai → stable ») : **appli par appli** (règle de Paul du 06/12/2026).
+  `tools/analyse/missive.py` dit quelles applis aucun problème de la nuit ne touche (`promouvoir=`) : émulateurs TV → appli TV ;
+  téléphones, tablettes, pliables, ordinateurs → appli du parent, ou appli enfant quand la vérification la nomme ; banc complet,
+  tour des écrans, groupes bloquants → les trois ; le site → aucune. Les versions d'Android **pas encore sorties** (préversion)
+  sont testées et écrites dans le ticket sans bloquer. `tools/build_site.py promouvoir` (variable `PROMOUVOIR`) fait passer en
+  stable la version d'essai de chaque appli permise, testée cette nuit (commit contenu dans celui de la veille), même fichier,
+  même empreinte. Une appli touchée reste en essai, le ticket dit pourquoi.
 - **Claude ne publie jamais à la main** (ni connecteur Netlify, ni `npx`).
 - **Avec chaque nouveau numéro de version** : écrire ses notes en français simple dans `publication/notes.json`
   (`"phone"` / `"box"` / `"enfant"` : `versionCode` = le nouveau numéro, `notes`). Sans elles, rien n'est publié.
@@ -79,8 +83,8 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   Aucune discussion ne la lance ni ne l'attend.
 - Tous les Android (un émulateur par version et par format, liste lue chez Google : `tools/analyse/matrice.py`), banc complet
   + stress test sur Android 11 (`tools/analyse/stress.sh`), 600 appuis, vidéos, site dans les navigateurs, tour des écrans.
-- Un passage rouge est relancé une fois ; rouge puis vert = « instable », pas compté en échec, mais la nuit n'est pas verte :
-  pas d'essai → stable, ticket ouvert pour le dire.
+- Un passage rouge est relancé une fois ; rouge puis vert = « instable », pas compté en échec, mais l'appli qu'il touche
+  reste en essai cette nuit, ticket ouvert pour le dire.
 - **La missive** : un seul ticket « Veille de nuit » (étiquette `veille`, onglet Issues) écrit par `tools/analyse/missive.py`.
   Il s'ouvre (e-mail + appli GitHub) quand quelque chose casse et se ferme tout seul quand tout redevient vert.
   **En début de discussion, lire ce ticket s'il est ouvert** : `gh issue list -R breizh-apps56612/Bzh_remote_parental_control --label veille`.
