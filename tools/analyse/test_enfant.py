@@ -179,7 +179,7 @@ def _mot_lu(png, mot):
         for l in r.splitlines()[1:]:
             c = l.split("\t")
             # Début du mot seulement : le lanceur coupe les noms longs (« Coloria… » sur Android 11, tests du 04/12/2026)
-            if len(c) >= 12 and _plat(c[11]).strip(".…").startswith(_plat(mot)[:5]) and len(c[11].strip(".…")) >= 5:
+            if len(c) >= 12 and _plat(c[11]).strip(".…").startswith(_plat(mot)[:5]) and len(c[11].strip(".…")) >= min(5, len(mot)):
                 x, y, w, h = (int(v) for v in c[6:10])
                 return x + w // 2, y + h // 2
     return None
@@ -196,13 +196,37 @@ def _icone(geste):
     return _mot_lu(capture("eo%02d-ouvrir-coloriage-%s" % (_n_capture, geste)), ESSAI_NOM)
 
 
+_astuce_vue = False
+
+
+def fermer_astuce():
+    """Première fois seulement : le lanceur d'Android 6 et 7 montre une astuce de bienvenue (« Welcome · Wallpapers, widgets,
+    & settings · GOT IT ») qui couvre l'accueil et bloque les gestes (nuit du 05/12). Comme l'enfant : appui sur « GOT IT »."""
+    global _astuce_vue
+    if _astuce_vue: return
+    _astuce_vue = True
+    png = capture("eo00-accueil-astuce")
+    for mot in ("GOT", "Compris"):   # pas « OK » : « OK Google » dans la barre de recherche de certains accueils
+        pos = _mot_lu(png, mot)
+        if pos and pos[1] < _taille()[1] * 0.5:   # bouton de l'astuce, en haut de l'écran (pas une étiquette d'icône)
+            sh("input", "tap", str(pos[0]), str(pos[1])); time.sleep(1.2)
+            info("Enfant : astuce du lanceur fermée au doigt", "« %s » (capture eo00-accueil-astuce)" % mot)
+            return
+
+
 def ouvrir_au_doigt():
     """Comme l'enfant : touche Accueil, cherche l'icône « Coloriage » à l'écran (capture + OCR), sinon ouvre la liste
     des applis (glisser vers le haut, ou le bouton du milieu des anciens lanceurs) et appuie sur l'icône.
     Renvoie True si Coloriage est arrivée au premier plan (juge : la protection / dumpsys)."""
     global _chemin
     w, h, dp = _taille()
-    def tiroir(): sh("input", "swipe", str(w // 2), str(int(h * 0.85)), str(w // 2), str(int(h * 0.25)), "400"); time.sleep(1.5)
+    essais_tiroir = [0]
+    def tiroir():
+        # 1er essai : depuis le bas (Android 8 à 16) ; 2e : depuis le milieu de l'accueil (Android 17 : parti à 85 % de la
+        # hauteur, le doigt tombait entre les icônes du bas et la barre de navigation, la liste ne s'ouvrait pas — nuit du 05/12)
+        depart = 0.85 if essais_tiroir[0] % 2 == 0 else 0.6
+        essais_tiroir[0] += 1
+        sh("input", "swipe", str(w // 2), str(int(h * depart)), str(w // 2), str(int(h * 0.2)), "400"); time.sleep(1.5)
     def bouton(): sh("input", "tap", str(w // 2), str(int(h - 48 * dp - 40 * dp))); time.sleep(1.5)
     def appui(x, y):
         sh("input", "tap", str(x), str(y))
@@ -220,6 +244,7 @@ def ouvrir_au_doigt():
         if appui(_chemin[1], _chemin[2]): return True
         touche("HOME"); time.sleep(1)
     time.sleep(1)   # le lanceur finit de revenir : un glisser trop tôt n'ouvrait pas la liste (tests ciblés du 04/12)
+    fermer_astuce()
     for nom in ("accueil", "tiroir", "tiroir", "bouton"):   # le glisser vers le haut : deux essais, comme un enfant
         gestes[nom]()
         pos = _icone(nom)
