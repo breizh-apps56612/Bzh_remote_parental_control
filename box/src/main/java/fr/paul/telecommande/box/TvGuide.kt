@@ -14,7 +14,8 @@ import android.os.Build
 object TvGuide {
     const val PERMISSION = "android.permission.READ_TV_LISTINGS"
 
-    data class Program(val title: String, val episode: String, val channel: String, val ratings: List<String>, val genres: String) {
+    data class Program(val title: String, val episode: String, val channel: String, val ratings: List<String>, val genres: String,
+                       val endMs: Long = 0L) {
         /** Âge lu dans la classification (« FR_DVB_12 » → 12, « …_ALL » / « …_U » → 0). */
         val age: Int? get() = ratings.mapNotNull { r ->
             val last = r.substringBefore('/').substringAfterLast('_').uppercase()   // classification principale, sans les sous-classifications
@@ -49,7 +50,7 @@ object TvGuide {
                         runCatching { TvContentRating.unflattenFromString(f.trim()).let { it.mainRating + it.subRatings.joinToString("") { s -> "/$s" } } }.getOrNull()
                     } ?: emptyList()
                     out += Program(c.getString(1) ?: "", c.getString(2) ?: "", channels[c.getLong(0)] ?: "", ratings,
-                        listOfNotNull(c.getString(4), c.getString(5)).joinToString(" "))
+                        listOfNotNull(c.getString(4), c.getString(5)).joinToString(" "), c.getLong(7))
                 }
             }
         }

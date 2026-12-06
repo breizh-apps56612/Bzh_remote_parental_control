@@ -41,6 +41,23 @@ object Media {
         return o
     }
 
+    /** Temps restant de ce que lit [pkg], d'après sa session multimédia (durée et position publiées). */
+    data class Left(val ms: Long, val title: String?)
+
+    fun remaining(ctx: Context, pkg: String): Left? {
+        if (!allowed(ctx)) return null
+        val msm = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return null
+        val sessions = runCatching { msm.getActiveSessions(ComponentName(ctx, MediaListener::class.java)) }.getOrNull() ?: return null
+        val c = sessions.filter { it.packageName == pkg }.let { s ->
+            s.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: s.firstOrNull()
+        } ?: return null
+        val md = c.metadata ?: return null
+        val st = c.playbackState ?: return null
+        val ms = fr.paul.telecommande.shared.EpisodeEnd.remainingMs(md.getLong(MediaMetadata.METADATA_KEY_DURATION), st.position,
+            st.lastPositionUpdateTime, android.os.SystemClock.elapsedRealtime(), st.playbackSpeed, st.state == PlaybackState.STATE_PLAYING) ?: return null
+        return Left(ms, md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: md.getString(MediaMetadata.METADATA_KEY_TITLE))
+    }
+
     /**
      * Avance / recule de [seconds] dans ce qui est lu, via la session multimédia de l'appli (YouTube, Netflix…).
      * Renvoie une description de ce qui a été fait, ou null si aucune session n'est pilotable.

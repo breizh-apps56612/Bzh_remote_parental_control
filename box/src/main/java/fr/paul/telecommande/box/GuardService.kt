@@ -16,6 +16,7 @@ import android.view.inputmethod.InputMethodManager
 import fr.paul.telecommande.shared.BoxRules
 import fr.paul.telecommande.shared.FamilyHub
 import fr.paul.telecommande.shared.FamilyMember
+import fr.paul.telecommande.shared.EpisodeEnd
 import fr.paul.telecommande.shared.GraceKey
 import fr.paul.telecommande.shared.ProtectedApps
 import fr.paul.telecommande.shared.RulesEngine
@@ -725,6 +726,12 @@ class GuardService : AccessibilityService() {
     private var silentSince = 0L
     private var lastContentCheck = 0L
     private var nextSeenSince = 0L
+    /** Fin estimée de l'épisode pendant la grâce (0 = inconnue) et d'où elle vient (session multimédia, lecteur, guide). */
+    private var graceEnd = 0L
+    private var graceSource = ""
+    /** Temps restant lu sur le lecteur de chaque appli (barre de progression), avec l'heure de lecture. */
+    private val playerSeen = HashMap<String, Pair<Long, Long>>()
+    private var lastPlayerRead = 0L
 
     /** Écoute des changements de contenu uniquement pendant la grâce (économie de ressources le reste du temps). */
     private fun watchContent(@Suppress("UNUSED_PARAMETER") on: Boolean) = refreshEvents()
@@ -738,7 +745,7 @@ class GuardService : AccessibilityService() {
         if (want != info.eventTypes) { info.eventTypes = want; serviceInfo = info }
     }
 
-    private fun endGrace() { nextSeenSince = 0; if (graceUntil != 0L) { graceUntil = 0; store.setGraceState(0, null); watchContent(false) } }
+    private fun endGrace() { nextSeenSince = 0; graceEnd = 0; graceSource = ""; if (graceUntil != 0L) { graceUntil = 0; store.setGraceState(0, null); watchContent(false) } }
 
     // Écran de fin d'épisode des applis (Netflix, YouTube, Prime Video, Disney+, myCANAL, france.tv…)
     private val nextWords = listOf("épisode suivant", "episode suivant", "prochain épisode", "prochain episode",
@@ -763,6 +770,48 @@ class GuardService : AccessibilityService() {
         }
         roots.firstNotNullOfOrNull { walk(it, 0) }
     }.getOrNull()
+
+    /**
+     * Temps restant de l'épisode en cours dans [pkg] et sa source : session multimédia de l'appli, sinon durées affichées
+     * par son lecteur (lues quand ses commandes sont à l'écran, puis décomptées), sinon heure de fin du guide des programmes.
+     */
+    private fun episodeLeft(pkg: String, now: Long): Pair<Long, String>? {
+        runCatching { Media.remaining(this, pkg) }.getOrNull()?.let { return it.ms to "session multimédia" + (it.title?.let { t -> " « ${t.take(60)} »" } ?: "") }
+        readPlayer(pkg, now)
+        playerSeen[pkg]?.takeIf { now - it.second < 30 * 60_000L }?.let { (ms, at) -> return (ms - (now - at)).coerceAtLeast(0) to "lecteur à l'écran" }
+        val title = runCatching { Media.nowPlaying(this) }.getOrNull()?.takeIf { it.optString("pkg") == pkg }?.optString("title")?.takeIf { it.isNotBlank() }
+            ?: recentTitle(pkg)
+        runCatching { TvGuide.find(this, title) }.getOrNull()?.takeIf { it.endMs > now && it.endMs - now <= EpisodeEnd.MAX_MS }
+            ?.let { return (it.endMs - now) to "guide des programmes « ${it.title.take(60)} »" }
+        return null
+    }
+
+    /** Lit les durées affichées autour de la barre de progression du lecteur de [pkg] (au plus toutes les 3 s). */
+    private fun readPlayer(pkg: String, now: Long) {
+        if (now - lastPlayerRead < 3_000) return
+        lastPlayerRead = now
+        runCatching {
+            val roots = runCatching { windows.mapNotNull { it.root } }.getOrNull().orEmpty().ifEmpty { listOfNotNull(rootInActiveWindow) }
+                .filter { it.packageName?.toString() == pkg }
+            var seen = 0
+            fun bar(n: android.view.accessibility.AccessibilityNodeInfo, d: Int): android.view.accessibility.AccessibilityNodeInfo? {
+                if (d > 30 || ++seen > 900) return null
+                val cls = n.className?.toString() ?: ""
+                if (n.rangeInfo != null || cls.contains("SeekBar") || cls.contains("TimeBar")) return n
+                for (i in 0 until n.childCount) n.getChild(i)?.let { c -> bar(c, d + 1)?.let { return it } }
+                return null
+            }
+            val b = roots.firstNotNullOfOrNull { bar(it, 0) } ?: return@runCatching
+            val texts = mutableListOf<String>()
+            fun grab(n: android.view.accessibility.AccessibilityNodeInfo, d: Int) {
+                if (d > 6 || texts.size > 40) return
+                listOf(n.text, n.contentDescription).forEach { t -> t?.toString()?.takeIf { it.isNotBlank() }?.let { texts += it } }
+                for (i in 0 until n.childCount) n.getChild(i)?.let { grab(it, d + 1) }
+            }
+            grab(b.parent?.parent ?: b.parent ?: b, 0)
+            EpisodeEnd.fromPlayerTexts(texts)?.let { playerSeen[pkg] = it to now }
+        }
+    }
 
     private fun activeProfile(rules: BoxRules): fr.paul.telecommande.shared.Profile? =
         store.activeProfile()?.let { id -> rules.profiles.firstOrNull { it.id == id } }
@@ -1052,6 +1101,8 @@ class GuardService : AccessibilityService() {
 
         // Sablier discret : moins de 15 minutes restantes
         val left = RulesEngine.remaining(rules, rules.apps[pkg], ctx)
+        // Derniers quarts d'heure : on retient la durée affichée par le lecteur dès que ses commandes apparaissent
+        if (rules.graceMin > 0 && left != null && left < 15 * 60_000L && runCatching { Media.remaining(this, pkg) }.getOrNull() == null) readPlayer(pkg, now)
         if (rules.showTimer && left != null && left in 1 until 15 * 60_000L) {
             overlays.showTimer("Encore ${RulesEngine.fmt(left)}", urgent = left <= 5 * 60_000L)
         } else overlays.hideTimer()
@@ -1069,12 +1120,33 @@ class GuardService : AccessibilityService() {
                         graceUntil = now + rules.graceMin * 60_000L; gracePkg = pkg; silentSince = 0
                         store.setGraceState(graceUntil, pkg)
                         watchContent(true)
-                        overlays.showBanner("C'est le dernier épisode : la TV s'arrêtera à la fin")
-                        server.push(JSONObject().put("event", "grace").put("pkg", pkg).put("label", label(pkg)).put("until", graceUntil))
-                        addDiag("grace", "Temps écoulé sur ${label(pkg)} : fin d'épisode, coupure au plus tard dans ${rules.graceMin} min")
+                        val ep = episodeLeft(pkg, now)
+                        graceEnd = ep?.let { now + it.first } ?: 0L; graceSource = ep?.second ?: ""
+                        val cut = EpisodeEnd.deadline(now, graceUntil, ep?.first)
+                        overlays.showBanner(when {
+                            EpisodeEnd.fits(now, graceUntil, ep?.first) -> "C'est le dernier épisode : la TV s'arrêtera à la fin, dans ${RulesEngine.fmt(cut - now)}"
+                            ep != null -> "Temps écoulé : la TV s'arrêtera dans ${rules.graceMin} min, avant la fin de cet épisode"
+                            else -> "C'est le dernier épisode : la TV s'arrêtera à la fin"
+                        })
+                        server.push(JSONObject().put("event", "grace").put("pkg", pkg).put("label", label(pkg)).put("until", cut)
+                            .put("episodeEnd", graceEnd > 0))
+                        addDiag("grace", "Temps écoulé sur ${label(pkg)} : fin d'épisode, " + (ep?.let { (ms, src) ->
+                            "épisode fini dans ${RulesEngine.fmt(ms)} ($src), coupure dans ${RulesEngine.fmt(cut - now)}"
+                        } ?: "durée inconnue, coupure au plus tard dans ${rules.graceMin} min"))
+                        if (graceEnd > 0) main.postDelayed({ evaluate() }, cut - now + 500)
                         return
                     }
+                    var endReached = false
                     if (graceUntil > 0 && gracePkg == pkg && now < graceUntil) {
+                        episodeLeft(pkg, now)?.let { (ms, src) ->
+                            val end = now + ms
+                            // La fin recule de plus d'1 min 30 : l'épisode suivant a commencé (ou on est revenu en arrière)
+                            if (graceEnd > 0 && end > graceEnd + 90_000L) { endReached = true; addDiag("grace", "Épisode suivant commencé ($src)") }
+                            else { if (graceEnd == 0L) main.postDelayed({ evaluate() }, ms + EpisodeEnd.MARGIN_MS + 500); graceEnd = end; graceSource = src }
+                        }
+                        if (!endReached && graceEnd > 0 && now >= graceEnd + EpisodeEnd.MARGIN_MS) { endReached = true; addDiag("grace", "Fin de l'épisode atteinte ($graceSource)") }
+                    }
+                    if (!endReached && graceUntil > 0 && gracePkg == pkg && now < graceUntil) {
                         // Les applis enchaînent l'épisode suivant sans silence : on coupe dès l'écran de fin
                         // (les boutons « épisode suivant » des commandes du lecteur s'affichent aussi quand on appuie
                         //  sur la télécommande : on exige un écran stable 5 s, sans touche pressée)
@@ -2001,7 +2073,7 @@ class GuardService : AccessibilityService() {
             JSONObject().put("ok", true).put("pins", store.phonePins().size)
         }
         "end_grace" -> {
-            if (graceUntil > 0) { graceUntil = nowMs() - 1; nextSeenSince = 0; silentSince = 0 }
+            if (graceUntil > 0) { graceUntil = nowMs() - 1; graceEnd = 0; nextSeenSince = 0; silentSince = 0 }
             main.post { evaluate() }
             addDiag("grace", "Coupure demandée depuis le téléphone ($phoneName)")
             JSONObject().put("ok", true)

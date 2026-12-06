@@ -4,8 +4,8 @@
     "notes": "Correction : l'appli ne se ferme plus toute seule sur les téléphones et tablettes Android 5.0 (écran Réglages)."
   },
   "box": {
-    "versionCode": 187,
-    "notes": "Un bonus accordé depuis le téléphone pendant qu'une appli limitée est à l'écran (Netflix, par exemple) allonge aussi la limite de cette appli : +15 min, c'est vraiment 15 min de plus sur Netflix."
+    "versionCode": 188,
+    "notes": "« Finir l'épisode » à la minute près : quand le temps est fini, la TV lit la durée de ce qui passe (Netflix, YouTube, Prime Video, Disney+, myCANAL, chaînes du guide…) et s'arrête juste à la fin de l'épisode, jamais après l'attente maximale choisie par le parent. Si l'appli ne donne pas la durée, rien ne change : la TV guette l'écran « épisode suivant »."
   },
   "enfant": {
     "versionCode": 10,

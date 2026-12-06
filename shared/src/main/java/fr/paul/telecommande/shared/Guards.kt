@@ -98,3 +98,60 @@ object ProfileSwitch {
         return true
     }
 }
+
+/**
+ * « Finir l'épisode » à l'heure exacte : temps restant de ce qui est lu, quelle que soit l'appli (Netflix, YouTube, Prime Video,
+ * Disney+, myCANAL, Oqee…). Trois sources, de la plus sûre à la moins sûre :
+ * 1. la session multimédia publiée par l'appli (durée + position) ;
+ * 2. les durées affichées par le lecteur à côté de sa barre de progression (« 42:10 », « -12:03 », « 3:05 / 45:10 ») ;
+ * 3. le guide des programmes d'Android TV (heure de fin du programme en direct).
+ */
+object EpisodeEnd {
+    /** Marge après la fin annoncée : générique et écran « épisode suivant ». */
+    const val MARGIN_MS = 15_000L
+    /** Au-delà, ce n'est pas un épisode (direct sans fin, valeur absurde). */
+    const val MAX_MS = 6 * 3_600_000L
+
+    /** Temps restant d'après la session multimédia (durée, position et instant de cette position). null si inconnu. */
+    fun remainingMs(durationMs: Long, positionMs: Long, positionAtMs: Long, nowMs: Long, speed: Float, playing: Boolean): Long? {
+        if (durationMs <= 0 || durationMs > MAX_MS || positionMs < 0 || positionMs > durationMs + 5_000) return null
+        val elapsed = if (playing && positionAtMs > 0) ((nowMs - positionAtMs).coerceAtLeast(0) * (if (speed > 0f) speed else 1f)).toLong() else 0L
+        return (durationMs - positionMs - elapsed).coerceAtLeast(0)
+    }
+
+    /** Heures de la journée (« 20:50 - 22:30 », « fin à 22:15 ») : pas des durées. */
+    private val HOUR_OF_DAY = Regex("((?<!\\p{L})(à|a|at|fin|ends?|jusqu'?à?|de|from|until)\\s*\\d{1,2}:\\d{2})|(\\d{1,2}:\\d{2}\\s*[-–]\\s*\\d{1,2}:\\d{2})", RegexOption.IGNORE_CASE)
+
+    private val CLOCK = Regex("(?<![\\d:])(-|−)?\\s?(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})(?![\\d:])")
+
+    /** Durées lues dans un texte : (valeur en ms, true si précédée d'un « - », c'est-à-dire un temps restant). */
+    fun clocks(text: String): List<Pair<Long, Boolean>> = CLOCK.findAll(text).mapNotNull { m ->
+        val h = m.groupValues[2].toLongOrNull() ?: 0L
+        val mn = m.groupValues[3].toLong(); val s = m.groupValues[4].toLong()
+        if (s > 59 || (m.groupValues[2].isNotEmpty() && mn > 59)) null
+        else ((h * 3600 + mn * 60 + s) * 1000) to m.groupValues[1].isNotEmpty()
+    }.toList()
+
+    /**
+     * Temps restant d'après les textes du lecteur, autour de sa barre de progression.
+     * « -12:03 » = restant ; « 3:05 » et « 45:10 » = écoulé et durée ; une seule durée sans signe = restant (Netflix).
+     */
+    fun fromPlayerTexts(texts: List<String>): Long? {
+        val all = texts.filterNot { HOUR_OF_DAY.containsMatchIn(it) }.flatMap { clocks(it) }
+        all.firstOrNull { it.second }?.let { return it.first.takeIf { v -> v <= MAX_MS } }
+        val values = all.map { it.first }.distinct()
+        return when {
+            values.isEmpty() -> null
+            values.size == 1 -> values[0]
+            else -> values.max() - values.min()
+        }?.takeIf { it in 0..MAX_MS }
+    }
+
+    /** Heure de coupure : la fin de l'épisode (+ marge) si elle est connue, jamais après l'attente maximale du parent. */
+    fun deadline(nowMs: Long, capUntil: Long, remainingMs: Long?): Long =
+        remainingMs?.let { minOf(capUntil, nowMs + it + MARGIN_MS) } ?: capUntil
+
+    /** Vrai si l'épisode se termine avant l'attente maximale (sinon la TV coupera avant la fin). */
+    fun fits(nowMs: Long, capUntil: Long, remainingMs: Long?): Boolean =
+        remainingMs != null && nowMs + remainingMs <= capUntil
+}
