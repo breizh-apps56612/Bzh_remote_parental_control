@@ -184,6 +184,15 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   la 4e, « Qui utilise le téléphone ? » est devant l'accueil (voulu). Tests ciblés verts ; veille réduite : seuls rouges, les
   groupes connus et la famille du banc complet (même aller-retour de contrat que sur `main` depuis le 02/12, test qui n'utilise
   pas Coloriage). Fusionné. La nuit dira pour les autres lanceurs (Android 6 à 17, tablettes, ordinateur).
+- 2026-12-05 · La veille de 3 h 17 et celle de 5 h 47 ne sont parties qu'à 10 h 40 et 13 h 50 UTC (retard de GitHub ;
+  la 2e n'a rien fait, même commit). Rien à changer chez nous.
+- 2026-12-06 · **Coloriage, première nuit sur tous les Android** (veille 47510561106) : ouverte au doigt **3 fois sur 4**
+  (le maximum : la 4e, « Qui utilise… ? » est devant l'accueil) sur 24 émulateurs, téléphones et tablettes d'Android 7.1 à 16,
+  toujours par la liste des applis. Ratés : Android 6.0 et 7.0 (téléphone et tablette, 0 sur 4) — l'astuce de bienvenue du
+  lanceur (« Welcome · Wallpapers, widgets, & settings · GOT IT ») couvre l'accueil → le banc appuie sur « GOT IT », comme
+  l'enfant ; Android 17 (téléphone 0/4, tablette 2/4, pliable 0/4) — le glisser partait à 85 % de la hauteur, entre les
+  icônes du bas et la barre de navigation → 2e essai depuis le milieu de l'accueil. Ordinateur Android : 0 à 2 sur 4
+  (barre des tâches, attendu). Android 5 : appli enfant non testable (elle demande Android 6).
 
 ## Bugs de l'appli à voir avec Paul
 
@@ -258,6 +267,9 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
 - Accueil, protection pas encore activée : « CONTRAT PARENTAL ENFANT · POUR LE PARENT », « Deux étapes, une seule fois »,
   « ÉTAPE 1 SUR 2 » « Activer la protection » (bouton), encadré « Android affiche « Paramètre restreint » ? » avec
   « Ouvrir la fiche de l'appli », « ÉTAPE 2 SUR 2 » « Relier votre téléphone ».
+- (Lanceur d'Android 6 et 7, pas l'appli) Première ouverture de l'accueil : astuce « Welcome », « Wallpapers, widgets, &
+  settings », « Touch & hold background to customize », bouton « GOT IT ». Liste des applis : bouton rond à points au
+  milieu des icônes du bas. Android 8 à 17 : liste ouverte en glissant vers le haut ; noms longs coupés (« Coloria… »).
 - Accueil une fois relié (04/12, tablette 13) : « MON CONTRAT », « Bonjour », « Vendredi · ton temps d'écran du jour »,
   cercle « Libre aujourd'hui », « Pas de limite de temps », « Demander du temps », « Lire mon contrat », « Espace parent ».
 - Écran de blocage (couvre-feu) : « C'est l'heure de dormir », « L'écran est disponible à partir de … », bouton
