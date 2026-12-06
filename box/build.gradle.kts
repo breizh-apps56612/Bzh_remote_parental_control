@@ -12,8 +12,8 @@ android {
         minSdk = 23          // Android TV 6.0+ (Freebox Pop, mini 4K, Shield, Chromecast, Sony, Philips, TCL…)
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
-        versionCode = 186
-        versionName = "1.5.2"
+        versionCode = 187
+        versionName = "1.5.3"
     }
 
     val ksFile = System.getenv("ANDROID_KEYSTORE_PATH")

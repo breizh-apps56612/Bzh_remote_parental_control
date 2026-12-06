@@ -41,6 +41,21 @@ class RulesTest {
         assertTrue(RulesEngine.evaluate(r, "YouTube", rule, ctx(used = 45 * min, bonus = 15 * min)) !is Verdict.Block)
     }
 
+    @Test fun totalBonusDuringNetflixAlsoExtendsNetflix() {
+        // Netflix 30 min par jour, 1 h de TV en tout ; le parent donne +15 min pendant que Netflix est à l'écran
+        val nf = AppRule(limitMin = 30)
+        val r = BoxRules(enabled = true, dailyTotalMin = 60, apps = mutableMapOf("nf" to nf))
+        // Pas encore à la limite de Netflix (20 min sur 30) : Netflix gagne aussi 15 min
+        assertEquals(15 * min, RulesEngine.appShareOfBonus(r, "Netflix", nf, ctx(used = 20 * min, total = 50 * min, totalBonus = 15 * min), 15 * min))
+        // Déjà au-delà (32 min, coupée) : 15 min + les 2 min de dépassement, pour avoir vraiment 15 min
+        assertEquals(17 * min, RulesEngine.appShareOfBonus(r, "Netflix", nf, ctx(used = 32 * min, total = 50 * min, totalBonus = 15 * min), 15 * min))
+        val after = ctx(used = 32 * min, total = 50 * min, bonus = 17 * min, totalBonus = 15 * min)
+        assertTrue(RulesEngine.evaluate(r, "Netflix", nf, after) !is Verdict.Block)
+        // Appli sans limite propre, ou bloquée : rien à allonger
+        assertEquals(null, RulesEngine.appShareOfBonus(r, "YouTube", null, ctx(), 15 * min))
+        assertEquals(null, RulesEngine.appShareOfBonus(r, "Jeu", AppRule(blocked = true), ctx(), 15 * min))
+    }
+
     @Test fun scheduleDaysAndHours() {
         val weekend = AppRule(days = 0x60)                       // samedi + dimanche
         val r = BoxRules(enabled = true, apps = mutableMapOf("yt" to weekend))

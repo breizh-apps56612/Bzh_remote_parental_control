@@ -330,6 +330,16 @@ object RulesEngine {
         return out
     }
 
+    /**
+     * Bonus « tout écran » accordé pendant qu'une appli limitée est à l'écran : il vaut aussi pour la limite propre de
+     * cette appli (le parent qui donne 15 min pendant Netflix autorise 15 min de Netflix), qu'elle soit déjà atteinte
+     * (dépassement compris) ou pas encore. Rien pour une appli sans limite propre ou bloquée.
+     */
+    fun appShareOfBonus(rules: BoxRules, label: String, rule: AppRule?, c: UsageContext, ms: Long): Long? {
+        grants(rules, label, rule, c, ms)[Verdict.KIND_APP]?.let { return it }
+        return if (rule != null && !rule.blocked && rule.limitMin > 0) ms else null
+    }
+
     fun grantsToLift(rules: BoxRules, label: String, rule: AppRule?, c: UsageContext, ms: Long): List<String> =
         grants(rules, label, rule, c, ms).keys.toList()
 

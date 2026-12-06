@@ -849,7 +849,8 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
                 val shown = lastBlockPkg ?: current
                 if (pkg == "*" && shown != null) {
                     val all = store.rules(); val p = profileOf(all); val rules = all.forProfile(p)
-                    RulesEngine.grants(rules, label(shown), rules.apps[shown], usage(shown, now, all, p), minutes * 60_000L)[Verdict.KIND_APP]
+                    // …et la limite propre de l'appli à l'écran s'allonge d'autant, atteinte ou pas (le bonus vaut pour elle)
+                    RulesEngine.appShareOfBonus(rules, label(shown), rules.apps[shown], usage(shown, now, all, p), minutes * 60_000L)
                         ?.let { store.addBonus(Stats.startOfDay(now), shown, it) }
                 }
                 overlays.hideBlock(); lastBlockPkg = null

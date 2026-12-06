@@ -2046,7 +2046,8 @@ class GuardService : AccessibilityService() {
             val shown = lastBlockPkg ?: current
             if (pkg == "*" && shown != null) {
                 val allRules = store.rules(); val profile = activeProfile(allRules); val rules = allRules.forProfile(profile)
-                RulesEngine.grants(rules, label(shown), rules.apps[shown], usage(shown, now, allRules, profile), minutes * 60_000L)[Verdict.KIND_APP]
+                // …et la limite propre de l'appli à l'écran s'allonge d'autant, atteinte ou pas (le bonus vaut pour elle)
+                RulesEngine.appShareOfBonus(rules, label(shown), rules.apps[shown], usage(shown, now, allRules, profile), minutes * 60_000L)
                     ?.let { store.addBonus(Stats.startOfDay(now), shown, it) }
             }
             overlays.hideBlock(); lastBlockPkg = null

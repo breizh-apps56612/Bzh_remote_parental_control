@@ -4,11 +4,11 @@
     "notes": "Correction : l'appli ne se ferme plus toute seule sur les téléphones et tablettes Android 5.0 (écran Réglages)."
   },
   "box": {
-    "versionCode": 186,
-    "notes": "Protection renforcée : les Paramètres de la TV redemandent le code parent dès qu'on revient à l'accueil."
+    "versionCode": 187,
+    "notes": "Un bonus accordé depuis le téléphone pendant qu'une appli limitée est à l'écran (Netflix, par exemple) allonge aussi la limite de cette appli : +15 min, c'est vraiment 15 min de plus sur Netflix."
   },
   "enfant": {
-    "versionCode": 9,
-    "notes": "Pendant l'heure de dormir, l'appli Téléphone n'est plus cachée par l'écran de blocage (Android 6). Quand ton parent accepte ta demande de temps, ton appli se rouvre toute seule. Le pavé « Paramètres protégés » ne reste plus affiché une fois les Paramètres fermés."
+    "versionCode": 10,
+    "notes": "Un bonus accordé par tes parents pendant une appli limitée allonge aussi le temps de cette appli."
   }
 }
