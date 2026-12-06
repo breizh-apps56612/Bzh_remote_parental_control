@@ -35,6 +35,7 @@ S = "shared/src/main/java/fr/paul/telecommande/shared/"
 CARTE = [
     # --- Le banc lui-même et la compilation : tout ---
     (r"tools/analyse/(ci-emulateurs\.sh|emu-lib\.sh|zones\.py)$", {"tout"}),
+    (r"tools/analyse/ecran(-direct\.sh|_direct\.py)$", {"socle-tv"}),   # écran en direct (appli Banc) : le socle suffit
     (r"\.github/workflows/tests\.yml$", {"tout"}),
     (r"(build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)$", {"tout"}),   # fichiers de la racine seulement
     (r"tools/analyse/test_code_parent\.py$", {"code-parent"}),

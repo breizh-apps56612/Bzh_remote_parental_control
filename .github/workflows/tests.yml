@@ -89,6 +89,10 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.zones.outputs.lots) }}
+    permissions:
+      contents: read
+      actions: read
+      statuses: write   # annonce de l'écran en direct (appli Banc)
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -102,6 +106,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Écran en direct pour l'appli Banc (tunnel temporaire, en arrière-plan, ne ralentit rien sans spectateur).
+      - name: Écran en direct (appli Banc)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIRECT_JOB: Émulateurs (${{ matrix.lot }})
+        run: nohup bash tools/analyse/ecran-direct.sh > "$RUNNER_TEMP/ecran-direct.log" 2>&1 &
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
