@@ -193,6 +193,12 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   l'enfant ; Android 17 (téléphone 0/4, tablette 2/4, pliable 0/4) — le glisser partait à 85 % de la hauteur, entre les
   icônes du bas et la barre de navigation → 2e essai depuis le milieu de l'accueil. Ordinateur Android : 0 à 2 sur 4
   (barre des tâches, attendu). Android 5 : appli enfant non testable (elle demande Android 6).
+- 2026-12-07 · **Coloriage, deuxième nuit** (veille 47637935945, lancée le 06/12 à 10 h 20 UTC, retard de GitHub) :
+  au doigt 3 fois sur 4 sur tous les téléphones et tablettes d'Android 7.0 à 16 (7.0 réglé par « GOT IT »). Restent :
+  tablette 6.0 (0/4) — « GOT IT » bien lu (1498,814 sur 2560×1600) mais écarté par mon filtre « moitié haute » : l'astuce
+  est au milieu sur tablette → on reconnaît l'astuce à son titre « Welcome » ; téléphone 6.0 (2/4, astuce fermée, liste
+  ouverte par le bouton du milieu) ; Android 17 téléphone, tablette, pliable (0/4) — ni le glisser du bas ni celui du milieu
+  n'ouvrent la liste → 3e essai, un geste vif (120 ms). Ordinateur : 0 à 2 sur 4 (attendu).
 
 ## Bugs de l'appli à voir avec Paul
 

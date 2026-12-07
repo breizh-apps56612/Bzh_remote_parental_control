@@ -156,12 +156,14 @@ def _taille():
         return 1080, 1920, 2.625
 
 
-def _mot_lu(png, mot):
+def _mot_lu(png, mot, agrandir=1):
     """Centre du MOT lu (OCR) sur la capture, pas de toute la ligne : sur un lanceur, les étiquettes d'une même rangée
     d'icônes sont lues comme une seule ligne (« Coloriage Contacts Contrat… », essai du 04/12/2026)."""
     try:
         from PIL import Image, ImageOps
         g = ImageOps.grayscale(Image.open(png))
+        if agrandir > 1:   # petit texte (bouton « GOT IT » de la tablette Android 6, nuit du 06/12) : lu sur l'image agrandie
+            g = g.resize((g.width * agrandir, g.height * agrandir))
     except Exception:
         return None
     for i, im in enumerate((g, ImageOps.invert(g), g.point(lambda v: 0 if v >= 250 else 255))):
@@ -181,7 +183,7 @@ def _mot_lu(png, mot):
             # Début du mot seulement : le lanceur coupe les noms longs (« Coloria… » sur Android 11, tests du 04/12/2026)
             if len(c) >= 12 and _plat(c[11]).strip(".…").startswith(_plat(mot)[:5]) and len(c[11].strip(".…")) >= min(5, len(mot)):
                 x, y, w, h = (int(v) for v in c[6:10])
-                return x + w // 2, y + h // 2
+                return (x + w // 2) // agrandir, (y + h // 2) // agrandir
     return None
 
 
@@ -206,9 +208,12 @@ def fermer_astuce():
     if _astuce_vue: return
     _astuce_vue = True
     png = capture("eo00-accueil-astuce")
+    # L'astuce est là si son titre se lit (« Welcome » / « Bienvenue ») ; elle est en haut sur le téléphone, au milieu sur
+    # la tablette (nuit du 06/12 : « GOT IT » lu en 1498,814 sur 2560×1600, écarté à tort par un filtre « moitié haute »)
+    if not (_mot_lu(png, "Welcome") or _mot_lu(png, "Bienvenue")): return
     for mot in ("GOT", "Compris"):   # pas « OK » : « OK Google » dans la barre de recherche de certains accueils
-        pos = _mot_lu(png, mot)
-        if pos and pos[1] < _taille()[1] * 0.5:   # bouton de l'astuce, en haut de l'écran (pas une étiquette d'icône)
+        pos = _mot_lu(png, mot) or _mot_lu(png, mot, agrandir=2)
+        if pos:
             sh("input", "tap", str(pos[0]), str(pos[1])); time.sleep(1.2)
             info("Enfant : astuce du lanceur fermée au doigt", "« %s » (capture eo00-accueil-astuce)" % mot)
             return
@@ -224,9 +229,10 @@ def ouvrir_au_doigt():
     def tiroir():
         # 1er essai : depuis le bas (Android 8 à 16) ; 2e : depuis le milieu de l'accueil (Android 17 : parti à 85 % de la
         # hauteur, le doigt tombait entre les icônes du bas et la barre de navigation, la liste ne s'ouvrait pas — nuit du 05/12)
-        depart = 0.85 if essais_tiroir[0] % 2 == 0 else 0.6
+        # 3e : un geste vif (Android 17 : ni le glisser lent du bas ni celui du milieu n'ouvraient la liste, nuit du 06/12)
+        depart, duree = ((0.85, 400), (0.6, 400), (0.7, 120))[essais_tiroir[0] % 3]
         essais_tiroir[0] += 1
-        sh("input", "swipe", str(w // 2), str(int(h * depart)), str(w // 2), str(int(h * 0.2)), "400"); time.sleep(1.5)
+        sh("input", "swipe", str(w // 2), str(int(h * depart)), str(w // 2), str(int(h * 0.2)), str(duree)); time.sleep(1.5)
     def bouton(): sh("input", "tap", str(w // 2), str(int(h - 48 * dp - 40 * dp))); time.sleep(1.5)
     def appui(x, y):
         sh("input", "tap", str(x), str(y))
@@ -245,7 +251,7 @@ def ouvrir_au_doigt():
         touche("HOME"); time.sleep(1)
     time.sleep(1)   # le lanceur finit de revenir : un glisser trop tôt n'ouvrait pas la liste (tests ciblés du 04/12)
     fermer_astuce()
-    for nom in ("accueil", "tiroir", "tiroir", "bouton"):   # le glisser vers le haut : deux essais, comme un enfant
+    for nom in ("accueil", "tiroir", "tiroir", "tiroir", "bouton"):   # le glisser vers le haut : trois façons, comme un enfant
         gestes[nom]()
         pos = _icone(nom)
         if pos and appui(*pos):
