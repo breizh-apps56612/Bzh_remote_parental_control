@@ -26,6 +26,10 @@ class HelpActivity : AppCompatActivity() {
                     "Les règles des enfants demandent une TV ou une box Android TV, comme la Freebox Player POP.", "📺"),
             Q("Ça marche quand mon téléphone est éteint ?",
                 "Oui. La TV et les appareils des enfants gardent les règles et le temps du jour eux-mêmes. Votre téléphone sert à les régler et à répondre aux demandes.", "📱"),
+            Q("Le mode simple, c'est quoi ?",
+                "Un accueil réduit à l'essentiel : une phrase dit ce qui se passe à la maison, et trois grands boutons changent avec l'activité " +
+                    "(accorder une demande, envoyer un message, donner 15 minutes…). La télécommande est en haut à gauche : tirez-la vers le bas. " +
+                    "« Voir plus » ouvre le reste des réglages. Réglages › Mode simple pour l'activer ; « Passer en mode avancé » pour revenir.", "✨"),
             Q("Et s'il y a deux parents ?",
                 "Chaque parent installe l'appli sur son téléphone et la relie à la TV ; pour accepter un nouveau téléphone, la TV demande le code parent. " +
                     "Les règles sont les mêmes pour tous ; chaque parent a son propre code parent.", "👪")
@@ -76,6 +80,7 @@ class HelpActivity : AppCompatActivity() {
 
     /** Les mots de l'appli, expliqués en une phrase. */
     private val words = listOf(
+        "Mode simple" to "L'accueil à trois grands boutons, qui changent selon ce qui se passe à la maison. Le reste est dans « Voir plus ».",
         "Contrat" to "Les règles d'écran d'un enfant : son temps par jour, son heure d'extinction, ses bonus.",
         "Bonus" to "Du temps en plus que vous accordez, avec un motif si vous voulez (« Devoirs faits »).",
         "En direct" to "Le temps d'écran de chaque enfant, envoyé chaque minute par la TV et ses appareils à votre téléphone.",

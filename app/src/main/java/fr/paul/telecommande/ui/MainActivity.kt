@@ -36,6 +36,8 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_ADD_CHILD = "add_child"
         /** Ouvrir directement le menu « Modifier / réappairer / supprimer » d'un écran (depuis Réglages). */
         const val EXTRA_EDIT = "edit_device"
+        /** Ouverte depuis le mode simple (ajouter, modifier un écran) : on y revient une fois le geste fini. */
+        const val EXTRA_FROM_SIMPLE = "from_simple"
     }
 
     private lateinit var store: DeviceStore
@@ -59,6 +61,11 @@ class MainActivity : AppCompatActivity() {
                 (it.ytScreenId.isNotBlank() && (it.ytAutoSkipAds || it.ytSkipSponsors))) }) {
             fr.paul.telecommande.service.AssistantService.start(this)
         }
+        // Mode simple choisi : l'accueil, c'est lui (le mode avancé reste ici pour ajouter ou modifier un écran)
+        if (SimpleActivity.enabled(this) && !hasAction(intent)) {
+            SimpleActivity.open(this); finish(); overridePendingTransition(0, 0); return
+        }
+        fromSimple = intent.getBooleanExtra(EXTRA_FROM_SIMPLE, false)
         handleExtras(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -72,8 +79,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (SimpleActivity.enabled(this) && !hasAction(intent)) { SimpleActivity.open(this); finish(); return }
         handleExtras(intent)
     }
+
+    private fun hasAction(i: Intent) = i.getBooleanExtra(EXTRA_ADD, false) || i.getBooleanExtra(EXTRA_ADD_CHILD, false) || i.getStringExtra(EXTRA_EDIT) != null
+
+    /** Ouverte par le mode simple : au retour (écran ajouté, télécommande fermée…), on rend la main au mode simple. */
+    private var fromSimple = false
+    private var resumedOnce = false
 
     private fun handleExtras(i: Intent) {
         if (i.getBooleanExtra(EXTRA_ADD, false)) showAddMenu()
@@ -83,6 +97,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (fromSimple && resumedOnce) { finish(); return }
+        resumedOnce = true
         refresh()
         loadStatus()
         PhoneUpdate.checkAndOffer(this)

@@ -72,6 +72,8 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
         const val HINT = "Glisser · naviguer    Toucher · OK\nRester appuyé à gauche / droite · en continu"
         /** Ouvre directement le menu Administrateur (depuis Réglages). */
         const val EXTRA_ADMIN = "admin"
+        /** Ouverte depuis la languette du mode simple : elle est descendue du haut, elle y remonte en se fermant. */
+        const val EXTRA_FROM_TOP = "from_top"
     }
 
     private lateinit var store: DeviceStore
@@ -257,6 +259,7 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
     private fun closeRemote() {
         if (isTaskRoot) startActivity(Intent(this, MainActivity::class.java))
         finish()
+        if (intent.getBooleanExtra(EXTRA_FROM_TOP, false)) overridePendingTransition(0, R.anim.remote_up_out)
     }
 
     // ---------- État et panneau contextuel ----------

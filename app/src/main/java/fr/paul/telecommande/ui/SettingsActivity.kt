@@ -82,6 +82,12 @@ class SettingsActivity : AppCompatActivity() {
         // ----- L'appli : seulement des actions (une ligne = un geste) -----
         body.addView(Ui.groupTitle(c, "L'appli"), Ui.lp(c, 26))
         val app = Ui.group(c)
+        Ui.addRow(app, Ui.switchRow(c, "✨", "Mode simple",
+            "Trois grands boutons qui suivent ce qui se passe à la maison, et la télécommande en haut à gauche.",
+            SimpleActivity.enabled(c)) { on ->
+            SimpleActivity.setEnabled(c, on)
+            if (on) { SimpleActivity.open(c); finish() }
+        })
         Ui.addRow(app, Ui.row(c, "⬇️", "Rechercher une mise à jour", null, value = BuildConfig.VERSION_NAME) { PhoneUpdate.checkAndOffer(c, force = true) })
         Ui.addRow(app, Ui.switchRow(c, "🧪", "Versions d'essai",
             "Les nouveautés le jour même, sur ce téléphone et vos écrans. Sinon, après la vérification de la nuit.",

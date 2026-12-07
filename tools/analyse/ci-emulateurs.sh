@@ -182,6 +182,39 @@ elif toucher "Réglages" "$x"; then
   timeout 20 adb -s $PH shell input keyevent KEYCODE_BACK
 else info "Réglages : onglet non atteint par le banc"; fi
 
+# ---------- 2b bis. Mode simple (Téléphone 2.8.2) : Réglages › Mode simple, trois grands boutons, « Voir plus », retour ----------
+glisser_haut() { local s w h; s=$(timeout 20 adb -s $PH shell wm size 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | tail -1); w=${s%x*}; h=${s#*x}
+  [ -n "$h" ] && timeout 20 adb -s $PH shell input swipe $((w/2)) $((h*3/4)) $((w/2)) $((h/4)) 300; sleep 2; }
+if zone menus; then
+  sleep 2; x=$(ecran)
+  if toucher "Réglages" "$x"; then
+    x=$(ecran); [[ $x == *'text="Mode simple"'* ]] || { glisser_haut; x=$(ecran); }
+    if toucher "Mode simple" "$x"; then
+      sleep 2; y=$(ecran); cap $PH 02e-telephone-mode-simple
+      if [[ $y == *"Ajouter ma TV"* && ${y^^} == *"COMMENT "*"A MARCHE"* && $y == *"Voir plus"* ]]; then
+        ok "Mode simple : trois grands boutons" "maison vide : Ajouter ma TV · Appareil d'un enfant · Comment ça marche"
+      else ko "Mode simple : trois grands boutons" "boutons attendus absents (capture 02e)"; fi
+      if toucher "Voir plus" "$y"; then
+        y=$(ecran); cap $PH 02f-telephone-mode-simple-voir-plus
+        if [[ $y == *"Mes écrans"* && ( $y == *"L&apos;appli"* || $y == *"L'appli"* ) ]]; then ok "Mode simple : « Voir plus » ouvre les tiroirs" "Mes écrans · En direct et alertes · L'appli"
+        else ko "Mode simple : « Voir plus » ouvre les tiroirs" "tiroirs absents (capture 02f)"; fi
+        toucher "L'appli" "$y"; y=$(ecran)
+        [[ $y == *"Passer en mode avancé"* ]] || { glisser_haut; y=$(ecran); }
+        if toucher "Passer en mode avancé" "$y"; then
+          y=$(ecran); cap $PH 02g-telephone-retour-mode-avance
+          if [[ ${y^^} == *"COMMENT "*"A MARCHE"* && ${y^^} == *"INSTALLEZ L"*"APPLI TV DESSUS"* ]]; then ok "Mode simple : retour au mode avancé" "accueil habituel revenu"
+          else ko "Mode simple : retour au mode avancé" "accueil avancé absent (capture 02g)"; fi
+        else ko "Mode simple : retour au mode avancé" "« Passer en mode avancé » introuvable dans L'appli"; fi
+      else ko "Mode simple : « Voir plus » ouvre les tiroirs" "« Voir plus » introuvable"; fi
+    else ko "Mode simple : trois grands boutons" "interrupteur « Mode simple » absent des Réglages"; fi
+    vivant $PH $PKG_PH || ko "Mode simple : l'appli tient" "appli arrêtée pendant le mode simple"
+    # Quoi qu'il arrive, la suite du banc repart du mode avancé (préférence remise à zéro, APK de test débogable)
+    timeout 20 adb -s $PH shell am force-stop $PKG_PH
+    timeout 20 adb -s $PH shell "run-as $PKG_PH sed -i '/simple_mode/d' shared_prefs/ui.xml" >/dev/null 2>&1
+    timeout 60 adb -s $PH shell monkey -p $PKG_PH -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4
+  else info "Mode simple : onglet Réglages non atteint par le banc"; fi
+fi
+
 # ---------- 2c. Thème sombre du téléphone (Téléphone 2.6.7 : la télécommande suit le thème) ----------
 if ! zone theme; then :
 elif timeout 20 adb -s $PH shell cmd uimode night yes >/dev/null 2>&1; then
