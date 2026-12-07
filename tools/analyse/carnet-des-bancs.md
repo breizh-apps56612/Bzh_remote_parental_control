@@ -219,6 +219,10 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   13 et 17.1, instable sur ordinateur 12L et tablette 15 ; appuis au hasard sur l'appli enfant, Android 10 (5e nuit) ;
   Paramètres TV rouverts sans code sur Android TV 8.0/8.1 ; pavés du code parent sur l'ordinateur 17.1 (préversion).
   Coloriage : suivi par la discussion de la branche veille/coloriage-lanceurs-2 (pas relu ici).
+- 2026-12-07 · Essai de la revue (veille/revue-20261207, run 47826338542) : « TV : protection en marche » vert du premier coup
+  (TV 11 et banc complet, aux deux passages), serveur TV et appairage verts ; matrice, tour et site verts. Seuls rouges : les
+  groupes connus et la famille du banc complet (même aller-retour de contrat que depuis le 02/12, bug de l'appli, sans lien
+  avec la correction). Essai lu, fusionné. La nuit prochaine dira pour Android TV 16.
 
 ## Bugs de l'appli à voir avec Paul
 
