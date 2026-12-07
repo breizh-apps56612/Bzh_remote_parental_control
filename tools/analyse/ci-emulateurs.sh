@@ -314,7 +314,26 @@ if cote_tv; then
 # ---------- 3. Sécurité du serveur de la Box (port 7363) ----------
 timeout 20 adb -s $TV forward tcp:7363 tcp:7363 >/dev/null   # 127.0.0.1:7363 ici : vu par la TV comme venant de 127.0.0.1
 timeout 20 adb -s $TV emu redir add tcp:7364:7363 >/dev/null  # 127.0.0.1:7364 ici : vu par la TV comme venant de 10.0.2.2 (un autre appareil)
-for i in $(seq 1 20); do timeout 5 bash -c '</dev/tcp/127.0.0.1/7363' 2>/dev/null && break; sleep 3; done
+# Protection de la TV vraiment en marche ? (revue du 07/12/2026) : l'attente sur 127.0.0.1:7363 ouvrait le port local
+# d'adb forward, toujours ouvert même quand l'appli n'écoute pas. Android TV 16 (veille 47810792395, deux passages) :
+# écran « Activez la protection » resté affiché, tout le serveur en « SSL EOF », « sans certificat refusée » vert à tort.
+# Même leçon que l'appli enfant le 02/12 : on regarde si l'appli écoute sur la TV (port 7363 = 1CC3, état 0A) ; sinon on
+# fait comme le parent dans Paramètres › Accessibilité : protection coupée puis remise, une fois.
+ecoute_tv() { timeout 10 adb -s $TV shell cat /proc/net/tcp6 /proc/net/tcp 2>/dev/null | grep -qiE ':1CC3 [0-9A-F:]+ 0A'; }
+pret_tv=0
+for essai in 1 2; do
+  for i in $(seq 1 20); do ecoute_tv && { pret_tv=1; break; }; sleep 3; done
+  [ $pret_tv = 1 ] && break
+  info "TV : protection pas démarrée" "coupée puis remise dans les Paramètres (capture 01b-tv-protection-arretee)"
+  cap $TV 01b-tv-protection-arretee
+  timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services null
+  sleep 2
+  timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services $PKG_TV/.GuardService
+  timeout 20 adb -s $TV shell settings put secure accessibility_enabled 1
+done
+if [ $pret_tv = 1 ]; then ok "TV : protection en marche" "l'appli écoute, elle attend le téléphone du parent"
+else ko "TV : protection en marche" "l'appli n'écoute pas après 2 activations (capture 01b) : sécurité du serveur et appairage non testés"; fi
+if [ $pret_tv = 1 ]; then
 r=$(cli nocert); [[ $r == *"refusé"* ]] && ok "Connexion sans certificat refusée" || ko "Connexion sans certificat refusée" "$r"
 r=$(cli status); [[ $r == *'"ok": false'* || $r == *"non appairé"* ]] && ok "Téléphone inconnu refusé" "${r:0:120}" || ko "Téléphone inconnu refusé" "$r"
 
@@ -467,6 +486,7 @@ fi
 r=$(FLOOD=127.0.0.1:7364 cli flood 12); [[ $r == *"BLOQUÉ"* || $r != *'"ok"'* ]] && ko "Parent servi malgré 12 connexions muettes d'un autre appareil" "$r" || ok "Parent servi malgré 12 connexions muettes d'un autre appareil"
 cli profond 5000 >/dev/null; sleep 3
 vivant $TV $PKG_TV && ok "Message JSON très imbriqué : Box toujours en marche" || ko "Message JSON très imbriqué : la Box a planté"
+fi   # pret_tv : protection en marche
 
 fi   # fin de la partie TV (sécurité, appairage, pastille, contournements)
 

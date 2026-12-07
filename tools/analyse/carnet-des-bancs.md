@@ -199,6 +199,26 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   est au milieu sur tablette → on reconnaît l'astuce à son titre « Welcome » ; téléphone 6.0 (2/4, astuce fermée, liste
   ouverte par le bouton du milieu) ; Android 17 téléphone, tablette, pliable (0/4) — ni le glisser du bas ni celui du milieu
   n'ouvrent la liste → 3e essai, un geste vif (120 ms). Ordinateur : 0 à 2 sur 4 (attendu).
+- 2026-12-07 · Revue de la veille 47810792395 (partie à 11 h 30 UTC, 9 h de retard de GitHub ; commit 4529b26, Box 1.5.5).
+  44/57 émulateurs verts, banc complet 149/149, site vert, tour vert, groupes 0/9 (en rodage, seulement les rouges connus :
+  arrêt forcé, minuit, redémarrage 27 → 60). La revue de 9 h UTC passe désormais **avant** la veille : elle s'est
+  reprogrammée à 13 h UTC. → À Paul : décaler la tâche « Revue des bancs » vers midi tant que GitHub a ce retard.
+- 2026-12-07 · **Android TV 16 : faux « SSL EOF », bug du banc** (aux deux passages ; vert les nuits d'avant, Google TV 16
+  vert cette nuit). Capture 02-tv-code-appairage : écran « Activez la protection · Une seule étape obligatoire » — le service
+  d'accessibilité de la TV n'avait pas démarré, l'appli n'écoutait pas. Comme l'appli enfant le 02/12, l'attente du banc
+  ouvrait le port local d'`adb forward` (toujours ouvert) ; « Connexion sans certificat refusée » passait à tort (toute
+  erreur compte comme un refus), puis « Téléphone inconnu refusé », l'appairage et les 12 connexions muettes en rouge.
+  → Le banc regarde si l'appli écoute vraiment sur la TV (port 7363) ; sinon protection coupée puis remise, une fois
+  (ligne INFO + capture 01b-tv-protection-arretee) ; sinon un seul rouge clair « TV : protection en marche » et les tests
+  du serveur ne tournent pas. Si la remise ne suffit pas la nuit prochaine : à voir avec Paul (Box 1.5.5 sur Android TV 16 ?).
+- 2026-12-07 · Téléphone Android 11, instable : ANR de l'appli du parent pendant les 600 appuis (« Input dispatching timed
+  out »), puis l'émulateur passe « device offline » (installation de l'appli enfant ratée). Vert à la relance : émulateur
+  à bout, pas l'appli enfant. Android TV 6.0 : « Journal TV : refus noté sans les chiffres » rouge puis vert (première fois).
+- 2026-12-07 · Rouges connus, inchangés (on n'y touche pas, voir « Bugs de l'appli ») : visite guidée et accueil vide sur
+  Android 5.0/5.1 (et ordinateur 17.0) ; « Téléphone ouvert d'ailleurs » sur Android 6 (téléphone et tablette), ordinateur
+  13 et 17.1, instable sur ordinateur 12L et tablette 15 ; appuis au hasard sur l'appli enfant, Android 10 (5e nuit) ;
+  Paramètres TV rouverts sans code sur Android TV 8.0/8.1 ; pavés du code parent sur l'ordinateur 17.1 (préversion).
+  Coloriage : suivi par la discussion de la branche veille/coloriage-lanceurs-2 (pas relu ici).
 
 ## Bugs de l'appli à voir avec Paul
 
@@ -324,3 +344,7 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
   17.1 vert au 2e passage : la fenêtre Téléphone ne vient pas toujours devant (fenêtres libres).
 - Android TV 6.0 : appairage SPAKE2 rouge puis vert le 04/12 (première fois).
 - Tablette 13 : rouges dus à l'Agenda qui plante (04/12), banc corrigé. Revient-il ? Alors deuxième rouge : s'arrêter.
+- Android TV 16 : protection pas démarrée (07/12), banc corrigé (protection remise une fois). Revient-il malgré la remise ?
+  Alors deuxième rouge : s'arrêter et voir avec Paul.
+- Téléphone Android 11 : émulateur « device offline » après un ANR pendant les 600 appuis (07/12, première fois).
+- Android TV 6.0 : « Journal TV : refus noté sans les chiffres » rouge puis vert (07/12, première fois).
