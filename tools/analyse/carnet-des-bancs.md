@@ -223,6 +223,14 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   (TV 11 et banc complet, aux deux passages), serveur TV et appairage verts ; matrice, tour et site verts. Seuls rouges : les
   groupes connus et la famille du banc complet (même aller-retour de contrat que depuis le 02/12, bug de l'appli, sans lien
   avec la correction). Essai lu, fusionné. La nuit prochaine dira pour Android TV 16.
+- 2026-12-08 · **Coloriage, troisième nuit** (veille 47810792395, commit 4529b26) : au doigt **3 fois sur 4 sur 25 téléphones
+  et tablettes** (Android 7.0 à 16). Android 6.0 : astuce « GOT IT » fermée sur le téléphone **et** la tablette, 2 sur 4
+  (avant : 0 sur la tablette) — l'ouverture pendant le couvre-feu repasse par le protocole. Tablette 16 : 2 sur 4 (3 sur 4
+  les nuits d'avant : instable). **Android 17 (téléphone 0/4, tablette 1/4, pliable 0/4) : deuxième rouge après correction
+  → arrêt.** Captures eo02 à eo05 : aucun des trois glissers (lent du bas, lent du milieu, vif) n'ouvre la liste des applis,
+  et l'accueil n'a pas de bouton « toutes les applis ». À décider avec Paul : Android 17 est une préversion ; soit « non
+  testable au doigt » tant qu'il n'est pas sorti, soit placer Coloriage sur l'accueil comme le ferait un parent
+  (appui long sur l'icône dans la liste… qu'on n'ouvre justement pas), soit lire le comportement du lanceur 17 quand il sortira.
 
 ## Bugs de l'appli à voir avec Paul
 
