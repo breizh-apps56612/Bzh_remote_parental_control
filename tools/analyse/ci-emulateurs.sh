@@ -185,6 +185,10 @@ else info "Réglages : onglet non atteint par le banc"; fi
 # ---------- 2b bis. Mode simple (Téléphone 2.8.2) : Réglages › Mode simple, trois grands boutons, « Voir plus », retour ----------
 glisser_haut() { local s w h; s=$(timeout 20 adb -s $PH shell wm size 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | tail -1); w=${s%x*}; h=${s#*x}
   [ -n "$h" ] && timeout 20 adb -s $PH shell input swipe $((w/2)) $((h*3/4)) $((w/2)) $((h/4)) 300; sleep 2; }
+chercher() { # comme un humain : faire défiler (jusqu'à 3 fois) jusqu'à voir le texte $1 ; l'écran lu est dans $y
+  local i e="${1//\'/\&apos;}"; y=$(ecran)
+  for i in 1 2 3; do [[ $y == *"text=\"$1\""* || $y == *"text=\"$e\""* ]] && return 0; glisser_haut; y=$(ecran); done
+  [[ $y == *"text=\"$1\""* || $y == *"text=\"$e\""* ]]; }
 if zone menus; then
   sleep 2; x=$(ecran)
   if toucher "Réglages" "$x"; then
@@ -196,11 +200,12 @@ if zone menus; then
       else ko "Mode simple : trois grands boutons" "boutons attendus absents (capture 02e)"; fi
       if toucher "Voir plus" "$y"; then
         y=$(ecran); cap $PH 02f-telephone-mode-simple-voir-plus
-        if [[ $y == *"Mes écrans"* && ( $y == *"L&apos;appli"* || $y == *"L'appli"* ) ]]; then ok "Mode simple : « Voir plus » ouvre les tiroirs" "Mes écrans · En direct et alertes · L'appli"
-        else ko "Mode simple : « Voir plus » ouvre les tiroirs" "tiroirs absents (capture 02f)"; fi
-        toucher "L'appli" "$y"; y=$(ecran)
-        [[ $y == *"Passer en mode avancé"* ]] || { glisser_haut; y=$(ecran); }
-        if toucher "Passer en mode avancé" "$y"; then
+        # Les tiroirs s'ajoutent sous « Voir moins » : « L'appli », le dernier, est sous le bord de l'écran (08/12/2026)
+        t=0; [[ $y == *"Mes écrans"* ]] && t=1
+        if [ $t = 1 ] && chercher "L'appli"; then ok "Mode simple : « Voir plus » ouvre les tiroirs" "Mes écrans · En direct et alertes · L'appli (en faisant défiler)"
+        else cap $PH 02f-telephone-mode-simple-tiroirs; ko "Mode simple : « Voir plus » ouvre les tiroirs" "tiroirs absents (captures 02f)"; fi
+        toucher "L'appli" "$y"; sleep 1
+        if chercher "Passer en mode avancé" && toucher "Passer en mode avancé" "$y"; then
           y=$(ecran); cap $PH 02g-telephone-retour-mode-avance
           if [[ ${y^^} == *"COMMENT "*"A MARCHE"* && ${y^^} == *"INSTALLEZ L"*"APPLI TV DESSUS"* ]]; then ok "Mode simple : retour au mode avancé" "accueil habituel revenu"
           else ko "Mode simple : retour au mode avancé" "accueil avancé absent (capture 02g)"; fi

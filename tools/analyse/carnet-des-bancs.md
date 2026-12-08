@@ -231,6 +231,14 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   et l'accueil n'a pas de bouton « toutes les applis ». À décider avec Paul : Android 17 est une préversion ; soit « non
   testable au doigt » tant qu'il n'est pas sorti, soit placer Coloriage sur l'accueil comme le ferait un parent
   (appui long sur l'icône dans la liste… qu'on n'ouvre justement pas), soit lire le comportement du lanceur 17 quand il sortira.
+- 2026-12-08 · **Revue du matin : pas de veille cette nuit** (à 9 h 13 UTC, dernière veille sur `main` : hier 16 h 25 UTC,
+  les déclenchements de GitHub arrivent avec des heures de retard). Mais **tests ciblés rouges sur `main`** (passage
+  48015846923, commit 7f79bb3, qui couvre le mode simple de f690787) : « Voir plus ouvre les tiroirs » et « retour au mode
+  avancé ». **Bug du banc** : capture 02f, les tiroirs sont bien ouverts (Mes écrans, En direct et alertes), mais « L'appli »,
+  le dernier tiroir, est sous le bord de l'écran ; le banc exigeait de le voir sans faire défiler, puis touchait un « L'appli »
+  absent de l'écran lu. Correction : `chercher` fait défiler comme un humain (jusqu'à 3 fois) avant de conclure, pour
+  « L'appli » puis « Passer en mode avancé ». Leçon : dans le mode simple, tout ce qui est sous « Voir plus » se cherche en
+  faisant défiler.
 
 ## Bugs de l'appli à voir avec Paul
 
@@ -322,6 +330,9 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
   parent (empreinte ou code), ou tapez le code ici. », chiffres, « OK », « Annuler ».
 - Message du parent : emoji, titre (« À table ! »), texte, bouton « J'arrive ! » (texte blanc sur dégradé : l'OCR le lit
   seulement en ne gardant que le blanc pur).
+- **Téléphone, mode simple** (2.8.2) : « Bonjour », trois boutons (maison vide : Ajouter ma TV · Appareil d'un enfant ·
+  Comment ça marche), « Voir plus » ↔ « Voir moins » ; tiroirs dessous (MAISON : Mes écrans, En direct et alertes… puis
+  L'appli, hors de l'écran sur 1080×1920 : faire défiler). « Passer en mode avancé » est dans le tiroir L'appli.
 
 ## À rendre humain (par le protocole aujourd'hui)
 
