@@ -135,6 +135,9 @@ def decouper(zones, tv, tel, enfant, liste):
 
 
 def main():
+    # Pas d'options : « zones.py --help » écrivait sinon un fichier nommé « --help » (commité par erreur le 09/12/2026)
+    if any(a.startswith("-") for a in sys.argv[1:]):
+        sys.exit("Usage : zones.py [fichier-sortie [fichier-resume]] < liste-des-fichiers")
     sortie = sys.argv[1] if len(sys.argv) > 1 else None
     resume = sys.argv[2] if len(sys.argv) > 2 else None
     fichiers = [l.strip() for l in sys.stdin if l.strip()]

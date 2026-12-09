@@ -38,10 +38,12 @@ jobs:
       - name: Tests du code commun + compilation
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
-          # Un seul secret à créer (ANDROID_KEYSTORE_BASE64) : la clé utilise les mots de passe standard d'une clé Android de debug.
-          ANDROID_KEYSTORE_PASSWORD: android
-          ANDROID_KEY_ALIAS: androiddebugkey
-          ANDROID_KEY_PASSWORD: android
+          # Mots de passe et alias de la clé : secrets ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+          # Tant qu'ils ne sont pas créés, on garde les anciennes valeurs (transition, à retirer ensuite).
+          # Changer le mot de passe ne change pas la clé : les mises à jour des applis installées continuent de passer.
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'android' }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'androiddebugkey' }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || 'android' }}
         run: gradle --no-daemon :shared:test :app:assembleRelease :box:assembleRelease :enfant:assembleRelease
 
       - name: Renommer les APK
