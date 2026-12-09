@@ -247,6 +247,9 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   sur main : 47810792395 (07/12, commit 4529b26). → `missive.py` écrit `veille-essai-sha` pour un essai, et le job
   « Missive » garde dans le ticket le repère de la dernière vraie veille de main. Leçon : un essai ne doit jamais compter
   comme la veille de main.
+- 2026-12-09 · Essai de la revue (veille/revue-20261209, run 48268778971) : matrice, banc complet, tour et site verts ; seuls
+  rouges, les groupes connus (redémarrage 27 → 60, minuit, arrêt forcé). Le ticket garde `veille-sha: 8c72814…` et ajoute
+  `veille-essai-sha` : la correction marche. Essai lu, fusionné : la veille de cette nuit tournera sur le nouveau commit.
 
 ## Bugs de l'appli à voir avec Paul
 
