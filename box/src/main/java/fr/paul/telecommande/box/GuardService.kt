@@ -523,6 +523,7 @@ class GuardService : android.app.Service() {
 
     /** Vérifie (4 fois par jour au plus) et propose la mise à jour seulement quand la TV est sur l'accueil. */
     private fun maybeOfferUpdate() {
+        if (true) return   // recette sans Play Protect : pas d'installation par l'appli
         val now = nowMs()
         if (now - lastUpdateCheck > 6 * 3600_000L) {
             lastUpdateCheck = now

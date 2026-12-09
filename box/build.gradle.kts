@@ -16,8 +16,8 @@ android {
         minSdk = 23          // Android TV 6.0+ (Freebox Pop, mini 4K, Shield, Chromecast, Sony, Philips, TCL…)
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
-        versionCode = 192
-        versionName = "1.6.1-recette"
+        versionCode = 193
+        versionName = "1.6.2-recette"
     }
 
     // Recette : icône orange (src/recette/res remplace le fond de l'icône et la bannière de src/main)

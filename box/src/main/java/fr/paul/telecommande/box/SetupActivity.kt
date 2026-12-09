@@ -102,35 +102,12 @@ class SetupActivity : Activity() {
             "Paramètres > Afficher par-dessus d'autres applis > Contrat parental TV > Autoriser. Sert à afficher le temps restant, l'écran « Temps écoulé » et le code parent.",
             overlayOk, if (overlayOk) null else "Autoriser") { openOverlay() }
 
-        step("↻", "Mises à jour",
-            "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?")}. L'appli vérifie toute seule chaque jour et vous propose les nouvelles versions sur l'écran d'accueil.",
-            null, "Rechercher") { startActivity(Intent(this, UpdateActivity::class.java).putExtra(UpdateActivity.EXTRA_FORCE, true)) }
-
         val phones = store.phones()
         step("3", "Appairer le téléphone du parent",
             "Sur le téléphone : appli Contrat parental > onglet Enfants > « Déjà installée : appairer ». Un code s'affichera ici. Adresse de la box : ${ip() ?: "inconnue"}",
             phones.isNotEmpty(), null, null)
 
         whoWatchesCard(store)
-
-        step("+", "Guide des programmes (facultatif)",
-            if (TvGuide.available()) "Lit la classification officielle (-10, -12, -16…) des chaînes qui publient leur grille dans Android TV." else "Non proposé par cette box.",
-            if (TvGuide.available()) TvGuide.allowed(this) else null, if (TvGuide.available() && !TvGuide.allowed(this)) "Autoriser" else null) {
-            if (android.os.Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(TvGuide.PERMISSION), 7)
-        }
-
-        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        val admin = ComponentName(this, AdminReceiver::class.java)
-        val isAdmin = dpm.isAdminActive(admin)
-        step("+", "Empêcher la désinstallation (facultatif)",
-            "Un enfant ne pourra pas supprimer l'appli sans désactiver d'abord cette option.",
-            isAdmin, if (isAdmin) null else "Activer") {
-            runCatching {
-                startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                    .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                    .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.admin_desc)))
-            }
-        }
 
         if (phones.isNotEmpty()) {
             root.addView(BoxUi.label(this, "Téléphones appairés", BoxUi.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(32) })
