@@ -26,6 +26,11 @@
 - **Signature vérifiée** : `build_site.py publier` refuse tout APK qui n'est pas signé avec la clé officielle (empreinte
   `CERTIFICAT` dans le script). Message « pas signé avec la clé officielle » = le secret `ANDROID_KEYSTORE_BASE64` manque
   ou est abîmé (Gradle a signé en silence avec une clé de debug jetable) : Paul le remet sur github.com › Settings › Secrets.
+- Mots de passe et alias de la clé : secrets `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
+  (repli sur les anciennes valeurs tant qu'ils manquent). Jamais de mot de passe en clair dans le dépôt (il est public).
+  Ne jamais recréer la clé : une autre clé empêcherait toute mise à jour des applis installées.
+- Branches : « Nettoyage des branches » supprime chaque dimanche celles déjà fusionnées dans `main` (sauf `recette/…`
+  et pull requests ouvertes). Une branche avec du travail non fusionné n'est jamais supprimée.
 
 ## Recette : même porte, site à part
 - Branches `recette/…` (aujourd'hui `recette/simple`) : APK construits avec `-Precette` (paquets `.recette`, icône orange,

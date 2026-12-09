@@ -1,0 +1,47 @@
+name: Nettoyage des branches
+
+# Supprime les branches déjà entièrement fusionnées dans main (aucun commit en plus : rien n'est perdu),
+# dont le dernier commit a plus de 3 jours. Jamais : main, recette/…, ni une branche d'une pull request ouverte.
+# Les branches avec du travail non fusionné ne sont jamais touchées.
+on:
+  schedule:
+    - cron: "41 5 * * 0"   # chaque dimanche, après la veille de nuit
+  push:
+    branches: [main]
+    paths: [".github/workflows/nettoyage-branches.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: nettoyage-branches
+  cancel-in-progress: false
+
+jobs:
+  nettoyer:
+    if: github.repository_owner == 'breizh-apps56612'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Supprimer les branches fusionnées
+        run: |
+          set -euo pipefail
+          limite=$(date -u -d '3 days ago' +%s)
+          ouvertes=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate --jq '.[].head.ref')
+          n=0
+          for b in $(gh api "repos/$REPO/branches?per_page=100" --paginate --jq '.[].name'); do
+            case "$b" in main|recette/*) continue ;; esac
+            if printf '%s\n' "$ouvertes" | grep -qxF "$b"; then continue; fi
+            enc=$(printf %s "$b" | jq -sRr @uri)
+            avance=$(gh api "repos/$REPO/compare/main...$enc" --jq .ahead_by)
+            tete=$(gh api "repos/$REPO/commits/$enc" --jq .commit.committer.date)
+            [ "$avance" = 0 ] || continue
+            [ "$(date -u -d "$tete" +%s)" -lt "$limite" ] || continue
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$b" >/dev/null && { echo "Supprimée : $b"; n=$((n+1)); }
+          done
+          echo "### Nettoyage : $n branche(s) fusionnée(s) supprimée(s)" >> "$GITHUB_STEP_SUMMARY"
