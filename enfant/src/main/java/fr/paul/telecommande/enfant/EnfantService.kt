@@ -327,12 +327,36 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
         foreground(top)
     }
 
-    /** Appli d'une fenêtre d'application à l'écran, sous nos propres fenêtres (null s'il n'y en a pas). */
-    private fun appWindowBelow(): String? = runCatching {
-        windows.asSequence()
-            .filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
-            .mapNotNull { w -> runCatching { w.root?.packageName?.toString() }.getOrNull() }
-            .firstOrNull { it != packageName && it !in SystemApps.TRANSIENT && !isIme(it) }
+    /**
+     * Appli d'une fenêtre d'application à l'écran, sous nos propres fenêtres (null s'il n'y en a pas).
+     * La plus haute d'abord (couche), et une appli d'appel, de SMS ou de réveil passe toujours avant : sur Android 6,
+     * la liste n'est pas dans l'ordre de l'écran et l'accueil, en premier, cachait l'appli Téléphone ouverte pendant
+     * le couvre-feu (veille de nuit du 09/12/2026). En secours, les statistiques d'Android (si l'accès est accordé).
+     */
+    private fun appWindowBelow(): String? {
+        val apps = runCatching {
+            windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+                .sortedByDescending { it.layer }
+                .mapNotNull { w -> runCatching { w.root?.packageName?.toString() }.getOrNull() }
+                .filter { it != packageName && it !in SystemApps.TRANSIENT && !isIme(it) }
+        }.getOrDefault(emptyList())
+        return apps.firstOrNull { it in comms } ?: recentComms() ?: apps.firstOrNull()
+    }
+
+    /** Une appli d'appel, de SMS ou de réveil passée au premier plan ces 10 dernières secondes (statistiques d'Android). */
+    private fun recentComms(): String? = runCatching {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+        val now = System.currentTimeMillis()
+        val events = usm.queryEvents(now - 10_000, now + 1_000)
+        val e = android.app.usage.UsageEvents.Event()
+        var last: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            @Suppress("DEPRECATION") val fg = e.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND
+            val p = e.packageName
+            if (fg && p != null && p != packageName && p !in SystemApps.TRANSIENT && !isIme(p)) last = p
+        }
+        last?.takeIf { it in comms }
     }.getOrNull()
 
     private fun foreground(pkg: String) {

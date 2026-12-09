@@ -221,6 +221,45 @@ class GuardService : AccessibilityService() {
         BoxLog.log("CODE", "Paramètres quittés (${label(autre)} passé au premier plan, vu dans les statistiques d'Android) : de nouveau protégés")
         evaluate()
     }
+    /** Bon code parent : Paramètres libres 5 min au plus, tant qu'ils restent à l'écran (surveillés chaque seconde). */
+    private fun unlockSettings() {
+        settingsUnlockedUntil = nowMs() + 5 * 60_000; settingsUnlockedWall = System.currentTimeMillis()
+        settingsMisses = 0
+        main.removeCallbacks(settingsWatch); main.postDelayed(settingsWatch, 1_000)
+    }
+
+    private var settingsMisses = 0
+    private val settingsWatch = object : Runnable {
+        override fun run() {
+            if (settingsUnlockedUntil <= 0L) return
+            relockIfSettingsGone()
+            if (settingsUnlockedUntil > 0L) main.postDelayed(this, 1_000)
+        }
+    }
+
+    /**
+     * Paramètres déverrouillés, mais plus aucune de leurs fenêtres à l'écran (deux lectures de suite, une seconde
+     * d'écart) : ils se reverrouillent. Android TV 8.0 et 8.1 ne signalent le retour à l'accueil ni par un événement,
+     * ni par la touche Accueil, ni dans les statistiques : les Paramètres rouverts restaient libres (veille du 09/12/2026).
+     * La liste des fenêtres, elle, dit ce qui est vraiment à l'écran.
+     */
+    private fun relockIfSettingsGone() {
+        if (settingsUnlockedUntil <= 0L || (::overlays.isInitialized && overlays.pinVisible)) { settingsMisses = 0; return }
+        val ws = runCatching { windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } }.getOrNull()
+        if (ws.isNullOrEmpty()) return   // rien de lisible : on ne conclut pas
+        val pkgs = ws.mapNotNull { w -> runCatching { w.root?.packageName?.toString() }.getOrNull() }
+            .ifEmpty { listOfNotNull(runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()) }
+        if (pkgs.isEmpty()) return   // fenêtres illisibles : on ne conclut pas
+        if (pkgs.any { ProtectedApps.isSettings(it) || ProtectedApps.isInstaller(it) || it == packageName }) { settingsMisses = 0; return }
+        if (++settingsMisses < 2) return
+        settingsUnlockedUntil = 0L; settingsUnlockedWall = 0L; settingsMisses = 0
+        val vu = pkgs.firstOrNull()?.let { label(it) } ?: "une autre fenêtre"
+        BoxLog.log("CODE", "Paramètres plus à l'écran ($vu) : de nouveau protégés")
+        // Les Paramètres ne sont plus « l'appli à l'écran » : rouverts, ils redemandent le code (sans pavé sur l'accueil)
+        val autre = pkgs.firstOrNull { it !in TRANSIENT && !isIme(it) }
+        if (autre != null) foreground(autre, null) else current = null
+    }
+
     /** Premier plan relu juste après un changement de fenêtres (250 ms, les fenêtres ont fini de bouger). */
     private fun verifySoon() { main.removeCallbacks(verifyLater); main.postDelayed(verifyLater, 250) }
 
@@ -1597,7 +1636,7 @@ class GuardService : AccessibilityService() {
         if (!rules.protectSettings || !store.hasPin() || now < settingsUnlockedUntil || overlays.pinVisible) return
         val title = if (ProtectedApps.isInstaller(pkg)) "Installer ou supprimer une appli" else "Paramètres protégés"
         overlays.showPinPadEx(title, ::pinError,
-            onSuccess = { settingsUnlockedUntil = nowMs() + 5 * 60_000; settingsUnlockedWall = System.currentTimeMillis() },
+            onSuccess = { unlockSettings() },
             onCancel = { act(GLOBAL_ACTION_BACK, "$title : code parent annulé"); act(GLOBAL_ACTION_HOME, "$title : code parent annulé") })
     }
 
@@ -1653,7 +1692,7 @@ class GuardService : AccessibilityService() {
         BoxLog.log("DÉCISION", "Fiche ou désinstallation de l'appli TV ouverte (${label(p)}) : code parent demandé, quel que soit le profil")
         addDiagOnce("own_info", "Quelqu'un a ouvert la fiche de l'appli TV (forcer l'arrêt, désinstaller)")
         overlays.showPinPadEx("Protéger l'appli TV", ::pinError,
-            onSuccess = { settingsUnlockedUntil = nowMs() + 5 * 60_000; settingsUnlockedWall = System.currentTimeMillis() },
+            onSuccess = { unlockSettings() },
             onCancel = { act(GLOBAL_ACTION_BACK, "Appli TV protégée : code parent annulé"); act(GLOBAL_ACTION_HOME, "Appli TV protégée : code parent annulé") })
     }
 

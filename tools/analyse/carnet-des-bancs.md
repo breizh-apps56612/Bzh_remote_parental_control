@@ -250,6 +250,17 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
 - 2026-12-09 · Essai de la revue (veille/revue-20261209, run 48268778971) : matrice, banc complet, tour et site verts ; seuls
   rouges, les groupes connus (redémarrage 27 → 60, minuit, arrêt forcé). Le ticket garde `veille-sha: 8c72814…` et ajoute
   `veille-essai-sha` : la correction marche. Essai lu, fusionné : la veille de cette nuit tournera sur le nouveau commit.
+- 2026-12-09 (soir) · Les quatre rouges bloquants traités à la demande de Paul (Box 1.5.6, Enfant 1.1.4) :
+  - Appli Téléphone recouverte, Android 6 : `appWindowBelow` prenait la première fenêtre de la liste (l'accueil,
+    « appli com.android.launcher3 ») ; elle prend la plus haute, une appli d'appel / SMS / réveil d'abord, et en secours
+    les statistiques d'Android. Bug de l'appli.
+  - Paramètres TV rouverts sans code, Android TV 8.0/8.1 : surveillés chaque seconde tant qu'ils sont déverrouillés ;
+    plus aucune de leurs fenêtres à l'écran deux fois de suite → reverrouillés. Bug de l'appli.
+  - Visite guidée et accueil vide, Android 5.0/5.1 : bug du banc (dump uiautomator vide). `ecran()` lit alors une
+    capture par OCR (`ecran_ocr.py`, écrite comme un écran uiautomator) : réponse « capture + OCR » à la question du 02/12.
+  - 150 appuis sur l'appli enfant, Android 10 : émulateur (fenêtre sans entrée, aussi sur l'appli du parent, SurfaceFlinger
+    « No local sync point found »). Appuis refaits une fois après retour à l'accueil, autre graine. Si le 2e essai bloque
+    aussi : rouge, à voir sur un vrai Android 10.
 
 ## Bugs de l'appli à voir avec Paul
 

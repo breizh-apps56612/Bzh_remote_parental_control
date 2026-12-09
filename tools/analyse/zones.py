@@ -43,6 +43,7 @@ CARTE = [
     (r"tools/analyse/test_contournement\.py$", {"protection"}),
     (r"tools/analyse/boxcli\.py$", {"socle-tv", "code-parent", "multi", "activite", "enfant"}),
     (r"tools/analyse/lire_code\.py$", {"socle-tv", "multi", "enfant"}),   # lecture du code d'appairage sur les captures
+    (r"tools/analyse/ecran_ocr\.py$", {"menus"}),   # écran du téléphone lu par OCR quand uiautomator ne rend rien (Android 5)
     (r"tools/analyse/test_enfant\.py$", {"enfant"}),
     (r"tools/analyse/test_famille\.py$", {"famille"}),
     (r"tools/analyse/site_navigateurs\.py$", {"site"}),

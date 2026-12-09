@@ -140,6 +140,15 @@ partie_telephone() {
 ecran() { timeout 30 adb -s $PH shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   local x; x=$(timeout 20 adb -s $PH exec-out cat /sdcard/ui.xml 2>/dev/null)
   [[ $x == *"<node"* ]] || x=$(timeout 20 adb -s $PH shell cat /sdcard/ui.xml 2>/dev/null | tr -d '\r')   # Android 5 : exec-out peu fiable
+  # Android 5.0/5.1 : le dump revient vide sur la visite guidée (veilles du 02 au 09/12/2026, la capture la montre bien).
+  # On lit alors l'écran comme un humain : capture + OCR, écrite comme un écran uiautomator (ecran_ocr.py).
+  if [[ $x != *"<node"* ]]; then
+    local f=0; while ! command -v tesseract >/dev/null && [ $f -lt 45 ]; do sleep 2; f=$((f + 1)); done   # OCR installé en arrière-plan
+    timeout 20 adb -s $PH shell screencap -p /sdcard/ecran.png >/dev/null 2>&1
+    timeout 20 adb -s $PH pull /sdcard/ecran.png "$OUT/ecran-ocr.png" >/dev/null 2>&1
+    [ -s "$OUT/ecran-ocr.png" ] && x=$(timeout 150 python3 -I "$HERE/ecran_ocr.py" "$OUT/ecran-ocr.png" 2>/dev/null)
+    [[ $x == *"<node"* ]] && info "Écran du téléphone lu par OCR" "uiautomator n'a rien rendu (capture lue comme un humain)" >&2
+  fi
   printf '%s' "$x"; }
 toucher() { # toucher l'élément dont le texte est exactement $1 (dans le dernier écran lu, $2)
   local b; b=$(printf '%s' "$2" | python3 -c 'import sys,re,html
@@ -325,9 +334,22 @@ grep -qE '^(OK|KO)\|' <<< "$sortie" || ko "Tests de l'appli enfant" "le script n
 m=$OUT/journaux/monkey-enfant.txt
 timeout 240 adb -s $PH shell monkey -p $PKG_EN -s 4242 --throttle 150 --pct-syskeys 0 --pct-appswitch 0 \
   --ignore-crashes --ignore-timeouts --ignore-security-exceptions -v 150 > "$m" 2>&1
+# Android 10 (émulateur) : la fenêtre relancée par-dessus elle-même reste sans entrée (« no registered input channel »,
+# « No local sync point found » dans SurfaceFlinger), et plus aucun appui n'arrive ; le même message touche l'appli du
+# parent sur le même émulateur (veilles du 02 au 09/12/2026). Sans plantage ni ANR : on revient à l'accueil, on rouvre
+# l'appli comme l'enfant et on refait les appuis une fois (autre graine), sans relance de l'appli sur elle-même.
+relance_en=""; graine_en=4242
+if ! grep -qE "(CRASH|NOT RESPONDING): fr\.paul|ANR in fr\.paul|Monkey finished" "$m" && grep -q "Injection Failed" "$m"; then
+  mv "$m" "${m%.txt}-1.txt"
+  timeout 20 adb -s $PH shell input keyevent KEYCODE_HOME; sleep 3
+  timeout 60 adb -s $PH shell monkey -p $PKG_EN -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4
+  timeout 240 adb -s $PH shell monkey -p $PKG_EN -s 4243 --throttle 150 --pct-syskeys 0 --pct-appswitch 0 \
+    --ignore-crashes --ignore-timeouts --ignore-security-exceptions -v 150 > "$m" 2>&1
+  graine_en=4243; relance_en=" (refaits une fois : appuis bloqués au 1er essai, voir monkey-enfant-1.txt)"
+fi
 if grep -qE "(CRASH|NOT RESPONDING): fr\.paul|ANR in fr\.paul" "$m"; then ko "150 appuis au hasard sur l'appli enfant" "$(grep -m2 -oE "(CRASH|NOT RESPONDING): fr\.paul[^ ]*|Reason: .*" "$m" | tr '\n' ' ' | cut -c1-160) — voir journaux/monkey-enfant.txt"
 elif ! grep -q "Monkey finished" "$m"; then ko "150 appuis au hasard sur l'appli enfant" "interrompus avant la fin : voir journaux/monkey-enfant.txt"
-else ok "150 appuis au hasard sur l'appli enfant" "graine 4242"; fi
+else ok "150 appuis au hasard sur l'appli enfant" "graine $graine_en$relance_en"; fi
 sleep 2; cap $PH e10-enfant-fin
 vivant $PH $PKG_EN && ok "Appli enfant toujours en marche" || ko "Appli enfant toujours en marche" "arrêtée après les appuis au hasard"
 }   # fin de la partie enfant
