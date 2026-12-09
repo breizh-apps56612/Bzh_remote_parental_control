@@ -144,22 +144,18 @@ object AdminMenu {
                 Triple("🎬", "Lecture des programmes", "Ce que la TV sait lire des films et séries"),
                 Triple("🛡️", "Toutes les règles", "Profils, applis, horaires, programmes"),
                 Triple("✨", "Assistant pas à pas", null),
-                Triple("🏠", "Ma maison : toutes les TV", null),
                 actions = listOf(
                     { BoxActions.diagnostics(a, device) },
                     { BoxActions.programReport(a, device) },
                     { a.startActivity(Intent(a, BoxRulesActivity::class.java).putExtra(BoxRulesActivity.EXTRA_ID, device.id)) },
-                    { a.startActivity(Intent(a, RulesWizardActivity::class.java).putExtra(RulesWizardActivity.EXTRA_ID, device.id)) },
-                    { a.startActivity(Intent(a, HomeOverviewActivity::class.java)) }
+                    { a.startActivity(Intent(a, RulesWizardActivity::class.java).putExtra(RulesWizardActivity.EXTRA_ID, device.id)) }
                 )
             )
         } else if (device != null && device.isSmartBox) {
             section("Box de ${device.name}")
             group(
-                Triple("📊", "Temps d'écran (suivi du téléphone)", null),
                 Triple("📦", "Installer l'appli TV", null),
                 actions = listOf(
-                    { a.startActivity(Intent(a, StatsActivity::class.java).putExtra(StatsActivity.EXTRA_ID, device.id)) },
                     { a.startActivity(Intent(a, InstallBoxActivity::class.java).putExtra(InstallBoxActivity.EXTRA_ID, device.id)) }
                 )
             )

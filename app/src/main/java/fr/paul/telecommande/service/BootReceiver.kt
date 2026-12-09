@@ -4,16 +4,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import fr.paul.telecommande.core.DeviceStore
-import fr.paul.telecommande.core.ParentalStore
 
-/** Relance le suivi / contrôle parental après un redémarrage du téléphone. */
+/** Relance le lien avec les écrans protégés (direct, demandes) après un redémarrage du téléphone. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        val parental = ParentalStore(context)
-        val needed = DeviceStore(context).all().any {
-            it.hasBoxApp || it.isSmartBox && (it.monitorEnabled || parental.rules(it.id).enabled)
-        }
-        if (needed) AssistantService.start(context)
+        if (DeviceStore(context).all().any { it.hasBoxApp }) AssistantService.start(context)
     }
 }

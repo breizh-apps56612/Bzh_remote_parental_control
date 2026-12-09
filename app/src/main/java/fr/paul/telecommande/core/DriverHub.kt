@@ -42,7 +42,7 @@ object DriverHub {
     /** Ferme la connexion d'un appareil si plus rien ne s'en sert. */
     @Synchronized
     fun release(id: String) {
-        if (sleepJobs[id]?.isActive == true || TvMonitor.isWatching(id)) return
+        if (sleepJobs[id]?.isActive == true) return
         drivers.remove(id)?.close()
     }
 
@@ -68,7 +68,7 @@ object DriverHub {
         _sleepAt.update { it - id }
     }
 
-    fun hasBackgroundWork(links: Boolean = true): Boolean = _sleepAt.value.isNotEmpty() || TvMonitor.active() || (links && BoxLink.active())
+    fun hasBackgroundWork(links: Boolean = true): Boolean = _sleepAt.value.isNotEmpty() || (links && BoxLink.active())
 
     fun androidTv(context: Context, device: Device): AndroidTvDriver? = driver(context, device) as? AndroidTvDriver
 

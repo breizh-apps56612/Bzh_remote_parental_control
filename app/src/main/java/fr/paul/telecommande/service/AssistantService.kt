@@ -17,7 +17,6 @@ import fr.paul.telecommande.R
 import fr.paul.telecommande.core.DeviceStore
 import fr.paul.telecommande.core.DriverHub
 import fr.paul.telecommande.core.ParentalStore
-import fr.paul.telecommande.core.TvMonitor
 import fr.paul.telecommande.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,10 +46,9 @@ class AssistantService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            if (TvMonitor.active()) return START_STICKY   // le suivi parental ne s'arrête que depuis l'appli (code PIN)
             stopSelf(); return START_NOT_STICKY
         }
-        TvMonitor.sync(this)   // relance aussi les liens avec les applis Box
+        fr.paul.telecommande.core.BoxLink.sync(this)   // relance les liens avec les écrans protégés
         if (ticker?.isActive != true) ticker = scope.launch {
             while (isActive) {
                 val live = fr.paul.telecommande.core.LiveMinutes.notifEnabled(this@AssistantService)
@@ -58,7 +56,6 @@ class AssistantService : Service() {
                 if (!DriverHub.hasBackgroundWork(links = live)) { stopSelf(); break }
                 val sleep = DriverHub.sleepAt.value.values.minOrNull()
                 val parts = mutableListOf<String>()
-                if (TvMonitor.active()) parts += "Suivi du temps d'écran actif"
                 val direct = if (live) fr.paul.telecommande.core.LiveMinutes.line(this@AssistantService) else null
                 if (direct != null) parts.add(0, direct)
                 else if (fr.paul.telecommande.core.BoxLink.active()) parts += "Relié à l'appli TV"

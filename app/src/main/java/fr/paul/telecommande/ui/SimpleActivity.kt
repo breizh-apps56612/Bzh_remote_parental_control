@@ -39,14 +39,10 @@ import org.json.JSONObject
  * le défilement n'est jamais gêné. Puis le grand titre, une ligne d'état (avatar, phrase, jauge), trois boutons qui
  * changent avec l'activité (un large, le geste conseillé, et deux carrés ; décision dans [SimpleMode]), et « Voir plus »
  * qui ouvre les tiroirs (Enfants, Activité, Mes écrans, En direct et alertes, L'appli), dépliables sur place.
- * Le mode avancé, c'est l'appli habituelle (MainActivity et ses onglets).
+ * C'est l'unique accueil de l'appli (recette épurée) : MainActivity ne sert plus qu'à « Mes écrans ».
  */
 class SimpleActivity : AppCompatActivity() {
     companion object {
-        private const val PREFS = "ui"
-        private const val KEY = "simple_mode"
-        fun enabled(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
-        fun setEnabled(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
         fun open(c: Context) = c.startActivity(Intent(c, SimpleActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
@@ -78,15 +74,15 @@ class SimpleActivity : AppCompatActivity() {
         root.addView(curtain, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         // Suivi des écrans (comme l'accueil avancé) : le direct et les demandes arrivent par le lien
-        val parental = ParentalStore(this)
-        if (store.all().any { it.hasBoxApp || it.isSmartBox && (it.monitorEnabled || parental.rules(it.id).enabled) })
-            fr.paul.telecommande.service.AssistantService.start(this)
+        if (store.all().any { it.hasBoxApp }) fr.paul.telecommande.service.AssistantService.start(this)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { LiveMinutes.reports.collect { render() } }
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { loadStatus(); delay(30_000) } }
         }
+        // Première ouverture : la visite guidée (« Passer » possible)
+        window.decorView.post { Tour.show(this) }
     }
 
     override fun onResume() {
@@ -477,7 +473,7 @@ class SimpleActivity : AppCompatActivity() {
                 box.addView(Ui.switchRow(this, "⏳", label, null, LiveMinutes.alertEnabled(this, a)) { on -> LiveMinutes.setAlertEnabled(this, a, on) })
             }
         }
-        drawer(g, "app", "⚙️", "L'appli", "Mode simple") { box ->
+        drawer(g, "app", "⚙️", "L'appli", fr.paul.telecommande.BuildConfig.VERSION_NAME) { box ->
             box.addView(link(if (ps.hasPin) "Changer le code parent" else "Créer le code parent") {
                 if (ps.hasPin) Ui.requirePin(this, "Code actuel, pour en choisir un nouveau.") { Ui.createPin(this) { render() } }
                 else Ui.createPin(this) { render() }
@@ -490,12 +486,7 @@ class SimpleActivity : AppCompatActivity() {
             })
             box.addView(link("Rechercher une mise à jour", fr.paul.telecommande.BuildConfig.VERSION_NAME) { PhoneUpdate.checkAndOffer(this, force = true) })
             box.addView(link("Comment ça marche") { startActivity(Intent(this, HelpActivity::class.java)) })
-            box.addView(link("Tous les réglages") { startActivity(Intent(this, SettingsActivity::class.java)) })
-            box.addView(link("Passer en mode avancé") {
-                setEnabled(this, false)
-                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
-                finish()
-            })
+            box.addView(link("Revoir la visite guidée") { Tour.show(this, force = true) })
         }
         body.addView(g, Ui.lp(this, 6))
         body.addView(Ui.text(this, "🔒 Vos données restent chez vous : aucun compte, aucun serveur.", 12.5f, muted = true)

@@ -9,7 +9,6 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import fr.paul.telecommande.R
-import fr.paul.telecommande.ui.StatsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -414,7 +413,7 @@ object BoxLink {
             Intent(ctx, RequestReceiver::class.java).putExtra("device", d.id).putExtra("rid", rid)
                 .putExtra("accept", accept).putExtra("minutes", minutes),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val open = PendingIntent.getActivity(ctx, nid(rid), Intent(ctx, StatsActivity::class.java).putExtra(StatsActivity.EXTRA_ID, d.id),
+        val open = PendingIntent.getActivity(ctx, nid(rid), Intent(ctx, fr.paul.telecommande.ui.SimpleActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val what = when (ev.optString("kind")) {
             "total" -> "du ${d.words.temps} en plus"
