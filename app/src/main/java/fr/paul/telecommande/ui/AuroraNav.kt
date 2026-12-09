@@ -107,6 +107,9 @@ object AuroraNav {
     /** Réglages : l'accueil, dont les tiroirs portent les réglages (gardé pour les anciens appels). */
     fun settings(a: Activity) = open(a, Tab.SETTINGS)
 
+    /** Marge en bas des listes. */
+    fun bottomSpace(c: Context) = Ui.dp(c, 32)
+
     /** Espace en bas d'une liste. */
     fun spacer(c: Context) = View(c).apply { layoutParams = ViewGroup.LayoutParams(1, bottomSpace(c)) }
 }
