@@ -200,11 +200,17 @@ try:
             # Android 11 et + : « La protection est arrêtée » + marche à suivre. Android 7 relance le service puis le coupe
             # lui-même proprement : l'écran dit alors « Activez la protection » (et le parent a reçu « protection désactivée »).
             # Dans tous les cas, jamais « La TV est protégée » quand la protection ne tourne pas.
+            # TV 1.6.0 (sans accessibilité) : rouvrir l'appli relance elle-même la protection (service au premier plan).
+            # « La TV est protégée » n'est juste que si la protection répond vraiment.
             arretee = "protection est arrêtée" in xml and "redémarrez la TV" in xml
             a_activer = "Activez la protection" in xml
-            ok = (arretee or a_activer) and "La TV est protégée" not in xml
-            ligne("OK" if ok else "KO", "Après un arrêt forcé : l'appli TV dit que la protection ne tourne plus",
-                  ("« La protection est arrêtée », « redémarrez la TV »" if arretee else "« Activez la protection »") if ok else "message absent (capture 11)")
+            protegee = "La TV est protégée" in xml
+            relancee = protegee and attendre_box(15) is not None
+            ok = relancee or ((arretee or a_activer) and not protegee)
+            ligne("OK" if ok else "KO", "Après un arrêt forcé : l'appli TV rouverte dit la vérité sur la protection",
+                  "protection relancée en rouvrant l'appli" if relancee else
+                  ("« La protection est arrêtée », « redémarrez la TV »" if arretee else "« Activez la protection »") if ok else
+                  ("« La TV est protégée » alors qu'elle ne répond pas (capture 11)" if protegee else "message absent (capture 11)"))
             ok = remettre_protection()
             ligne("OK" if ok else "KO", "Après un arrêt forcé : protection de retour", "par " + restauree_par if ok else "Box injoignable")
             if ok:

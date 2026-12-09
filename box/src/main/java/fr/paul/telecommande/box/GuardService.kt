@@ -1218,6 +1218,10 @@ class GuardService : android.app.Service() {
             return
         }
         if (pkg == null) { overlays.hideTimer(); return }
+        // Paramètres et installation : code parent dès qu'il existe, quels que soient les règles et le profil (Parents
+        // compris). Sans accessibilité (TV 1.6.0), la TV ne lit plus l'écran : elle ne sait plus reconnaître la fiche de
+        // l'appli TV (forcer l'arrêt, désinstaller) parmi les Paramètres, alors tous les Paramètres sont protégés.
+        if (isProtected(pkg)) { protectSettings(now, pkg); return }
         // Test des programmes : aussi sans règles actives (profil Parents, contrôle désactivé) — il ne bloque rien
         // Lecture des programmes en arrière-plan, même sans règles (profil Parents…) : apprentissage et historique, sans blocage
         val diagOnly = { if (pkg !in exempt) programCheck(pkg, BoxRules(), null, Stats.startOfDay(now)) }
@@ -1235,7 +1239,6 @@ class GuardService : android.app.Service() {
         }
         lastActive = activeNow
 
-        if (isProtected(pkg)) { protectSettings(rules, now, pkg); return }
         if (ProtectedApps.isInstaller(pkg)) return
         // Contournement : l'écran de blocage est affiché mais une vidéo continue en fond (lecture en arrière-plan, image dans l'image…)
         if (overlays.blockVisible && audioPlaying()) { pauseMedia(); addDiagOnce("bypass", "Lecture en fond pendant un blocage : mise en pause") }
@@ -1738,8 +1741,8 @@ class GuardService : android.app.Service() {
         return fr.paul.telecommande.shared.PinThrottle.message(r)
     }
 
-    private fun protectSettings(rules: BoxRules, now: Long, pkg: String) {
-        if (!rules.protectSettings || !store.hasPin() || now < settingsUnlockedUntil || overlays.pinVisible) return
+    private fun protectSettings(now: Long, pkg: String) {
+        if (!store.hasPin() || now < settingsUnlockedUntil || overlays.pinVisible) return
         val title = if (ProtectedApps.isInstaller(pkg)) "Installer ou supprimer une appli" else "Paramètres protégés"
         overlays.showPinPadEx(title, ::pinError,
             onSuccess = { unlockSettings() },

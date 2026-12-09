@@ -4,8 +4,8 @@
     "notes": "Recette « épurée », étape 3 : le design « Verre » (nuit bleue, cartes de verre, police Inter, curseurs en tubes de verre), avec la disposition simple : un seul accueil, trois grands boutons, « Voir plus »."
   },
   "box": {
-    "versionCode": 191,
-    "notes": "Installation sans blocage de Play Protect : l'appli TV n'utilise plus l'accessibilité. Deux autorisations à la place, guidées à l'écran : « Accès aux données d'utilisation » (savoir quelle appli est ouverte) et « Afficher par-dessus d'autres applis » (écran « Temps écoulé », code parent). Ce qui disparaît pour l'instant : la souris et la saisie de texte depuis le téléphone, la lecture de la classification affichée à l'écran et le titre en cours."
+    "versionCode": 192,
+    "notes": "Installation sans blocage de Play Protect : l'appli TV n'utilise plus l'accessibilité. Deux autorisations à la place, guidées à l'écran : « Accès aux données d'utilisation » (savoir quelle appli est ouverte) et « Afficher par-dessus d'autres applis » (écran « Temps écoulé », code parent). Ce qui disparaît pour l'instant : la souris et la saisie de texte depuis le téléphone, la lecture de la classification affichée à l'écran et le titre en cours. Les Paramètres de la TV demandent toujours le code parent dès qu'il existe, quel que soit le profil (la fiche de l'appli TV ne peut plus être reconnue seule)."
   },
   "enfant": {
     "versionCode": 11,
