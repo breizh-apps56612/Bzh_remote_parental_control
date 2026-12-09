@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 220,
-    "notes": "Recette « épurée », étape 2 : un seul accueil, le mode simple (trois grands boutons, la télécommande en haut à gauche, « Voir plus » pour le reste). Plus de mode avancé ni de barre d'onglets ; « Mes écrans » pour ajouter ou modifier une TV. Retiré : l'ancien suivi par le téléphone des TV sans appli TV."
+    "versionCode": 221,
+    "notes": "Recette « épurée », étape 3 : le design « Verre » (nuit bleue, cartes de verre, police Inter, curseurs en tubes de verre), avec la disposition simple : un seul accueil, trois grands boutons, « Voir plus »."
   },
   "box": {
     "versionCode": 190,

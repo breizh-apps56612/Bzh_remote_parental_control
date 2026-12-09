@@ -2,7 +2,6 @@ package fr.paul.telecommande.ui
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
@@ -23,14 +22,16 @@ object Ui {
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
     fun color(c: Context, id: Int) = ContextCompat.getColor(c, id)
 
-    /** Polices (style Aurora) : titres en Sora, textes courants dans la police du téléphone. */
+    /** Polices (recette « Verre ») : Inter partout, titres en Inter ExtraBold, intitulés en Inter SemiBold. */
     var bold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
         private set
-    val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    var medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        private set
 
-    /** Charge la police des titres (Sora, incluse dans l'appli). Appelé au démarrage par [fr.paul.telecommande.App]. */
+    /** Charge les polices Inter (incluses dans l'appli). Appelé au démarrage par [fr.paul.telecommande.App]. */
     fun init(c: Context) {
-        runCatching { androidx.core.content.res.ResourcesCompat.getFont(c, R.font.sora_semibold) }.getOrNull()?.let { bold = it }
+        runCatching { androidx.core.content.res.ResourcesCompat.getFont(c, R.font.inter_extrabold) }.getOrNull()?.let { bold = it }
+        runCatching { androidx.core.content.res.ResourcesCompat.getFont(c, R.font.inter_semibold) }.getOrNull()?.let { medium = it }
     }
 
     fun title(c: Context, text: String, size: Float = 30f) = TextView(c).apply {
@@ -59,10 +60,10 @@ object Ui {
     fun lp(c: Context, topDp: Int = 12) = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         .apply { topMargin = dp(c, topDp) }
 
-    /** Bouton : principal = pilule pleine couleur encre ; secondaire = pilule blanche cerclée. */
+    /** Bouton : principal = pilule blanche, texte nuit ; secondaire = pilule de verre cerclée. */
     fun button(c: Context, label: String, primary: Boolean = false, action: () -> Unit) = TextView(c).apply {
         text = label; gravity = Gravity.CENTER; textSize = 15f; typeface = medium; letterSpacing = 0.01f
-        setTextColor(if (primary) Color.WHITE else color(c, R.color.ink))
+        setTextColor(color(c, if (primary) R.color.on_primary else R.color.ink))
         setBackgroundResource(if (primary) R.drawable.bg_chip_on else R.drawable.bg_chip)
         minHeight = dp(c, 52); setPadding(dp(c, 20), 0, dp(c, 20), 0)
         if (primary && android.os.Build.VERSION.SDK_INT >= 21) { elevation = dp(c, 3).toFloat(); stateListAnimator = null }
@@ -201,7 +202,7 @@ object Ui {
         setPadding(dp(c, 10), 0, dp(c, 10), 0)
         val glyph = Glyphs.of(emoji)
         if (glyph != null) addView(android.widget.ImageView(c).apply {
-            setImageResource(glyph); imageTintList = android.content.res.ColorStateList.valueOf(if (primary) Color.WHITE else color(c, R.color.ink))
+            setImageResource(glyph); imageTintList = android.content.res.ColorStateList.valueOf(color(c, if (primary) R.color.on_primary else R.color.ink))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)).apply { marginEnd = dp(c, 10) })
         else addView(TextView(c).apply { text = emoji; textSize = 19f; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
@@ -209,7 +210,7 @@ object Ui {
         addView(TextView(c).apply {
             text = label; textSize = 14.5f; typeface = medium; maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setTextColor(if (primary) Color.WHITE else color(c, R.color.ink))
+            setTextColor(color(c, if (primary) R.color.on_primary else R.color.ink))
         })
         contentDescription = label
         isClickable = true; isFocusable = true
@@ -234,7 +235,7 @@ object Ui {
             val on = i == selected
             addView(TextView(c).apply {
                 text = o; gravity = Gravity.CENTER; textSize = 13.5f; typeface = medium; maxLines = 1
-                setTextColor(if (on) Color.WHITE else color(c, R.color.muted))
+                setTextColor(color(c, if (on) R.color.on_primary else R.color.muted))
                 if (on) setBackgroundResource(R.drawable.bg_chip_on)
                 isClickable = true; isFocusable = true
                 contentDescription = o + if (on) ", sélectionné" else ""
@@ -257,13 +258,12 @@ object Ui {
 
     /** Icônes de barre d'état sombres en thème clair, claires en thème sombre. */
     fun systemBars(a: Activity) {
-        val night = (a.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        a.window.statusBarColor = color(a, R.color.bg)
-        a.window.navigationBarColor = color(a, R.color.bg)
+        // Recette « Verre » : fond nuit dans les deux thèmes, icônes claires
+        a.window.statusBarColor = color(a, R.color.bg_deep)
+        a.window.navigationBarColor = color(a, R.color.bg_mid)
         androidx.core.view.WindowCompat.getInsetsController(a.window, a.window.decorView).apply {
-            isAppearanceLightStatusBars = !night
-            isAppearanceLightNavigationBars = !night
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
         }
     }
 

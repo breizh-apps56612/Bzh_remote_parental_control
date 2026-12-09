@@ -3,7 +3,6 @@ package fr.paul.telecommande.ui
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -19,32 +18,25 @@ object Premium {
     private fun dp(c: Context, v: Int) = Ui.dp(c, v)
     private fun col(c: Context, id: Int) = Ui.color(c, id)
 
-    /** Fond du bandeau : nuit + deux halos (indigo en haut à droite, menthe en bas à gauche), coins du bas arrondis. */
+    /** Fond d'un en-tête de volet ou de la visite : verre uni, coins du bas arrondis, sans halo (recette 2.9.3). */
     fun heroBackground(c: Context): android.graphics.drawable.Drawable {
-        val r = dp(c, 36).toFloat()
-        val base = GradientDrawable().apply { setColor(col(c, R.color.hero_bg)); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
-        // chaque halo reprend l'arrondi du fond : rien ne déborde dans les coins
-        fun glow(color: Int, x: Float, y: Float, radiusDp: Int) = GradientDrawable().apply {
-            gradientType = GradientDrawable.RADIAL_GRADIENT; gradientRadius = dp(c, radiusDp).toFloat()
-            setGradientCenter(x, y); colors = intArrayOf(color, color and 0x00FFFFFF)
-            cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-        }
-        return LayerDrawable(arrayOf(base, glow(col(c, R.color.hero_glow_a), 1f, 0f, 260), glow(col(c, R.color.hero_glow_b), 0f, 1.05f, 240)))
+        val r = dp(c, 28).toFloat()
+        return GradientDrawable().apply { setColor(col(c, R.color.glass_strong)); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
     }
 
     /** Barre d'état de la couleur du bandeau nuit, icônes claires (écran qui commence par [hero]). */
     fun darkStatusBar(a: android.app.Activity) {
-        a.window.statusBarColor = col(a, R.color.hero_bg)
+        a.window.statusBarColor = col(a, R.color.bg_deep)
         androidx.core.view.WindowCompat.getInsetsController(a.window, a.window.decorView).isAppearanceLightStatusBars = false
     }
 
-    /** Bandeau du haut : à placer en premier, pleine largeur ; les halos sont coupés à l'arrondi. */
+    /**
+     * En-tête du haut : à placer en premier, pleine largeur. Recette 2.9.3 : plus de fenêtre flottante ni de halos,
+     * le titre et ses chiffres sont posés directement sur le fond, alignés à gauche avec le contenu (comme un grand titre iOS).
+     */
     fun hero(c: Context) = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
-        background = heroBackground(c); clipToOutline = true
-        setPadding(dp(c, 20), dp(c, 22), dp(c, 20), dp(c, 24))
-        // Défilement : le bandeau passe en profondeur sous le contenu (voir Motion)
-        tag = Motion.HERO_TAG
+        setPadding(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12))
     }
 
     fun heroText(c: Context, text: CharSequence, size: Float, soft: Boolean = false, bold: Boolean = false) = TextView(c).apply {

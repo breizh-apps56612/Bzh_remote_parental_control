@@ -288,7 +288,10 @@ class SimpleActivity : AppCompatActivity() {
 
     /** Le grand bouton : le geste conseillé, plein, en indigo (en rouge quand le temps est écoulé). */
     private fun wideButton(b: SimpleMode.Button, tone: SimpleMode.Tone): View {
-        val fill = col(if (tone == SimpleMode.Tone.ALERT) R.color.danger else R.color.accent)
+        // Verre : le geste conseillé en blanc plein (texte nuit), une alerte en rouge (texte blanc)
+        val alert = tone == SimpleMode.Tone.ALERT
+        val fill = col(if (alert) R.color.danger else R.color.primary)
+        val ink = if (alert) Color.WHITE else col(R.color.on_primary)
         val bt = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),
@@ -299,10 +302,10 @@ class SimpleActivity : AppCompatActivity() {
             contentDescription = "${b.title}, ${b.subtitle}"
             setOnClickListener { act(b) }
         }
-        bt.addView(icon(b.emoji, 0x33FFFFFF, Color.WHITE), LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(14) })
+        bt.addView(icon(b.emoji, (ink and 0x00FFFFFF) or 0x22000000, ink), LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(14) })
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(TextView(this).apply { text = b.title; textSize = 18f; typeface = Ui.bold; setTextColor(Color.WHITE); maxLines = 1 })
-        texts.addView(TextView(this).apply { text = b.subtitle; textSize = 13f; setTextColor(0xD9FFFFFF.toInt()); maxLines = 1
+        texts.addView(TextView(this).apply { text = b.title; textSize = 18f; typeface = Ui.bold; setTextColor(ink); maxLines = 1 })
+        texts.addView(TextView(this).apply { text = b.subtitle; textSize = 13f; setTextColor((ink and 0x00FFFFFF) or 0xD9000000.toInt()); maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END })
         bt.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
         Motion.pressable(bt, 0.97f)

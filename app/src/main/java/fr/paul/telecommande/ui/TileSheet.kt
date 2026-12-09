@@ -139,16 +139,10 @@ class TileSheet(private val a: Activity) {
         head.addView(header(p), FrameLayout.LayoutParams(-1, -2))
         p.build(this, body)
         scroll.scrollTo(0, 0)
-        if (!animate || !Motion.enabled(c)) return
-        // Les blocs arrivent en cascade ; une page suivante glisse depuis la droite (la précédente, depuis la gauche)
-        val shift = dp(36).toFloat() * direction
-        for (i in 0 until body.childCount) {
-            val v = body.getChildAt(i)
-            v.alpha = 0f; v.translationY = if (direction == 0) dp(26).toFloat() else 0f; v.translationX = shift
-            v.animate().alpha(1f).translationY(0f).translationX(0f).setStartDelay(90L + i * 45L).setDuration(380).setInterpolator(ease).start()
-        }
-        val badge = head.findViewWithTag<View>("badge")
-        badge?.let { Motion.pop(it, 60) }
+        // Recette 2.9.3 : pas de cascade ; une page suivante glisse d'un bloc depuis la droite (la précédente, depuis la gauche)
+        if (!animate || direction == 0 || !Motion.enabled(c)) return
+        body.alpha = 0f; body.translationX = dp(36).toFloat() * direction
+        body.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(ease).start()
     }
 
     /** Bandeau nuit : poignée, retour ou fermer, grande pastille, titre, sous-titre, chiffre du moment. */
@@ -173,7 +167,6 @@ class TileSheet(private val a: Activity) {
 
         val row = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
         val badge = TextView(c).apply {
-            tag = "badge"
             val frame = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Ui.color(c, R.color.hero_bg)); setStroke(dp(2), 0x6634F5C5) }
             // Une vraie icône menthe sur la pastille nuit ; l'emoji seulement s'il n'a pas d'icône (avatar d'un enfant)
             val glyph = Glyphs.badge(c, p.emoji, Color.TRANSPARENT, 22, ink = Ui.color(c, R.color.mint), scale = 0.5f)

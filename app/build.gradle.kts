@@ -16,8 +16,8 @@ android {
         minSdk = 21          // Android 5.0 : ~99 % des appareils en circulation
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
-        versionCode = 220
-        versionName = "2.9.5-epure"
+        versionCode = 221
+        versionName = "2.9.6-epure"
         vectorDrawables.useSupportLibrary = true
     }
 

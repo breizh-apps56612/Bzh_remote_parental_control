@@ -96,7 +96,6 @@ class ContractActivity : AppCompatActivity() {
             setBackgroundResource(R.drawable.bg_screen)
             addView(ScrollView(c).apply {
                 isVerticalScrollBarEnabled = false
-                post { Motion.attach(this, null) }
                 addView(LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(heroBox, LinearLayout.LayoutParams(-1, -2)); addView(content, LinearLayout.LayoutParams(-1, -2)) })
             }, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(nav, LinearLayout.LayoutParams(-1, -2))
@@ -237,7 +236,7 @@ class ContractActivity : AppCompatActivity() {
         faders.forEach { f ->
             val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
             val valueTv = Premium.heroText(c, f.text(f.get(mix)), 12.5f, bold = true).apply {
-                setTextColor(Ui.color(c, R.color.mint)); gravity = Gravity.CENTER; maxLines = 2; minLines = 2
+                setTextColor(Ui.color(c, R.color.kid_a)); gravity = Gravity.CENTER; maxLines = 2; minLines = 2
             }
             col.addView(valueTv, LinearLayout.LayoutParams(-1, -2))
             col.addView(FaderView(c).apply {

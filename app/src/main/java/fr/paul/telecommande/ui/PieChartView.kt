@@ -59,7 +59,7 @@ class PieChartView @JvmOverloads constructor(context: Context, attrs: AttributeS
             }
             // fins séparateurs entre les parts
             if (slices.size > 1) {
-                gapPaint.color = ContextCompat.getColor(context, R.color.surface); gapPaint.strokeWidth = 2.5f * d
+                gapPaint.color = ContextCompat.getColor(context, R.color.bg_mid); gapPaint.strokeWidth = 2.5f * d
                 start = -90f
                 slices.forEach { s ->
                     val a = Math.toRadians(start.toDouble())

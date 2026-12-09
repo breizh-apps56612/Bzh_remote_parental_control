@@ -59,13 +59,11 @@ object Glyphs {
      * en plus soutenu (thème clair) ou plus lumineux (thème sombre), pour un contraste net.
      */
     fun inkFor(c: Context, tint: Int): Int {
-        val night = (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
         val hsv = FloatArray(3)
         Color.colorToHSV(tint or 0xFF000000.toInt(), hsv)
         if (hsv[1] < 0.06f) return Ui.color(c, R.color.ink)   // gris : trait couleur d'encre
         val best = PALETTE.minByOrNull { p -> val d = Math.abs(p.hue - hsv[0]); minOf(d, 360f - d) }!!
-        return if (night) best.dark else best.light
+        return best.dark   // recette « Verre » : l'appli est toujours sur fond nuit
     }
 
     private class Hue(val hue: Float, val light: Int, val dark: Int)
