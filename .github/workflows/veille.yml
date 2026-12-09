@@ -528,6 +528,12 @@ jobs:
             [ "$ETAT" = vert ] && gh issue close "$num" -R "$DEPOT" --reason completed >/dev/null
             exit 0
           fi
+          # Essai réduit : son texte n'a pas de repère « veille-sha » ; on garde celui de la dernière vraie veille de main,
+          # pour que le passage de secours sache toujours ce que main a déjà veillé.
+          if ! grep -q 'veille-sha: ' "$f"; then
+            ancien=$(gh issue view "$num" -R "$DEPOT" --json body -q .body 2>/dev/null | grep -oE 'veille-sha: [0-9a-f]{40}' | tail -1 || true)
+            if [ -n "$ancien" ]; then echo "<!-- $ancien -->" >> "$f"; fi
+          fi
           gh issue edit "$num" -R "$DEPOT" --body-file "$f" >/dev/null
           if [ "$ETAT" = rouge ] || [ "$ETAT" = instable ]; then   # instable : pas d'essai → stable, Paul est prévenu
             [ "$etat_ticket" = CLOSED ] && gh issue reopen "$num" -R "$DEPOT" >/dev/null

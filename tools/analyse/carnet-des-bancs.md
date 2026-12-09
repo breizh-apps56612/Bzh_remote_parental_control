@@ -239,6 +239,14 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   absent de l'écran lu. Correction : `chercher` fait défiler comme un humain (jusqu'à 3 fois) avant de conclure, pour
   « L'appli » puis « Passer en mode avancé ». Leçon : dans le mode simple, tout ce qui est sous « Voir plus » se cherche en
   faisant défiler.
+- 2026-12-09 · **Pas de veille cette nuit non plus, et c'est un bug du banc.** Les deux passages de main (08/12 13 h 11 et
+  15 h 59 UTC, commit 8c72814) se sont arrêtés à « Faut-il veiller ? » : « main n'a pas changé depuis la dernière veille ».
+  Or 8c72814 n'avait jamais eu de vraie veille : c'est l'**essai réduit** de la revue (veille/revue-20261208, run
+  48027493285) qui avait écrit son repère `veille-sha: 8c72814…` dans le ticket ; la branche, fusionnée telle quelle, a donné
+  le même commit à main. Même chose le 07/12 (essai 47835759813 sur 55ff8de, veille de main sautée). Dernière vraie veille
+  sur main : 47810792395 (07/12, commit 4529b26). → `missive.py` écrit `veille-essai-sha` pour un essai, et le job
+  « Missive » garde dans le ticket le repère de la dernière vraie veille de main. Leçon : un essai ne doit jamais compter
+  comme la veille de main.
 
 ## Bugs de l'appli à voir avec Paul
 

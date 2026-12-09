@@ -20,6 +20,7 @@ enfant (« enfant ») quand la vérification la nomme. Les versions d'Android pa
 testées et écrites, sans bloquer. Le reste (banc complet, tour des écrans, groupes bloquants, job sans résultat) bloque
 les trois ; le site ne bloque aucune appli. « promouvoir » liste les applis sans aucun problème cette nuit.
 Le rapport finit par un repère caché « veille-sha » : la veille suivante ne repasse pas si main n'a pas bougé.
+Un essai réduit écrit « veille-essai-sha » à la place : il ne compte pas comme une veille de main.
 """
 import datetime
 import json
@@ -259,7 +260,9 @@ def main():
         out.append("")
         out.append("Détails, captures, vidéos et journaux : [passage complet](%s)." % os.environ["RUN_URL"])
     out.append("")
-    out.append("<!-- veille-sha: %s -->" % sha)
+    # Un essai réduit (branche veille/…) ne pose pas le repère de la vraie veille : sinon, une fois la branche
+    # fusionnée sur le même commit, la veille de main croyait l'avoir déjà faite et ne tournait pas (07 et 08/12/2026).
+    out.append("<!-- %s: %s -->" % ("veille-essai-sha" if essai else "veille-sha", sha))
     sys.stdout.write("\n".join(out) + "\n")
     if sortie:
         with open(sortie, "a", encoding="utf-8") as o:
