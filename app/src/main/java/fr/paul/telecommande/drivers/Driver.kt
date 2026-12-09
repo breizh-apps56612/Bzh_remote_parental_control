@@ -12,7 +12,7 @@ interface PairingUi {
 }
 
 /**
- * Un pilote traduit les touches logiques vers un protocole (IR, WebSocket, HTTP, TLS/protobuf…).
+ * Un pilote traduit les touches logiques vers le protocole de la télécommande Android TV (TLS/protobuf).
  * connect() est appelé avant le premier envoi ; send() renvoie false si la touche n'existe pas
  * pour cet appareil.
  */
@@ -29,17 +29,7 @@ abstract class Driver(val device: Device) {
 
     companion object {
         fun create(context: Context, device: Device): Driver = when (device.type) {
-            DeviceType.IR -> IrDriver(context, device)
-            DeviceType.SAMSUNG -> SamsungDriver(device)
-            DeviceType.LG -> LgDriver(device)
             DeviceType.ANDROID_TV -> AndroidTvDriver(context, device)
-            DeviceType.ROKU -> RokuDriver(device)
-            DeviceType.SONY -> SonyDriver(device)
-            DeviceType.PHILIPS -> PhilipsDriver(device)
-            DeviceType.PANASONIC -> PanasonicDriver(device)
-            DeviceType.VESTEL -> VestelDriver(device)
-            DeviceType.FREEBOX -> FreeboxDriver(device)
-            DeviceType.KODI -> KodiDriver(device)
             DeviceType.ENFANT -> NoRemoteDriver(device)
         }
     }

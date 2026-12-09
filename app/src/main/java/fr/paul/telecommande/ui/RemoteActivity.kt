@@ -34,7 +34,6 @@ import com.google.android.material.chip.ChipGroup
 import fr.paul.telecommande.R
 import fr.paul.telecommande.core.AppCatalog
 import fr.paul.telecommande.core.Device
-import fr.paul.telecommande.core.DeviceType
 import fr.paul.telecommande.core.DeviceStore
 import fr.paul.telecommande.core.DriverHub
 import fr.paul.telecommande.core.Discovery
@@ -47,10 +46,6 @@ import fr.paul.telecommande.drivers.AndroidTvDriver
 import fr.paul.telecommande.drivers.Driver
 import fr.paul.telecommande.drivers.PairingUi
 import fr.paul.telecommande.service.AssistantService
-import fr.paul.telecommande.youtube.DialScreenId
-import fr.paul.telecommande.youtube.YtMeta
-import fr.paul.telecommande.youtube.YouTubeAssistant
-import fr.paul.telecommande.youtube.YtState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,7 +75,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
     private lateinit var device: Device
     private lateinit var driver: Driver
     private var atv: AndroidTvDriver? = null
-    private var assistant: YouTubeAssistant? = null
 
     private lateinit var status: TextView
     private lateinit var panel: LinearLayout
@@ -92,9 +86,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
     private val connectedFlow = MutableStateFlow(false)
     private var currentKind = AppCatalog.Kind.HOME
     private var panelSignature = ""
-    private var ytTime: TextView? = null
-    private var ytAuthor = ""
-    private var ytBar: SegmentBar? = null
     private val d by lazy { resources.displayMetrics.density }
     private var recorder: VoiceRecorder? = null
     private var voiceJob: Job? = null
@@ -149,7 +140,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
         device = dev
         driver = DriverHub.driver(this, device)
         atv = driver as? AndroidTvDriver
-        if (device.isSmartBox) assistant = DriverHub.assistant(this, device)
 
         status = findViewById(R.id.status)
         panel = findViewById(R.id.contextPanel)
@@ -212,11 +202,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
                 tv.currentApp.collect { app -> if (app != last) { last = app; keyboard?.close() } }
             }
         }
-        assistant?.let { a ->
-            if (device.ytScreenId.isNotBlank() && (device.ytAutoSkipAds || device.ytSkipSponsors)) {
-                a.start(); AssistantService.start(this)
-            }
-        }
         observe()
     }
 
@@ -266,10 +251,9 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
 
     private fun observe() {
         val appFlow = atv?.currentApp ?: flowOf("")
-        val ytFlow = assistant?.state ?: flowOf(YtState())
         lifecycleScope.launch {
-            combine(appFlow, ytFlow, DriverHub.sleepAt, connectedFlow, errorFlow) { app, yt, sleep, conn, err ->
-                Snapshot(app, yt, sleep[device.id], conn, err)
+            combine(appFlow, DriverHub.sleepAt, connectedFlow, errorFlow) { app, sleep, conn, err ->
+                Snapshot(app, sleep[device.id], conn, err)
             }.collect { render(it) }
         }
         // Appli Box : titre et image de ce qui est regardé (toutes applis qui le publient)
@@ -293,16 +277,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
         lifecycleScope.launch {
             while (isActive) { delay(60_000); lastSnapshot?.let { panelSignature = ""; render(it) } }
         }
-        // Avancement de la barre YouTube entre deux événements
-        lifecycleScope.launch {
-            while (isActive) {
-                delay(1000)
-                val a = assistant ?: continue
-                val s = a.state.value
-                ytBar?.let { it.duration = s.duration; it.position = a.position() }
-                ytTime?.text = ytAuthor + timeLabel(a.position(), s.duration)
-            }
-        }
     }
 
     private var lastSnapshot: Snapshot? = null
@@ -313,7 +287,7 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
     /** Ce que l'appli Box sait de la lecture en cours dans [pkg] (titre, sous-titre, image). */
     private fun boxMediaFor(pkg: String): org.json.JSONObject? = boxMedia?.takeIf { it.optString("pkg") == pkg || pkg.isBlank() }
 
-    private data class Snapshot(val app: String, val yt: YtState, val sleepAt: Long?, val connected: Boolean, val error: String? = null)
+    private data class Snapshot(val app: String, val sleepAt: Long?, val connected: Boolean, val error: String? = null)
 
     private fun render(s: Snapshot) {
         lastSnapshot = s
@@ -328,17 +302,13 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
             currentKind == AppCatalog.Kind.LIVE_TV -> HINT
             else -> HINT
         }
-        val y = s.yt
-        val sig = listOf(touchpad.mouseMode, s.yt.videoId, s.error, device.isSmartBox, currentKind, s.app, s.connected, s.sleepAt, y.linked, y.connected, y.adPlaying,
-            y.adsSkipped, y.sponsorsSkipped, y.speed, y.message, y.segments.size, device.ytAutoSkipAds, device.ytSkipSponsors).joinToString("|")
+        val sig = listOf(touchpad.mouseMode, s.error, device.isSmartBox, currentKind, s.app, s.connected, s.sleepAt).joinToString("|")
         if (sig == panelSignature) return
         panelSignature = sig
         panel.removeAllViews()
-        ytTime = null; ytBar = null
         if (!s.connected && s.error != null) { renderOffline(s.error); return }
         if (!device.isSmartBox) { renderBasic(); return }
         when (currentKind) {
-            AppCatalog.Kind.YOUTUBE -> renderYoutube(s)
             AppCatalog.Kind.LIVE_TV -> renderLive(s)
             AppCatalog.Kind.HOME -> renderHome(s)
             else -> renderApp(s)
@@ -424,19 +394,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
             chip("Source") { press(RemoteKey.INPUT) }, chip("Infos") { press(RemoteKey.INFO) },
             chip("123 · couleurs") { showMoreKeys() }
         )
-        if (device.type == DeviceType.VESTEL) chips(
-            chip("Netflix") { openVestelApp("Netflix") }, chip("YouTube") { openVestelApp("YouTube") },
-            chip("Accueil") { press(RemoteKey.HOME) }, chip("Menu") { press(RemoteKey.MENU) }
-        )
-    }
-
-    /** TV Vestel : Netflix et YouTube s'ouvrent par le protocole DIAL, sans passer par les menus. */
-    private fun openVestelApp(app: String) {
-        val tv = driver as? fr.paul.telecommande.drivers.VestelDriver ?: return
-        lifecycleScope.launch {
-            if (tv.launchApp(app)) toast("Ouverture de $app…")
-            else toast("La TV n'a pas ouvert $app (voir le journal de diagnostic)")
-        }
     }
 
     private fun renderHome(s: Snapshot) {
@@ -479,60 +436,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
         )
     }
 
-    private fun renderYoutube(s: Snapshot) {
-        val y = s.yt
-        val sub = when {
-            !y.linked -> "Associez YouTube pour activer l'assistant"
-            !(device.ytAutoSkipAds || device.ytSkipSponsors) -> "Assistant en pause"
-            !y.connected -> "Connexion à YouTube…"
-            y.adPlaying -> if (device.ytAutoSkipAds) "Publicité : passage dès que YouTube l'autorise" else "Publicité en cours"
-            else -> timeLabel(assistant?.position() ?: y.position, y.duration)
-        }
-        val vid = y.videoId.takeIf { it.isNotBlank() && y.linked }
-        val meta = vid?.let { YtMeta.cached(it) }
-        if (vid != null && meta == null) lifecycleScope.launch {
-            if (YtMeta.info(vid) != null) { panelSignature = ""; lastSnapshot?.let { render(it) } }
-        }
-        val subView = header(meta?.title ?: AppCatalog.name(s.app),
-            if (meta != null && !y.adPlaying && y.connected) meta.author + " · " + sub else sub, s.app, vid)
-        if (meta != null && !y.adPlaying && y.connected) ytAuthor = meta.author + " · " else ytAuthor = "" 
-        usageLine(s.app)
-        if (!y.linked) {
-            panel.addView(TextView(this).apply {
-                text = "L'association permet de passer les pubs automatiquement, sauter les sponsors et avancer de 10 s."
-                textSize = 13f; setTextColor(color(R.color.muted)); setPadding(0, dp(10), 0, 0)
-            })
-            chips(chip("Associer YouTube", on = true) { linkYoutube() }, chip("Rechercher…") { showKeyboard() })
-            return
-        }
-        if (y.connected && !y.adPlaying) {
-            ytTime = subView
-            val bar = SegmentBar(this).apply { duration = y.duration; segments = y.segments; position = assistant?.position() ?: y.position }
-            ytBar = bar
-            panel.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)).apply { topMargin = dp(10) })
-        }
-        chips(
-            chip(if (device.ytAutoSkipAds) "✓ Pub : passer auto" else "Pub : passer auto", on = device.ytAutoSkipAds,
-                desc = "Passage automatique des pubs, " + if (device.ytAutoSkipAds) "activé" else "désactivé") {
-                device.ytAutoSkipAds = !device.ytAutoSkipAds; settingsChanged()
-            },
-            chip("Sponsors" + (if (device.ytSkipSponsors) " · ${y.sponsorsSkipped}" else " : off"), on = false,
-                desc = "Sauter les passages sponsorisés, " + if (device.ytSkipSponsors) "activé" else "désactivé") {
-                device.ytSkipSponsors = !device.ytSkipSponsors; settingsChanged()
-            },
-            chip("−10 s") { assistant?.seekBy(-10.0) }, chip("+10 s") { assistant?.seekBy(10.0) },
-            chip("Vitesse " + speedLabel(y.speed)) { assistant?.cycleSpeed() },
-            chip("Rechercher…") { showKeyboard() }
-        )
-        val info = buildList {
-            if (y.adsSkipped > 0) add("${y.adsSkipped} pub(s) passée(s)")
-            if (y.message.isNotBlank()) add(y.message)
-        }.joinToString(" · ")
-        if (info.isNotBlank()) panel.addView(TextView(this).apply {
-            text = info; textSize = 12f; setTextColor(color(R.color.muted)); setPadding(0, dp(8), 0, 0)
-        })
-    }
-
     /** Temps passé aujourd'hui sur l'appli en cours (et limite parentale éventuelle). */
     private fun usageLine(pkg: String) {
         if (!device.isSmartBox || pkg.isBlank()) return
@@ -545,17 +448,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
             text = txt; textSize = 12f; setPadding(0, dp(8), 0, 0)
             setTextColor(color(if (limit > 0 && used >= limit * 60_000L) R.color.danger else R.color.muted))
         })
-    }
-
-    private fun settingsChanged() {
-        store.save(device)
-        assistant?.settingsChanged()
-        panelSignature = ""
-        assistant?.let { a ->
-            if (device.ytAutoSkipAds || device.ytSkipSponsors) { a.start(); askNotificationPermission(); AssistantService.start(this) }
-            else a.stop()
-        }
-        render(Snapshot(atv?.currentApp?.value ?: "", assistant?.state?.value ?: YtState(), DriverHub.sleepAt.value[device.id], connected, errorFlow.value))
     }
 
     // ---------- Petits constructeurs de vues ----------
@@ -571,10 +463,9 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
     }
 
     /**
-     * Carte « En cours » : vignette (miniature YouTube ou pastille de l'appli), titre, sous-titre.
-     * Renvoie la vue du sous-titre (mise à jour du temps YouTube).
+     * Carte « En cours » : vignette (image du programme ou pastille de l'appli), titre, sous-titre.
      */
-    private fun header(title: String, subtitle: String, pkg: String? = null, videoId: String? = null, art: android.graphics.Bitmap? = null): TextView {
+    private fun header(title: String, subtitle: String, pkg: String? = null, art: android.graphics.Bitmap? = null): TextView {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         if (art != null) {
             row.addView(android.widget.ImageView(this).apply {
@@ -582,17 +473,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
                 background = GradientDrawable().apply { setColor(color(R.color.surface2)); cornerRadius = 14 * d }
                 clipToOutline = true; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(112), dp(63)).apply { marginEnd = dp(12) })
-        } else if (videoId != null) {
-            val img = android.widget.ImageView(this).apply {
-                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                background = GradientDrawable().apply { setColor(color(R.color.surface2)); cornerRadius = 14 * d }
-                clipToOutline = true
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            val cached = YtMeta.cachedThumb(videoId)
-            if (cached != null) img.setImageBitmap(cached)
-            else lifecycleScope.launch { YtMeta.thumbnail(videoId)?.let { img.setImageBitmap(it) } }
-            row.addView(img, LinearLayout.LayoutParams(dp(112), dp(63)).apply { marginEnd = dp(12) })
         } else if (pkg != null && device.hasBoxApp && fr.paul.telecommande.core.AppIcons.icon(this, device.id, pkg) != null) {
             val bmp = fr.paul.telecommande.core.AppIcons.icon(this, device.id, pkg)!!
             val wide = bmp.width > bmp.height * 1.3
@@ -654,12 +534,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
         stateDot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (ok) color(R.color.ok) else color(R.color.muted)) }
     }
 
-    private fun timeLabel(pos: Double, dur: Double): String {
-        fun f(t: Double): String { val s = t.toInt().coerceAtLeast(0); return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
-        return if (dur > 0) "${f(pos)} / ${f(dur)}" else f(pos)
-    }
-
-    private fun speedLabel(s: Double) = (if (s % 1.0 == 0.0) "%.0f".format(s) else "%.2f".format(s).trimEnd('0')).replace('.', ',') + "×"
 
     // ---------- Gestes et touches ----------
 
@@ -716,10 +590,8 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
             TouchpadView.Gesture.CH_DOWN -> press(RemoteKey.CH_DOWN)
             TouchpadView.Gesture.SEEK_BACK, TouchpadView.Gesture.SEEK_FORWARD -> {
                 val fwd = g == TouchpadView.Gesture.SEEK_FORWARD
-                val a = assistant
                 when {
                     currentKind == AppCatalog.Kind.LIVE_TV -> press(if (fwd) RemoteKey.CH_UP else RemoteKey.CH_DOWN)
-                    currentKind == AppCatalog.Kind.YOUTUBE && a != null && a.state.value.connected -> a.seekBy(if (fwd) 10.0 else -10.0)
                     device.isSmartBox -> press(if (fwd) RemoteKey.FAST_FORWARD else RemoteKey.REWIND)
                     else -> press(if (fwd) RemoteKey.RIGHT else RemoteKey.LEFT)
                 }
@@ -1212,44 +1084,6 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
         if (requestCode == 8) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) toast("Micro autorisé : appuyez à nouveau sur le micro")
             else toast("Sans le micro, la recherche vocale est impossible")
-        }
-    }
-
-    // ---------- YouTube ----------
-
-    private fun linkYoutube() {
-        val a = assistant ?: return
-        lifecycleScope.launch {
-            showStatus("Recherche de YouTube sur la box…")
-            val screenId = DialScreenId.find(this@RemoteActivity, device.host)
-            val ok = screenId != null && runCatching { a.pairWithScreenId(screenId) }.getOrDefault(false)
-            if (!ok) {
-                showStatus(null)
-                val code = askCode(
-                    "Associer YouTube",
-                    "Sur la TV : ouvrez YouTube > Paramètres > « Associer un appareil » (ou « Associer avec un code TV »), puis saisissez le code bleu à 12 chiffres.",
-                    "123 456 789 012"
-                ) ?: return@launch
-                try {
-                    showStatus("Association…")
-                    a.pairWithCode(code)
-                } catch (e: Exception) {
-                    showStatus("Association impossible : ${e.message}"); return@launch
-                }
-            }
-            showStatus(null)
-            store.save(device)
-            toast("YouTube associé : les pubs seront passées automatiquement")
-            askNotificationPermission()
-            AssistantService.start(this@RemoteActivity)
-            panelSignature = ""
-        }
-    }
-
-    private fun askNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         }
     }
 

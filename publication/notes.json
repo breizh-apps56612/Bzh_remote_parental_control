@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 218,
-    "notes": "Nouveau : le mode simple (Réglages › Mode simple). Une phrase dit ce qui se passe à la maison et trois grands boutons changent avec l'activité : accorder une demande, envoyer un message, donner 15 minutes… La télécommande est en haut à gauche : tirez-la vers le bas. « Voir plus » ouvre le reste des réglages. Le mode habituel devient le mode avancé."
+    "versionCode": 219,
+    "notes": "Recette « épurée » : l'appli ne garde que les TV Android TV (Freebox Player POP, Sony, Philips, TCL…). Retirés : les autres marques de TV (Samsung, LG, infrarouge…), l'assistant YouTube et « Partager vers la TV ». La télécommande garde la souris, le pavé tactile, le clavier et le micro."
   },
   "box": {
     "versionCode": 190,

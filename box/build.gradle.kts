@@ -9,11 +9,21 @@ android {
 
     defaultConfig {
         applicationId = "fr.paul.telecommande.box"
+        // Recette (gradle -Precette) : paquet et nom à part, installable à côté de la prod
+        val recette = providers.gradleProperty("recette").isPresent
+        if (recette) applicationIdSuffix = ".recette"
+        manifestPlaceholders["appLabel"] = if (recette) "Contrat parental TV (recette)" else "@string/app_name"
         minSdk = 23          // Android TV 6.0+ (Freebox Pop, mini 4K, Shield, Chromecast, Sony, Philips, TCL…)
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
         versionCode = 190
         versionName = "1.5.6"
+    }
+
+    // Recette : icône orange (src/recette/res remplace le fond de l'icône et la bannière de src/main)
+    if (providers.gradleProperty("recette").isPresent) {
+        sourceSets["release"].res.srcDir("src/recette/res")
+        sourceSets["debug"].res.srcDir("src/recette/res")
     }
 
     val ksFile = System.getenv("ANDROID_KEYSTORE_PATH")

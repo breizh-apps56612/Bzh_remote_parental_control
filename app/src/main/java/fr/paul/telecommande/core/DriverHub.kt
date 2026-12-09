@@ -1,11 +1,9 @@
 package fr.paul.telecommande.core
 
 import android.content.Context
-import android.provider.Settings
 import fr.paul.telecommande.drivers.AndroidTvDriver
 import fr.paul.telecommande.drivers.Driver
 import fr.paul.telecommande.drivers.PairingUi
-import fr.paul.telecommande.youtube.YouTubeAssistant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,12 +16,11 @@ import kotlinx.coroutines.launch
 
 /**
  * Connexions partagées entre l'écran télécommande et le service d'arrière-plan :
- * une seule connexion par appareil, un assistant YouTube par box, les minuteurs de veille.
+ * une seule connexion par appareil, les minuteurs de veille.
  */
 object DriverHub {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val drivers = HashMap<String, Driver>()
-    private val assistants = HashMap<String, YouTubeAssistant>()
     private val sleepJobs = HashMap<String, Job>()
 
     /** Heure (epoch ms) de mise en veille programmée, par appareil. */
@@ -41,20 +38,6 @@ object DriverHub {
             drivers[device.id] = d
         }
     }
-
-    @Synchronized
-    fun assistant(context: Context, device: Device): YouTubeAssistant {
-        assistants[device.id]?.let { return it }
-        val store = DeviceStore(context)
-        val phoneId = "tel-" + (Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: device.id)
-        return YouTubeAssistant(device, phoneId, scope) { _ -> store.save(device) }.also { assistants[device.id] = it }
-    }
-
-    @Synchronized
-    fun activeAssistants(): Map<String, YouTubeAssistant> = assistants.filterValues { it.running }
-
-    @Synchronized
-    fun stopAssistant(id: String) { assistants.remove(id)?.stop() }
 
     /** Ferme la connexion d'un appareil si plus rien ne s'en sert. */
     @Synchronized
@@ -85,7 +68,7 @@ object DriverHub {
         _sleepAt.update { it - id }
     }
 
-    fun hasBackgroundWork(links: Boolean = true): Boolean = activeAssistants().isNotEmpty() || _sleepAt.value.isNotEmpty() || TvMonitor.active() || (links && BoxLink.active())
+    fun hasBackgroundWork(links: Boolean = true): Boolean = _sleepAt.value.isNotEmpty() || TvMonitor.active() || (links && BoxLink.active())
 
     fun androidTv(context: Context, device: Device): AndroidTvDriver? = driver(context, device) as? AndroidTvDriver
 

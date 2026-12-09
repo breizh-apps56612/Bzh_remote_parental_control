@@ -29,8 +29,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Garde l'assistant actif quand l'appli est fermée : passage automatique des pubs YouTube,
- * saut des sponsors et veille programmée. Une notification permanente l'indique (exigence Android).
+ * Garde le lien avec les écrans quand l'appli est fermée : temps d'écran en direct, alertes, veille
+ * programmée. Une notification permanente l'indique (exigence Android).
  */
 class AssistantService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -47,29 +47,21 @@ class AssistantService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            DeviceStore(this).all().forEach { DriverHub.stopAssistant(it.id) }
             if (TvMonitor.active()) return START_STICKY   // le suivi parental ne s'arrête que depuis l'appli (code PIN)
             stopSelf(); return START_NOT_STICKY
         }
-        // Relance les assistants des box configurées (après redémarrage du processus par exemple)
-        DeviceStore(this).all()
-            .filter { it.isSmartBox && it.ytScreenId.isNotBlank() && (it.ytAutoSkipAds || it.ytSkipSponsors) }
-            .forEach { DriverHub.assistant(this, it).start() }
         TvMonitor.sync(this)   // relance aussi les liens avec les applis Box
         if (ticker?.isActive != true) ticker = scope.launch {
             while (isActive) {
                 val live = fr.paul.telecommande.core.LiveMinutes.notifEnabled(this@AssistantService)
                 // Notification « en direct » coupée dans Réglages : le lien avec les écrans ne suffit plus à garder le service
                 if (!DriverHub.hasBackgroundWork(links = live)) { stopSelf(); break }
-                val ads = DriverHub.activeAssistants().values.sumOf { it.state.value.adsSkipped }
-                val sponsors = DriverHub.activeAssistants().values.sumOf { it.state.value.sponsorsSkipped }
                 val sleep = DriverHub.sleepAt.value.values.minOrNull()
                 val parts = mutableListOf<String>()
                 if (TvMonitor.active()) parts += "Suivi du temps d'écran actif"
                 val direct = if (live) fr.paul.telecommande.core.LiveMinutes.line(this@AssistantService) else null
                 if (direct != null) parts.add(0, direct)
                 else if (fr.paul.telecommande.core.BoxLink.active()) parts += "Relié à l'appli TV"
-                if (DriverHub.activeAssistants().isNotEmpty()) parts += "YouTube : $ads pub(s) passée(s), $sponsors sponsor(s) sauté(s)"
                 if (sleep != null) parts += "Veille à " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(sleep))
                 (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.notify(NOTIF_ID,
                     build(parts.joinToString(" · ").ifBlank { "Assistant TV actif" }, if (direct != null) "En direct" else "Contrat parental"))
@@ -116,7 +108,7 @@ class AssistantService : Service() {
             if (Build.VERSION.SDK_INT >= 26) {
                 context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
                     NotificationChannel(CHANNEL, "Assistant TV", NotificationManager.IMPORTANCE_LOW).apply {
-                        description = "Passage automatique des pubs YouTube et veille programmée"
+                        description = "Temps d'écran en direct et veille programmée"
                     })
             }
         }

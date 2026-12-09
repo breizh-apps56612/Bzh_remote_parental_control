@@ -6,7 +6,6 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <uses-permission android:name="android.permission.TRANSMIT_IR" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -23,8 +22,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- Facultatif : l'app s'installe aussi sur les téléphones sans émetteur infrarouge -->
-    <uses-feature android:name="android.hardware.consumerir" android:required="false" />
+    <!-- Facultatif : l'app s'installe aussi sur les appareils sans ces fonctions -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
@@ -39,7 +37,7 @@
         android:fullBackupContent="false"
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Telecommande"
         android:usesCleartextTraffic="true"
@@ -99,15 +97,6 @@
         <activity android:name=".ui.HelpActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.ContractActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.HomeOverviewActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
-        <!-- « Partager » un lien (YouTube, navigateur…) vers la TV -->
-        <activity android:name=".ui.ShareToTvActivity" android:exported="true" android:label="Ouvrir sur la TV"
-            android:theme="@style/Theme.Telecommande.Invisible" android:excludeFromRecents="true">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
         <activity android:name=".ui.PinResetActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Invisible" />
         <activity android:name=".ui.BtMouseActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.ParentalActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />

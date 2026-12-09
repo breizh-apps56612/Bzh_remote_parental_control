@@ -296,7 +296,7 @@ class EnfantServer(private val ctx: Context, private val host: Host) {
 
     companion object {
         /** Service annoncé sur le Wi-Fi, cherché par l'appli du parent. */
-        const val SERVICE_TYPE = "_contratenfant._tcp."
+        val SERVICE_TYPE = fr.paul.telecommande.shared.BoxProtocol.CHILD_SERVICE
         /** Sorte d'appareil, renvoyée à l'appairage et dans le statut. */
         const val KIND = "enfant"
         @Volatile private var current: EnfantServer? = null

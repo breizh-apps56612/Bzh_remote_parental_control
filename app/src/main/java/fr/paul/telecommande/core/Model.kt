@@ -19,19 +19,9 @@ enum class RemoteKey {
 }
 
 enum class DeviceType(val label: String, val needsHost: Boolean, val defaultPort: Int) {
-    IR("Infrarouge (émetteur IR du téléphone)", false, 0),
-    SAMSUNG("Samsung Smart TV (Tizen, 2016+)", true, 8002),
-    LG("LG webOS (2014+)", true, 3000),
-    ANDROID_TV("Android TV / Google TV (Sony, Philips, TCL, Hisense, Xiaomi, Chromecast…)", true, 6466),
-    ROKU("Roku / TV Roku", true, 8060),
-    SONY("Sony Bravia (IRCC-IP, code PSK)", true, 80),
-    PHILIPS("Philips (JointSpace, avant 2016)", true, 1925),
-    PANASONIC("Panasonic Viera (avant 2019)", true, 55000),
-    VESTEL("TV Vestel : Edenwood, Toshiba, Telefunken, Hitachi, JVC… (Smart TV non Android)", true, 56789),
-    FREEBOX("Freebox Player (code télécommande réseau)", true, 80),
-    KODI("Kodi / LibreELEC / OSMC", true, 8080),
+    ANDROID_TV("Android TV / Google TV (Freebox Player POP, Sony, Philips, TCL, Chromecast…)", true, 6466),
     /** Téléphone ou tablette d'un enfant, avec l'appli « Contrat parental Enfant » (pas de télécommande, seulement le contrat). */
-    ENFANT("Téléphone ou tablette d'un enfant", true, 7363);
+    ENFANT("Téléphone ou tablette d'un enfant", true, fr.paul.telecommande.shared.BoxProtocol.PORT);
 }
 
 /** Appareil enregistré par l'utilisateur. Les jetons d'appairage sont stockés ici. */
@@ -42,13 +32,7 @@ data class Device(
     var host: String = "",
     var port: Int = type.defaultPort,
     var mac: String = "",
-    var irBrand: String = "",
-    var token: String = "",     // Samsung token / LG client-key
-    var secret: String = "",    // PSK Sony / code Freebox / mot de passe Kodi
-    var user: String = "",      // utilisateur Kodi
-    var ytScreenId: String = "",       // écran YouTube associé (box Android TV)
-    var ytAutoSkipAds: Boolean = true, // appui automatique sur « Passer l'annonce »
-    var ytSkipSponsors: Boolean = true, // saut des segments sponsorisés (SponsorBlock)
+    var token: String = "",     // « paired » : télécommande Android TV appairée
     var monitorEnabled: Boolean = false, // suivi du temps d'écran en continu
     var boxFp: String = ""              // empreinte épinglée de l'appli Box appairée
 ) {
@@ -66,9 +50,7 @@ data class Device(
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name); put("type", type.name); put("host", host)
-        put("port", port); put("mac", mac); put("irBrand", irBrand); put("token", token)
-        put("secret", secret); put("user", user)
-        put("ytScreenId", ytScreenId); put("ytAutoSkipAds", ytAutoSkipAds); put("ytSkipSponsors", ytSkipSponsors)
+        put("port", port); put("mac", mac); put("token", token)
         put("monitorEnabled", monitorEnabled); put("boxFp", boxFp)
     }
 
@@ -82,13 +64,7 @@ data class Device(
                 host = o.optString("host"),
                 port = o.optInt("port", type.defaultPort),
                 mac = o.optString("mac"),
-                irBrand = o.optString("irBrand"),
                 token = o.optString("token"),
-                secret = o.optString("secret"),
-                user = o.optString("user"),
-                ytScreenId = o.optString("ytScreenId"),
-                ytAutoSkipAds = o.optBoolean("ytAutoSkipAds", true),
-                ytSkipSponsors = o.optBoolean("ytSkipSponsors", true),
                 monitorEnabled = o.optBoolean("monitorEnabled", false),
                 boxFp = o.optString("boxFp")
             )

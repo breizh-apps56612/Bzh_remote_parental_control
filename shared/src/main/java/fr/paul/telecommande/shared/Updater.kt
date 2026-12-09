@@ -26,8 +26,9 @@ import java.security.MessageDigest
  */
 class Updater(private val ctx: Context, private val channel: String) {
     companion object {
-        const val SITE = "https://telecommande-box.netlify.app"
-        const val VERSION_URL = "$SITE/version.json"
+        /** Recette : mises à jour lues sur le site de recette, jamais sur celui de prod. */
+        val SITE = if (BuildConfig.RECETTE) "https://contrat-parental-recette.netlify.app" else "https://telecommande-box.netlify.app"
+        val VERSION_URL = "$SITE/version.json"
         private const val DAY = 24 * 3600_000L
 
         /**

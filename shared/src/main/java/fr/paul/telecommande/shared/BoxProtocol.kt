@@ -29,7 +29,14 @@ import javax.net.ssl.X509TrustManager
  *  - Messages : une ligne JSON par message, 256 Ko maximum.
  */
 object BoxProtocol {
-    const val PORT = 7363
+    /** Recette : autre port, pour tourner à côté de la prod sur la même TV et le même Wi-Fi. */
+    val PORT = if (BuildConfig.RECETTE) 7373 else 7363
+    /** Service annoncé sur le Wi-Fi par l'appli enfant (recette : un autre, pour ne jamais trouver les appareils de prod). */
+    val CHILD_SERVICE = if (BuildConfig.RECETTE) "_contratrecette._tcp." else "_contratenfant._tcp."
+    /** Service annoncé sur le Wi-Fi par l'appli TV (recette : un autre, pour ne jamais trouver les TV de prod). */
+    val BOX_SERVICE = if (BuildConfig.RECETTE) "_contrattvrec._tcp." else "_contrattv._tcp."
+    /** Suffixe des paquets de recette (fr.paul.telecommande.box.recette…). */
+    val PACKAGE_SUFFIX = if (BuildConfig.RECETTE) ".recette" else ""
     const val MAX_LINE = 256 * 1024
 
     fun fingerprint(cert: X509Certificate): String = sha256Hex(cert.encoded)

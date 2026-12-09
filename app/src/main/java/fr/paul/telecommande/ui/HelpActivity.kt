@@ -22,8 +22,8 @@ class HelpActivity : AppCompatActivity() {
                 "Cette appli sur votre téléphone. L'appli TV (Contrat parental TV) sur la TV ou la box : c'est elle qui fait respecter les règles, " +
                     "et ce téléphone l'installe pour vous, pas à pas. Si vos enfants ont un téléphone ou une tablette Android : l'appli Contrat parental Enfant dessus.", "📲"),
             Q("Quelles TV marchent ?",
-                "La télécommande marche avec la plupart des TV connectées (Samsung, LG, Sony, Philips, TCL, Hisense, Android TV, Freebox…). " +
-                    "Les règles des enfants demandent une TV ou une box Android TV, comme la Freebox Player POP.", "📺"),
+                "Les TV et box Android TV ou Google TV : Freebox Player POP, Sony, Philips, TCL, Hisense, Chromecast… " +
+                    "La télécommande et les règles des enfants marchent sur toutes.", "📺"),
             Q("Ça marche quand mon téléphone est éteint ?",
                 "Oui. La TV et les appareils des enfants gardent les règles et le temps du jour eux-mêmes. Votre téléphone sert à les régler et à répondre aux demandes.", "📱"),
             Q("Le mode simple, c'est quoi ?",

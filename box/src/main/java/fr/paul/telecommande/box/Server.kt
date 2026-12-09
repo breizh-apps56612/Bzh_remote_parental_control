@@ -251,7 +251,7 @@ class Server(private val guard: GuardService) {
     companion object {
         @Volatile private var current: Server? = null
         /** Service annoncé par la TV sur le Wi-Fi (même valeur que Discovery.BOX_SERVICE dans l'appli du parent). */
-        const val SERVICE_TYPE = "_contrattv._tcp."
+        val SERVICE_TYPE = fr.paul.telecommande.shared.BoxProtocol.BOX_SERVICE
         const val MAX_UNTRUSTED = 3
         const val MAX_ACTIVE = 24
         const val MAX_PER_IP = 6

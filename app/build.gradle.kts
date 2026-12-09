@@ -9,15 +9,25 @@ android {
 
     defaultConfig {
         applicationId = "fr.paul.telecommande"
+        // Recette (gradle -Precette) : paquet et nom à part, installable à côté de la prod
+        val recette = providers.gradleProperty("recette").isPresent
+        if (recette) applicationIdSuffix = ".recette"
+        manifestPlaceholders["appLabel"] = if (recette) "Contrat parental (recette)" else "@string/app_name"
         minSdk = 21          // Android 5.0 : ~99 % des appareils en circulation
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
-        versionCode = 218
-        versionName = "2.8.2"
+        versionCode = 219
+        versionName = "2.9.4-epure"
         vectorDrawables.useSupportLibrary = true
     }
 
     // Signature release : via secrets GitHub si présents, sinon clé de debug (APK installable directement)
+    // Recette : icône orange (src/recette/res remplace le fond de l'icône et la bannière de src/main)
+    if (providers.gradleProperty("recette").isPresent) {
+        sourceSets["release"].res.srcDir("src/recette/res")
+        sourceSets["debug"].res.srcDir("src/recette/res")
+    }
+
     val ksFile = System.getenv("ANDROID_KEYSTORE_PATH")
     signingConfigs {
         if (!ksFile.isNullOrBlank() && file(ksFile).exists()) {
@@ -67,6 +77,5 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(project(":shared"))
 }
