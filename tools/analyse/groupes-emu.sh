@@ -86,6 +86,7 @@ for i in "${!ROLE[@]}"; do
   timeout 20 adb -s $d shell settings put secure enabled_accessibility_services "$p/$svc"
   timeout 20 adb -s $d shell settings put secure accessibility_enabled 1
   timeout 20 adb -s $d shell appops set "$p" GET_USAGE_STATS allow
+  [ "$r" = tv ] && timeout 20 adb -s $d shell appops set "$p" SYSTEM_ALERT_WINDOW allow   # Box 1.6 : superposition, sans accessibilité
   timeout 20 adb -s $d logcat -c
   timeout 60 adb -s $d shell monkey -p "$p" -c $cat 1 >/dev/null 2>&1
   timeout 20 adb -s $d forward tcp:$((7400 + 10 * i)) tcp:7363 >/dev/null

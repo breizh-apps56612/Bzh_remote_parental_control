@@ -44,8 +44,11 @@ def attendre_box(delai):
     return None
 
 def protection_on():
-    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", SERVICE)
-    adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
+    """Box 1.6, sans accessibilité : le parent redonne les deux autorisations et rouvre l'appli (la protection démarre)."""
+    adb("shell", "appops", "set", PKG, "GET_USAGE_STATS", "allow")
+    adb("shell", "appops", "set", PKG, "SYSTEM_ALERT_WINDOW", "allow")
+    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(4)
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
 
 def remettre_protection():
     """Ce que fait le parent après un arrêt forcé : il ouvre l'appli Box (Android la sort de l'état « arrêtée »),
@@ -53,14 +56,11 @@ def remettre_protection():
     if box_joignable(): return True
     adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(4)
     if attendre_box(10) is not None: return True
-    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", '""')
-    adb("shell", "settings", "put", "secure", "accessibility_enabled", "0"); time.sleep(3)
     protection_on()
-    if attendre_box(20) is not None: return True   # réactivée, elle revient en 0 à 2 s quand Android l'accepte
-    with open(os.path.join(OUT, "journaux", "accessibilite-apres-arret-force.txt"), "w") as j:
-        j.write("enabled=" + adb("shell", "settings", "get", "secure", "enabled_accessibility_services") + "\n")
-        j.write(adb("shell", "dumpsys", "accessibility") + "\n\n")
-        j.write(adb("shell", "logcat", "-d", "-t", "400", "-s", "AccessibilityManagerService:*", "AccessibilityUserState:*", "ActivityManager:*", t=60))
+    if attendre_box(20) is not None: return True
+    with open(os.path.join(OUT, "journaux", "protection-apres-arret-force.txt"), "w") as j:
+        j.write("appops=" + adb("shell", "appops", "get", PKG) + "\n")
+        j.write(adb("shell", "logcat", "-d", "-t", "400", "-s", "ActivityManager:*", t=60))
     global restauree_par
     apk = os.environ.get("APK_BOX", "")   # dernier recours : réinstaller l'appli (comme une mise à jour), puis la protection
     if apk and os.path.exists(apk):
@@ -69,7 +69,7 @@ def remettre_protection():
         return attendre_box(45) is not None
     return False
 
-restauree_par = "réglages d'accessibilité"
+restauree_par = "autorisations et appli rouverte"
 
 def diag_kinds(depuis):
     ev = appel("diag").get("events") or []
@@ -157,23 +157,23 @@ try:
         adb("shell", "settings", "put", "global", "auto_time", "1")
         ligne("INFO", "Heure de la TV changée", "l'émulateur refuse de changer l'heure : vérifié par ClockGuardTest (build, horloge simulée)")
 
-    # ---------- 3. Accessibilité désactivée ----------
+    # ---------- 3. Autorisation retirée (Box 1.6 : « Accès aux données d'utilisation », plus d'accessibilité) ----------
     debut = int(appel("status").get("now", 0) or time.time() * 1000)
     f = os.path.join(OUT, "journaux", "alertes-parent.txt")
     ec = ecoute(20, f); time.sleep(3)
     t0 = time.time()
-    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", '""')
+    adb("shell", "appops", "set", PKG, "GET_USAGE_STATS", "ignore")
     try: ec.wait(timeout=30)
     except subprocess.TimeoutExpired: ec.kill()
     alertes = open(f).read()
     ok = '"protection_off"' in alertes
-    ligne("OK" if ok else "KO", "Accessibilité désactivée : le téléphone du parent est prévenu", "alerte reçue" if ok else alertes[-160:])
+    ligne("OK" if ok else "KO", "Autorisation retirée : le téléphone du parent est prévenu", "alerte reçue" if ok else alertes[-160:])
     coupee = not box_joignable()
-    ligne("INFO", "Accessibilité désactivée : protection arrêtée", "oui (normal : Android coupe le service)" if coupee else "Box encore joignable")
+    ligne("INFO", "Autorisation retirée : protection arrêtée", "oui (normal : la Box ne voit plus les applis)" if coupee else "Box encore joignable")
     time.sleep(max(0, 66 - (time.time() - t0)))   # coupure de plus d'une minute
     protection_on()
     d = attendre_box(60)
-    ligne("OK" if d is not None else "KO", "Accessibilité réactivée : protection de retour", "%.0f s" % d if d is not None else "Box injoignable après 60 s")
+    ligne("OK" if d is not None else "KO", "Autorisation redonnée : protection de retour", "%.0f s" % d if d is not None else "Box injoignable après 60 s")
     if d is not None:
         time.sleep(3)
         with open(os.path.join(OUT, "journaux", "box-log-contournement.txt"), "w") as j:

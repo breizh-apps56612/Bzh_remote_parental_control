@@ -55,6 +55,7 @@ CARTE = [
     (r"tools/build_site\.py$", {"site"}),
     # --- Box (TV) ---
     (B + r"GuardService\.kt$", {"protection", "accueil", "famille"}),
+    (B + r"Permissions\.kt$", {"protection", "accueil"}),   # Box 1.6 : autorisations sans accessibilité
     (B + r"Overlays\.kt$", {"protection", "code-parent"}),
     (B + r"Server\.kt$", {"socle-tv", "code-parent", "multi", "activite", "famille"}),
     (B + r"BoxStore\.kt$", {"code-parent", "multi", "protection", "accueil", "famille"}),

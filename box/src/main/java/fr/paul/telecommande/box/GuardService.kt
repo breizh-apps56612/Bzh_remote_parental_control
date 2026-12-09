@@ -1,6 +1,5 @@
 package fr.paul.telecommande.box
 
-import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,14 +27,121 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Cœur de l'appli Box. Activé par l'utilisateur dans Paramètres > Accessibilité, il :
- *  - repère l'appli au premier plan (événements de changement de fenêtre, sans lire leur contenu) ;
+ * Cœur de l'appli Box. Service au premier plan, SANS accessibilité (Play Protect bloque l'installation hors Play Store
+ * des applis qui la demandent). Deux autorisations : « Accès aux données d'utilisation » et « Afficher par-dessus
+ * d'autres applis ». Il :
+ *  - repère l'appli au premier plan (statistiques d'utilisation d'Android, relues chaque seconde) ;
  *  - mesure le temps par appli et applique les règles du parent (limites, horaires, couvre-feu) ;
  *  - affiche le compte à rebours, l'écran « Temps écoulé » et la demande de temps ;
  *  - protège les Paramètres de la box par le code parent ;
  *  - répond aux téléphones appairés (serveur local chiffré).
  */
-class GuardService : AccessibilityService() {
+class GuardService : android.app.Service() {
+
+    // ---------- Sans accessibilité : ce que l'ancien service lisait à l'écran n'existe plus ----------
+    // Lecture de l'écran (classification, « épisode suivant », saisie de texte), gestes et touches de la télécommande :
+    // indisponibles. Les fonctions qui s'en servaient tombent d'elles-mêmes sur « rien trouvé ».
+    private val windows: List<android.view.accessibility.AccessibilityWindowInfo> get() = emptyList()
+    private val rootInActiveWindow: android.view.accessibility.AccessibilityNodeInfo? get() = null
+    private var serviceInfo: android.accessibilityservice.AccessibilityServiceInfo? = null
+    @Suppress("UNUSED_PARAMETER") private fun findFocus(focus: Int): android.view.accessibility.AccessibilityNodeInfo? = null
+    @Suppress("UNUSED_PARAMETER") private fun dispatchGesture(g: Any, a: Any?, b: Any?): Boolean = false
+
+    /** Seule action système encore possible : revenir à l'accueil (l'autorisation de superposition permet d'ouvrir une activité). */
+    private fun performGlobalAction(action: Int): Boolean = when (action) {
+        GLOBAL_ACTION_HOME -> runCatching {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+        }.getOrDefault(false)
+        else -> false
+    }
+
+    override fun onBind(intent: Intent?): android.os.IBinder? = null
+
+    @Volatile private var started = false
+
+    override fun onCreate() {
+        super.onCreate()
+        goForeground()
+        if (!Permissions.ready(this)) {
+            BoxLog.init(this)
+            BoxLog.log("SERVICE", "Autorisations manquantes (données d'utilisation : ${Permissions.usage(this)}, superposition : ${Permissions.overlay(this)}) : protection non démarrée")
+            runCatching { BoxStore.get(this).let { if (it.guardRunning()) { it.setGuardRunning(false) } } }
+            stopSelf(); return
+        }
+        started = true
+        onServiceConnected()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        goForeground()
+        return START_STICKY
+    }
+
+    /** Notification obligatoire d'un service au premier plan (Android 8+) : discrète, sans son. */
+    private fun goForeground() = runCatching {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val b = if (android.os.Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(android.app.NotificationChannel("protection", "Protection", android.app.NotificationManager.IMPORTANCE_MIN))
+            android.app.Notification.Builder(this, "protection")
+        } else @Suppress("DEPRECATION") android.app.Notification.Builder(this)
+        val n = b.setSmallIcon(R.drawable.ic_launcher).setContentTitle(getString(R.string.app_name)).setContentText("Protection active")
+            .setOngoing(true).build()
+        if (android.os.Build.VERSION.SDK_INT >= 34) startForeground(1, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(1, n)
+    }
+
+    // ---------- Appli au premier plan : statistiques d'utilisation, relues chaque seconde ----------
+
+    private var usageCursor = 0L
+    private val pollForeground = object : Runnable {
+        override fun run() {
+            runCatching { readUsageEvents() }
+            if (!Permissions.ready(this@GuardService)) { permissionsLost(); return }
+            main.postDelayed(this, 1_000)
+        }
+    }
+
+    /** Dernière appli passée au premier plan depuis la lecture précédente (événements « reprise d'activité » d'Android). */
+    private fun readUsageEvents() {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+        val now = System.currentTimeMillis()
+        val from = if (usageCursor == 0L) now - 10 * 60_000L else usageCursor - 2_000
+        val events = usm.queryEvents(from, now + 1_000)
+        val e = android.app.usage.UsageEvents.Event()
+        var lastPkg: String? = null; var lastCls: String? = null; var lastAt = 0L
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            @Suppress("DEPRECATION")
+            if (e.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND && e.timeStamp >= lastAt) {
+                lastPkg = e.packageName; lastCls = e.className; lastAt = e.timeStamp
+            }
+        }
+        usageCursor = now
+        val pkg = lastPkg ?: return
+        if (lastAt <= lastForegroundAt) return
+        lastForegroundAt = lastAt
+        if (pkg == packageName) { if (lastCls?.endsWith("Activity") == true) { ownActivityOnTop = true; hideBadge() }; return }
+        if (pkg in TRANSIENT || isIme(pkg)) return
+        ownActivityOnTop = false
+        lastInteraction = nowMs()
+        foreground(pkg, lastCls)
+    }
+    private var lastForegroundAt = 0L
+
+    /** Autorisation retirée dans les Paramètres : le parent est prévenu, comme quand l'accessibilité était coupée. */
+    private fun permissionsLost() {
+        main.removeCallbacks(tick)
+        runCatching {
+            if (::store.isInitialized) { store.setAliveAt(nowMs()); store.setGuardRunning(false) }
+            if (::server.isInitialized) {
+                addDiag("protection_off", "La protection a été désactivée sur la TV (autorisation retirée dans les Paramètres). " +
+                    "Le contrôle parental ne s'applique plus jusqu'à sa réactivation.")
+                server.flush(1_500)
+            }
+        }
+        stopSelf()
+    }
+
     lateinit var overlays: Overlays
         private set
     private lateinit var store: BoxStore
@@ -317,6 +423,7 @@ class GuardService : AccessibilityService() {
 
     /** Android coupe le service : l'accessibilité vient d'être désactivée dans les Paramètres de la TV. */
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        if (!started) return super.onUnbind(intent)
         // Android garde parfois le service en vie après l'avoir délié : on arrête la mesure tout de suite,
         // sinon le battement de cœur continuait et la coupure n'était pas signalée au retour.
         main.removeCallbacks(tick)
@@ -331,15 +438,13 @@ class GuardService : AccessibilityService() {
         return super.onUnbind(intent)
     }
 
-    override fun onServiceConnected() {
-        super.onServiceConnected()
+    private fun onServiceConnected() {
         BoxLog.init(this)
         // Ancienne version : la TV se déclarait lecteur d'écran (exploration tactile) et certaines applis parlaient.
         // On redemande explicitement la configuration sans ce mode, pour qu'Android le coupe.
-        runCatching { serviceInfo = serviceInfo.apply { flags = flags and android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE.inv() } }
         main.postDelayed({ BoxLog.log("SERVICE", "Exploration tactile : " + runCatching {
             if ((getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled) "encore active" else "coupée" }.getOrDefault("?")) }, 3_000)
-        BoxLog.log("SERVICE", "Contrôle parental actif (accessibilité connectée) · lecteur d'écran muet : " +
+        BoxLog.log("SERVICE", "Contrôle parental actif (sans accessibilité : données d'utilisation + superposition) · " +
             runCatching { val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
                 "exploration ${if (am.isTouchExplorationEnabled) "oui" else "non"}, touches ${if ((serviceInfo?.flags ?: 0) and android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0) "oui" else "non"}" }.getOrDefault("?"))
         instance = this
@@ -405,7 +510,8 @@ class GuardService : AccessibilityService() {
         BoxLog.log("SERVICE", "Protection prête en ${SystemClock.elapsedRealtime() - t0} ms (stockage chiffré : $tStore ms)")
         main.removeCallbacks(tick)
         main.post(tick)
-        main.postDelayed({ catchUpForeground() }, 800)
+        main.removeCallbacks(pollForeground)
+        main.post(pollForeground)
     }
 
     // ---------- Mise à jour automatique ----------
@@ -433,7 +539,7 @@ class GuardService : AccessibilityService() {
         }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+    @Suppress("unused") private fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         // Fenêtres changées : premier plan relu tout de suite. Sur Android TV 8, l'accueil revenu par la touche Accueil
         // n'envoie aucun « changement d'écran » ; sans ça les Paramètres restaient déverrouillés (Box 1.4.68).
@@ -546,7 +652,6 @@ class GuardService : AccessibilityService() {
         }
     }
 
-    override fun onInterrupt() {}
 
     // ---------- Outils de développement (appareil jumelé seulement) ----------
 
@@ -717,7 +822,7 @@ class GuardService : AccessibilityService() {
     private fun ownWindowOnTop() = ownActivityOnTop || (::overlays.isInitialized &&
         (overlays.pinVisible || overlays.whoVisible || overlays.blockVisible || overlays.stillVisible))
 
-    override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
+    @Suppress("unused") private fun onKeyEvent(event: android.view.KeyEvent): Boolean {
         if (event.action == android.view.KeyEvent.ACTION_UP) logKey(event)
         // Touche Accueil alors que les Paramètres sont déverrouillés : on les reverrouille tout de suite. Android TV 7 et 8
         // ne signalent pas toujours le retour à l'accueil (ni événement, ni statistiques) : les Paramètres rouverts juste
@@ -744,7 +849,8 @@ class GuardService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        instance = null
+        if (!started) { super.onDestroy(); return }
+        if (instance === this) instance = null
         runCatching { familyExec.shutdown() }
         runCatching { unregisterReceiver(screenReceiver) }
         main.removeCallbacksAndMessages(null)
@@ -2358,8 +2464,21 @@ class GuardService : AccessibilityService() {
         val DETAILS_TITLE = Regex("(?:Détails de|Details for)\\s+(.{2,80}?)\\.\\s*$", RegexOption.IGNORE_CASE)
         val TRANSIENT = setOf("com.android.systemui", "android", "com.google.android.katniss", "com.google.android.tvrecommendations")
 
-        fun enabled(ctx: Context): Boolean =
-            Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-                ?.contains(ctx.packageName + "/") == true
+        // Actions système (anciennes constantes de l'accessibilité) : seule « Accueil » reste faisable
+        const val GLOBAL_ACTION_BACK = 1
+        const val GLOBAL_ACTION_HOME = 2
+        const val GLOBAL_ACTION_RECENTS = 3
+        const val GLOBAL_ACTION_NOTIFICATIONS = 4
+        const val GLOBAL_ACTION_LOCK_SCREEN = 8
+
+        /** Les deux autorisations sont données : la protection peut tourner. */
+        fun enabled(ctx: Context): Boolean = Permissions.ready(ctx)
+
+        /** Démarre (ou relance) la protection ; sans effet si une autorisation manque. */
+        fun start(ctx: Context) {
+            if (!Permissions.ready(ctx)) return
+            val i = Intent(ctx, GuardService::class.java)
+            runCatching { if (android.os.Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }
+        }
     }
 }

@@ -20,6 +20,16 @@ import android.widget.TextView
  * supplémentaire). Pilotables à la télécommande de la TV (croix + OK).
  */
 class Overlays(private val ctx: Context) {
+    companion object {
+        /**
+         * Fenêtres par-dessus les autres applis, sans accessibilité (Play Protect bloque l'installation hors Play Store
+         * des applis qui demandent l'accessibilité) : autorisation « Afficher par-dessus d'autres applis ».
+         */
+        @Suppress("DEPRECATION")
+        val OVERLAY_TYPE: Int = if (android.os.Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else WindowManager.LayoutParams.TYPE_PHONE
+    }
+
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
     /** Tests visuels : exécuter tout de suite au lieu de passer par le fil principal. */
@@ -40,7 +50,7 @@ class Overlays(private val ctx: Context) {
     private fun params(focusable: Boolean, fullscreen: Boolean, gravity: Int = Gravity.CENTER) = WindowManager.LayoutParams(
         if (fullscreen) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
         if (fullscreen) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        OVERLAY_TYPE,
         (if (focusable) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT

@@ -39,11 +39,11 @@ class SetupActivity : Activity() {
     }
 
     override fun onResume() {
-        super.onResume(); render()
-        // Le mode d'emploi ne s'affiche que si la protection n'est vraiment pas active au retour des Paramètres
-        // (avant : il pouvait sortir alors que la protection était déjà validée).
-        if (triedAccessibility && GuardService.instance == null && !GuardService.enabled(this)) showAccessibilityPath()
-        triedAccessibility = false
+        super.onResume()
+        // Retour des Paramètres : autorisations données → la protection démarre tout de suite
+        if (GuardService.instance == null) GuardService.start(this)
+        render()
+        if (GuardService.instance == null && Permissions.ready(this)) { stuckRecheck = false; root.postDelayed({ if (!isFinishing) render() }, 1_500) }
     }
 
     private fun text(t: String, size: Float, color: Int = BoxUi.INK, bold: Boolean = false) = BoxUi.text(this, t, size, color, bold, center = false)
@@ -70,13 +70,11 @@ class SetupActivity : Activity() {
         root.removeAllViews()
         changeProfileButton = null
         val store = BoxStore.get(this)
-        // Activée dans les Paramètres mais pas en marche : après un plantage répété, Android range le service parmi les
-        // « services plantés » et ne le relance plus, même réactivé (vu au banc). Seul un redémarrage de la TV le relance.
+        // Les deux autorisations données mais le service pas encore en marche : relancé à chaque retour sur cet écran.
         val enabled = GuardService.enabled(this)
         val stuck = enabled && GuardService.instance == null
         if (stuck && !stuckRecheck) { stuckRecheck = true; root.postDelayed({ if (!isFinishing) render() }, 3_000) }   // le temps qu'Android le relie
-        // Coupée sans passer par les Paramètres : un arrêt forcé de l'appli retire la protection de la liste Accessibilité
-        // sans prévenir l'appli (Android 11, vu au banc). On le dit, avec la marche à suivre.
+        // Une autorisation retirée alors que la protection tournait : on le dit, avec la marche à suivre.
         val forced = !enabled && store.guardRunning()
         val guard = enabled && !stuck
         root.addView(BoxUi.label(this, "Contrat parental TV"))
@@ -89,39 +87,31 @@ class SetupActivity : Activity() {
             }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(10) })
             addView(text(when {
                 guard -> "Protection active sur cette TV."
-                stuck -> "Android l'a arrêtée et ne la relance pas seul : redémarrez la TV (débranchez-la 10 secondes)."
-                forced -> "Elle a été coupée de force. Réactivez-la en dessous ; si elle ne repart pas, redémarrez la TV (débranchez-la 10 secondes)."
-                else -> "Une seule étape obligatoire, en dessous."
+                stuck -> "Démarrage de la protection…"
+                forced -> "Une autorisation a été retirée. Redonnez-la en dessous."
+                else -> "Deux autorisations à donner, en dessous."
             }, 17f, if (guard) BoxUi.OK else BoxUi.WARN))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8); bottomMargin = dp(12) })
 
-        step("1", "Activer la protection",
-            "Paramètres > Accessibilité > Contrat parental TV > Activer. Sert uniquement à savoir quelle appli est ouverte et à afficher l'écran « Temps écoulé ».",
-            guard, if (guard) "Ouvrir" else "Activer") { openAccessibility() }
+        val usageOk = usageAccess()
+        val overlayOk = Permissions.overlay(this)
+        step("1", "Autoriser le suivi des applis",
+            "Paramètres > Accès aux données d'utilisation > Contrat parental TV > Autoriser. Sert uniquement à savoir quelle appli est ouverte et depuis combien de temps.",
+            usageOk, if (usageOk) null else "Autoriser") { openSpecial(Settings.ACTION_USAGE_ACCESS_SETTINGS, USAGE_WORDS, "Accès aux données d'utilisation") }
+        step("2", "Autoriser l'écran « Temps écoulé »",
+            "Paramètres > Afficher par-dessus d'autres applis > Contrat parental TV > Autoriser. Sert à afficher le temps restant, l'écran « Temps écoulé » et le code parent.",
+            overlayOk, if (overlayOk) null else "Autoriser") { openOverlay() }
 
         step("↻", "Mises à jour",
             "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?")}. L'appli vérifie toute seule chaque jour et vous propose les nouvelles versions sur l'écran d'accueil.",
             null, "Rechercher") { startActivity(Intent(this, UpdateActivity::class.java).putExtra(UpdateActivity.EXTRA_FORCE, true)) }
 
         val phones = store.phones()
-        step("2", "Appairer le téléphone du parent",
+        step("3", "Appairer le téléphone du parent",
             "Sur le téléphone : appli Contrat parental > onglet Enfants > « Déjà installée : appairer ». Un code s'affichera ici. Adresse de la box : ${ip() ?: "inconnue"}",
             phones.isNotEmpty(), null, null)
 
         whoWatchesCard(store)
-
-        val usageOk = usageAccess()
-        val usageAvailable = specialScreen(Settings.ACTION_USAGE_ACCESS_SETTINGS, USAGE_WORDS) != null
-        step("+", "Historique des jours précédents (facultatif)",
-            if (usageAvailable) "Importe le temps d'écran des derniers jours. Paramètres > Accès aux données d'utilisation." else "Non proposé par cette box : le suivi démarre aujourd'hui.",
-            if (usageAvailable) usageOk else null, if (usageAvailable && !usageOk) "Autoriser" else null) { openSpecial(Settings.ACTION_USAGE_ACCESS_SETTINGS, USAGE_WORDS, "Accès aux données d'utilisation") }
-
-        val mediaAvailable = specialScreen("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS", NOTIF_WORDS) != null
-        step("+", "Titre en cours sur le téléphone (facultatif)",
-            if (mediaAvailable) "Affiche le titre et l'image de ce qui est regardé dans l'appli du téléphone." else "Non proposé par cette box.",
-            if (mediaAvailable) Media.allowed(this) else null, if (mediaAvailable && !Media.allowed(this)) "Autoriser" else null) {
-            openSpecial("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS", NOTIF_WORDS, "Accès aux notifications")
-        }
 
         step("+", "Guide des programmes (facultatif)",
             if (TvGuide.available()) "Lit la classification officielle (-10, -12, -16…) des chaînes qui publient leur grille dans Android TV." else "Non proposé par cette box.",
@@ -161,7 +151,8 @@ class SetupActivity : Activity() {
         // Focus de départ : « Changer de profil » quand la protection est active (le geste le plus courant),
         // sinon le bouton de l'étape 1. Avant : toujours « Ouvrir » (Accessibilité), même protection validée.
         val protectedNow = guard || GuardService.instance != null
-        (changeProfileButton.takeIf { protectedNow } ?: (root.getChildAt(3) as? LinearLayout)?.getChildAt(2))?.requestFocus()
+        val firstTodo = (3..4).mapNotNull { (root.getChildAt(it) as? LinearLayout)?.getChildAt(2) }.firstOrNull()
+        (changeProfileButton.takeIf { protectedNow } ?: firstTodo)?.requestFocus()
     }
 
     private var changeProfileButton: android.view.View? = null
@@ -189,7 +180,7 @@ class SetupActivity : Activity() {
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(20); marginEnd = dp(16) })
         row.addView(button("Changer de profil", true) {
             val g = GuardService.instance
-            if (g == null) android.widget.Toast.makeText(this, "Activez d'abord la protection (étape 1).", android.widget.Toast.LENGTH_LONG).show()
+            if (g == null) android.widget.Toast.makeText(this, "Donnez d'abord les deux autorisations (étapes 1 et 2).", android.widget.Toast.LENGTH_LONG).show()
             else { g.askWhoWatches(); moveTaskToBack(true) }
         }.also { changeProfileButton = it })
         row.addView(button("Au démarrage") { withPin { chooseStartProfile() } }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
@@ -226,58 +217,34 @@ class SetupActivity : Activity() {
             .setNegativeButton("Annuler", null).show()
     }
 
-    private var triedAccessibility = false
     private var stuckRecheck = false
 
     /**
-     * Ouvre l'écran Accessibilité de la TV. L'accès standard (ACTION_ACCESSIBILITY_SETTINGS) est redirigé par certaines
-     * box (Freebox…) vers les Paramètres généraux : on cherche donc d'abord, dans l'appli Paramètres de la TV, l'écran
-     * dont le nom parle d'accessibilité, et on ne retombe sur les Paramètres généraux qu'en dernier recours.
+     * Écran « Afficher par-dessus d'autres applis » de NOTRE appli. Certaines box (Android TV) ne déclarent pas l'accès
+     * standard : on cherche alors l'écran dans l'appli Paramètres de la TV, sinon le mode d'emploi s'affiche.
      */
-    private fun openAccessibility() {
-        triedAccessibility = true
-        val me = android.content.ComponentName(this, GuardService::class.java).flattenToString()
+    private fun openOverlay() {
         val candidates = mutableListOf<Intent>()
-        // Android 11+ : directement la page de NOTRE service
-        if (android.os.Build.VERSION.SDK_INT >= 30)
-            candidates += Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, me)
-        candidates += accessibilityScreens()
-        candidates += Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        candidates += Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))
+        specialScreen(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, OVERLAY_WORDS)?.let { candidates += it }
         val opened = candidates.firstOrNull { i ->
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val target = i.resolveActivity(packageManager) ?: return@firstOrNull false
-            // Un accès standard redirigé vers un autre écran (Paramètres généraux) ne compte pas
-            if (i.component == null && i.action == Settings.ACTION_ACCESSIBILITY_SETTINGS && !target.className.contains("ccessibility")) return@firstOrNull false
-            runCatching { startActivity(i); true }.getOrDefault(false)
+            i.resolveActivity(packageManager) != null && runCatching { startActivity(i); true }.getOrDefault(false)
         }
-        getSharedPreferences("box_meta", MODE_PRIVATE).edit()
-            .putString("accessibilityOpen", opened?.let { it.component?.flattenToShortString() ?: it.action } ?: "aucun").apply()
-        if (opened == null) showAccessibilityPath()
+        val what = opened?.let { it.component?.flattenToShortString() ?: it.action } ?: "aucun"
+        getSharedPreferences("box_meta", MODE_PRIVATE).edit().putString("special_Superposition", what).apply()
+        BoxLog.init(this); BoxLog.log("CONFIG", "Superposition : $what" + if (opened != null) " (ouvert)" else " (aucun écran)")
+        if (opened == null || opened.component?.className?.contains("SpecialAppAccess", true) == true)
+            AlertDialog.Builder(this).setTitle("Afficher par-dessus d'autres applis")
+                .setMessage("Dans les Paramètres de la TV : Applications › Accès spéciaux des applications › Afficher par-dessus d'autres applis › « Contrat parental TV » › Autoriser.\n\n" +
+                    "Revenez ensuite dans cette appli : l'étape se cochera toute seule.")
+                .setPositiveButton("Ouvrir les Paramètres") { _, _ ->
+                    runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+                .setNegativeButton("Plus tard", null).show()
     }
 
-    /** Écrans « Accessibilité » déclarés par l'appli Paramètres de la TV (noms différents selon les fabricants). */
-    private fun accessibilityScreens(): List<Intent> {
-        val pkgs = listOf("com.android.tv.settings", "com.android.settings") +
-            runCatching { packageManager.getInstalledPackages(0).map { it.packageName }.filter { fr.paul.telecommande.shared.ProtectedApps.isSettings(it) } }.getOrDefault(emptyList())
-        return pkgs.distinct().flatMap { pkg ->
-            val acts = runCatching { packageManager.getPackageInfo(pkg, android.content.pm.PackageManager.GET_ACTIVITIES).activities?.toList() }.getOrNull() ?: emptyList()
-            acts.filter { it.exported && it.name.contains("ccessibility") && !it.name.contains("Shortcut") && !it.name.contains("Service") }
-                // l'écran principal d'abord : « AccessibilityActivity », « AccessibilitySettings… »
-                .sortedBy { n -> when { n.name.endsWith("AccessibilityActivity") -> 0; n.name.contains("AccessibilitySettings") -> 1; else -> 2 } }
-                .map { Intent().setClassName(pkg, it.name) }
-        }
-    }
-
-    private fun showAccessibilityPath() {
-        AlertDialog.Builder(this).setTitle("Activer la protection")
-            .setMessage("Cette TV n'ouvre pas directement l'écran Accessibilité. Dans les Paramètres :\n\n" +
-                "1. Préférences de l'appareil › Accessibilité.\n2. Choisissez « Contrat parental TV », puis Activer › OK.\n\n" +
-                "Revenez ensuite dans cette appli : l'étape se cochera toute seule.")
-            .setPositiveButton("Ouvrir les Paramètres") { _, _ ->
-                runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }
-            .setNegativeButton("Plus tard", null).show()
-    }
+    private val OVERLAY_WORDS = listOf("Overlay", "SystemAlertWindow", "DrawOverlay")
 
     private val NOTIF_WORDS = listOf("NotificationAccess", "NotificationListener", "NotificationAccessSettings")
     private val USAGE_WORDS = listOf("UsageAccess", "UsageStats", "AppUsageAccess")
@@ -310,7 +277,7 @@ class SetupActivity : Activity() {
         if (!ok || i?.component?.className?.contains("SpecialAppAccess", true) == true)
             AlertDialog.Builder(this).setTitle(line)
                 .setMessage("Dans les Paramètres de la TV : Applications › Accès spéciaux des applications › $line › « Contrat parental TV » › Autoriser.\n\n" +
-                    "Si cette ligne n'existe pas, la box ne la propose pas : la TV se fiera alors à la classification affichée à l'écran.")
+                    "Revenez ensuite dans cette appli : l'étape se cochera toute seule.")
                 .setPositiveButton("Compris", null).show()
     }
 

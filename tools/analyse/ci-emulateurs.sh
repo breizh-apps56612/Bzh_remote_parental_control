@@ -118,13 +118,20 @@ if [ -n "$AAPT" ]; then
   if cote_tv; then
   [[ $bt == *"application-label:'Contrat parental TV'"* ]] && ok "Nom de l'appli Box" "Contrat parental TV" || ko "Nom de l'appli Box" "attendu : Contrat parental TV"
   timeout 60 "$AAPT2" dump resources "$APK_BOX" 2>/dev/null | grep -A6 "drawable/ic_launcher$" | grep -q "anydpi-v26" && ok "Icône adaptative Box" "Android 8+" || ko "Icône adaptative Box" "icône adaptative absente"
+  # Box 1.6 : Play Protect bloque hors Play Store les applis qui demandent l'accessibilité ou l'accès aux notifications
+  mt=$(timeout 60 "$AAPT" dump xmltree "$APK_BOX" AndroidManifest.xml 2>/dev/null)
+  if [ -n "$mt" ]; then
+    grep -qE "BIND_ACCESSIBILITY_SERVICE|BIND_NOTIFICATION_LISTENER_SERVICE" <<< "$mt" && ko "Box installable sans blocage Play Protect" "accessibilité ou accès aux notifications encore demandés" \
+      || ok "Box installable sans blocage Play Protect" "ni accessibilité ni accès aux notifications"
+  fi
   fi
 else info "Nom et icône" "aapt introuvable sur le banc"; fi
 # Protection activée comme le ferait le parent dans les Paramètres de la TV
 if cote_tv; then
-timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services $PKG_TV/.GuardService
-timeout 20 adb -s $TV shell settings put secure accessibility_enabled 1
+# Box 1.6 : plus d'accessibilité (Play Protect bloque hors Play Store) → données d'utilisation + superposition,
+# la protection démarre à l'ouverture de l'appli (lancée juste en dessous)
 timeout 20 adb -s $TV shell appops set $PKG_TV GET_USAGE_STATS allow
+timeout 20 adb -s $TV shell appops set $PKG_TV SYSTEM_ALERT_WINDOW allow
 timeout 20 adb -s $TV logcat -c
 timeout 60 adb -s $TV shell monkey -p $PKG_TV -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1
 fi
@@ -358,7 +365,7 @@ timeout 20 adb -s $TV emu redir add tcp:7364:7363 >/dev/null  # 127.0.0.1:7364 i
 # d'adb forward, toujours ouvert même quand l'appli n'écoute pas. Android TV 16 (veille 47810792395, deux passages) :
 # écran « Activez la protection » resté affiché, tout le serveur en « SSL EOF », « sans certificat refusée » vert à tort.
 # Même leçon que l'appli enfant le 02/12 : on regarde si l'appli écoute sur la TV (port 7363 = 1CC3, état 0A) ; sinon on
-# fait comme le parent dans Paramètres › Accessibilité : protection coupée puis remise, une fois.
+# fait comme le parent : autorisations redonnées et appli rouverte (Box 1.6, sans accessibilité), une fois.
 ecoute_tv() { timeout 10 adb -s $TV shell cat /proc/net/tcp6 /proc/net/tcp 2>/dev/null | grep -qiE ':1CC3 [0-9A-F:]+ 0A'; }
 pret_tv=0
 for essai in 1 2; do
@@ -366,10 +373,9 @@ for essai in 1 2; do
   [ $pret_tv = 1 ] && break
   info "TV : protection pas démarrée" "coupée puis remise dans les Paramètres (capture 01b-tv-protection-arretee)"
   cap $TV 01b-tv-protection-arretee
-  timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services null
-  sleep 2
-  timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services $PKG_TV/.GuardService
-  timeout 20 adb -s $TV shell settings put secure accessibility_enabled 1
+  timeout 20 adb -s $TV shell appops set $PKG_TV GET_USAGE_STATS allow
+  timeout 20 adb -s $TV shell appops set $PKG_TV SYSTEM_ALERT_WINDOW allow
+  timeout 60 adb -s $TV shell monkey -p $PKG_TV -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1
 done
 if [ $pret_tv = 1 ]; then ok "TV : protection en marche" "l'appli écoute, elle attend le téléphone du parent"
 else ko "TV : protection en marche" "l'appli n'écoute pas après 2 activations (capture 01b) : sécurité du serveur et appairage non testés"; fi

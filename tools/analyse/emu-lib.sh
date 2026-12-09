@@ -67,9 +67,10 @@ emu_preparer_instantanes() { # démarrage à froid, réglages, puis arrêt : l'�
 emu_installer() { # emu_installer <apk téléphone> <apk box> ; protection Box activée comme le ferait le parent
   timeout 180 adb -s $PH install -r -g "$1" >/dev/null 2>&1 || return 1
   timeout 180 adb -s $TV install -r -g "$2" >/dev/null 2>&1 || return 2
-  timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services $PKG_TV/.GuardService
-  timeout 20 adb -s $TV shell settings put secure accessibility_enabled 1
+  # Box 1.6 : sans accessibilité → données d'utilisation + superposition, protection démarrée en ouvrant l'appli
   timeout 20 adb -s $TV shell appops set $PKG_TV GET_USAGE_STATS allow
+  timeout 20 adb -s $TV shell appops set $PKG_TV SYSTEM_ALERT_WINDOW allow
+  timeout 60 adb -s $TV shell monkey -p $PKG_TV -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1
   # Port 7363 de la Box : 127.0.0.1:7363 ici (adb forward) et 10.0.2.2:7363 depuis le téléphone ;
   # 127.0.0.1:7364 ici = redirection console, vue par la TV comme un autre appareil (10.0.2.2)
   timeout 20 adb -s $TV forward tcp:7363 tcp:7363 >/dev/null
