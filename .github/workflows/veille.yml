@@ -148,7 +148,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           # Lecture du code d'appairage (OCR) : sur la TV, et sur le téléphone pour l'appli enfant
-          (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr python3-pil python3-numpy >/dev/null; touch "$RUNNER_TEMP/ocr-pret") &
+          bash tools/analyse/installer-ocr.sh &   # trois essais ; repère ocr-absent si le miroir apt ne rend rien (10/12/2026)
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: veille-apk
@@ -170,7 +170,8 @@ jobs:
           OUT: ${{ runner.temp }}/resultats
         run: |
           export ANDROID_AVD_HOME=$RUNNER_TEMP/avd
-          for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done
+          for i in $(seq 1 150); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done
+          if [ -f "$RUNNER_TEMP/ocr-absent" ]; then echo "::warning::OCR absent sur ce runner (installation ratée 3 fois) : les codes d'appairage ne seront pas lus"; fi
           if [ "$CIBLE" = tv ]; then export API_TV=$API API_PHONE=30
           else export API_PHONE=$API API_TV=30; fi
           STRESS=0 VIDEO=0 bash tools/analyse/ci-emulateurs.sh && exit 0
@@ -221,7 +222,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr python3-pil python3-numpy >/dev/null; touch "$RUNNER_TEMP/ocr-pret") &
+          bash tools/analyse/installer-ocr.sh &   # trois essais ; repère ocr-absent si le miroir apt ne rend rien (10/12/2026)
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: veille-apk
@@ -269,7 +270,8 @@ jobs:
           APK_ESSAI: apk/essai-release.apk
           OUT: ${{ runner.temp }}/banc
         run: |
-          for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done
+          for i in $(seq 1 150); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done
+          if [ -f "$RUNNER_TEMP/ocr-absent" ]; then echo "::warning::OCR absent sur ce runner (installation ratée 3 fois) : les codes d'appairage ne seront pas lus"; fi
           if [ "$ESSAI" = 1 ]; then export STRESS=0 VIDEO=0 APPUIS=200 SUITES=1 ACTIONS=12; else export STRESS=1 VIDEO=1 APPUIS=600 SUITES=3 ACTIONS=50; fi
           # Scénarios tirés au sort : mêmes graines au second passage (rouge puis vert = instable, comme le reste)
           export SCENARIOS=1 SCENARIOS_MAX_S=4200 GRAINE=$((GITHUB_RUN_ID % 1000000))
@@ -308,7 +310,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr tesseract-ocr-fra python3-pil python3-numpy >/dev/null; touch "$RUNNER_TEMP/ocr-pret") &
+          bash tools/analyse/installer-ocr.sh tesseract-ocr-fra &   # trois essais ; repère ocr-absent si le miroir apt ne rend rien
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: veille-apk
@@ -324,7 +326,8 @@ jobs:
           APK_ESSAI: apk/essai-release.apk
           OUT: ${{ runner.temp }}/groupe
         run: |
-          for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done
+          for i in $(seq 1 150); do [ -f "$RUNNER_TEMP/ocr-pret" ] && break; sleep 2; done
+          if [ -f "$RUNNER_TEMP/ocr-absent" ]; then echo "::warning::OCR absent sur ce runner (installation ratée 3 fois) : les codes d'appairage ne seront pas lus"; fi
           bash tools/analyse/groupes-emu.sh && exit 0
           mv "$OUT" "$RUNNER_TEMP/premier-passage"; mkdir -p "$OUT"; mv "$RUNNER_TEMP/premier-passage" "$OUT/premier-passage"
           grep '| ❌ |' "$OUT/premier-passage/resume.md" > "$OUT/relance.txt" 2>/dev/null || echo "premier passage sans résumé" > "$OUT/relance.txt"

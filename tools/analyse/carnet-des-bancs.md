@@ -262,7 +262,49 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
     « No local sync point found »). Appuis refaits une fois après retour à l'accueil, autre graine. Si le 2e essai bloque
     aussi : rouge, à voir sur un vrai Android 10.
 
+- 2026-12-11 · Revue de la veille 48597834311 (partie le 10/12 à 16 h 50 UTC, commit cd6f694, Box 1.5.6 / Enfant 1.1.4 ; le
+  passage de secours n'a rien fait : même commit). 46/57 émulateurs verts, banc complet 41/56, site et tour verts, groupes
+  0/9 (en rodage, seulement les rouges connus : arrêt forcé, minuit, redémarrage 27 → 60). La veille du 09/12 (48328572218)
+  n'avait pas eu de revue. **Les corrections du 09/12 tiennent sur Android 6** (appels jamais recouverts : téléphone et
+  tablette 6.0 verts).
+- 2026-12-11 · **Banc complet et ordinateur 13 : faux « code illisible », bug du banc.** Les captures 02-tv-code-appairage
+  (« 782 268 ») et e02-enfant-code-appairage (« 613 575 ») sont nettes et `lire_code.py` les lit du premier coup ici. Le
+  journal du job dit « E: Unable to locate package tesseract-ocr » : le miroir apt du runner n'a rien rendu, l'OCR n'était
+  pas installé (2 runners sur 75), et le banc disait « code illisible » → TV et appli enfant pas appairées, scénarios,
+  famille et stress test tombés avec. → `installer-ocr.sh` (trois essais espacés, repère `ocr-absent`, avertissement dans
+  le job) ; `lire_code.lire` lève « OCR absent du runner » au lieu de rendre une chaîne vide ; le résumé dit alors « OCR
+  absent du runner (bug du banc, pas de l'appli) ». Les tests ciblés (`tests.yml`) ont la même installation fragile : hors
+  du champ de la revue, à reprendre par une discussion.
+- 2026-12-11 · **Visite guidée et accueil vide, Android 5.0/5.1 : deuxième rouge après la correction du 09/12 → arrêt.**
+  La capture 01 montre bien « 1 SUR 6 · Bienvenue · Deux applis en une » et `ecran_ocr.py` la lit correctement ici. Mais
+  dans le job, ni ligne « Écran du téléphone lu par OCR » ni fichier `ecran-ocr.png` : le repli OCR n'a **pas été pris**,
+  donc le dump uiautomator n'était pas vide (il contenait des nœuds, mais pas ceux de la visite). L'hypothèse du 02/12
+  (« dump vide ») était fausse. Pas de nouvelle correction ; seulement une trace : en cas de rouge, le banc garde ce qu'il
+  a lu dans `journaux/ecran-visite-lu.txt`. À regarder avec Paul quand la trace sera là.
+- 2026-12-11 · **150 appuis sur l'appli enfant, Android 10 : rouge malgré les appuis refaits (correction du 09/12) → arrêt.**
+  Aux deux passages. Comme prévu le 09/12 : à voir sur un vrai Android 10 (voir « Bugs de l'appli »).
+- 2026-12-11 · **Paramètres TV rouverts sans code, Android TV 8.0/8.1 : toujours rouge avec Box 1.5.6** (correction de
+  l'appli du 09/12), aux deux passages. Bug de l'appli, deuxième rouge après correction : à Paul.
+- 2026-12-11 · **Ordinateur Android 14 : écran de blocage parti pendant le couvre-feu**, nouveau (vert le 07/12). Voir
+  « Bugs de l'appli ». Le banc ne referme pas l'appli Téléphone après « Téléphone ouvert d'ailleurs » ; un enfant non plus :
+  le banc ne change rien, c'est justement ce qui montre le bug.
+- 2026-12-11 · **Tests ciblés rouges sur `main` depuis le 09/12 au soir** (ticket « rouge-main », run 48410269632) : toujours
+  la famille, même aller-retour de contrat TV ↔ tablette que depuis le 02/12 (bug de l'appli déjà à Paul). Rien de neuf.
+
 ## Bugs de l'appli à voir avec Paul
+
+- 2026-12-11 · **Ordinateur Android 14 (fenêtres libres) : Coloriage utilisable pendant le couvre-feu tant qu'une fenêtre
+  de l'appli Téléphone est ouverte.** Captures e05a (2e passage) et e05 (1er passage), artefact matrice-ordinateur-34 :
+  l'appli Téléphone, laissée ouverte par le test « Téléphone ouvert d'ailleurs », est à côté de Coloriage, et **aucun écran
+  de blocage** ; au 1er passage, l'écran de blocage était là, mais il a disparu dès l'appui sur « Demander 15 min de plus »
+  (aucune demande partie, Téléphone repassé devant). Puis code parent faux non refusé, Paramètres ouverts. Nouveau depuis
+  Enfant 1.1.4 (vert le 07/12) : sans doute « appels jamais recouverts » (`appWindowBelow` prend désormais la plus haute
+  fenêtre, appli d'appel d'abord) qui voit l'appli Téléphone ouverte n'importe où sur le bureau et retire le blocage pour
+  tout l'écran. Un enfant pourrait ouvrir le Téléphone puis jouer à côté. Même rouge sur l'ordinateur 17 (préversion).
+- 2026-12-11 · **Paramètres TV rouverts sans code, Android TV 8.0/8.1 : la correction de Box 1.5.6 ne suffit pas** (deuxième
+  rouge). À vérifier aussi sur la vraie Freebox avec la télécommande Free.
+- 2026-12-11 · **Appli enfant, Android 10 : appuis au hasard toujours interrompus** malgré un deuxième essai (autre graine,
+  après retour à l'accueil). Reste à voir sur un vrai Android 10.
 
 - 2026-12-04 · **Tests ciblés rouges sur `main` depuis le 02/12 : famille** — la tablette reprend l'ancien contrat de la
   TV juste après que la TV a repris le sien (voir leçon du 04/12). Ça bloque toute publication. Même piste que « Ancien
@@ -393,3 +435,7 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
   Alors deuxième rouge : s'arrêter et voir avec Paul.
 - Téléphone Android 11 : émulateur « device offline » après un ANR pendant les 600 appuis (07/12, première fois).
 - Android TV 6.0 : « Journal TV : refus noté sans les chiffres » rouge puis vert (07/12, première fois).
+- Ordinateur 12L : « Téléphone ouvert d'ailleurs (par le protocole) » rouge puis vert (10/12) ; ordinateur 14 : visite guidée
+  rouge le 09/12 (une fois).
+- OCR absent du runner (10/12, banc complet et ordinateur 13) : installation refaite 3 fois depuis le 11/12. Revient-il ?
+  Alors deuxième rouge : s'arrêter et expliquer.

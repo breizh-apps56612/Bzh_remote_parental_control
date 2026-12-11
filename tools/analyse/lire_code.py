@@ -15,6 +15,7 @@ python3-numpy) ; sans Pillow ou numpy, seule l'ancienne lecture est faite.
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -127,7 +128,11 @@ def _noir_sur_blanc(gris, x0, y0, x1, y1, hauteur):
 
 
 def lire(png):
-    """Code à 6 chiffres affiché sur la capture [png], ou chaîne vide."""
+    """Code à 6 chiffres affiché sur la capture [png], ou chaîne vide.
+    Sans tesseract sur le runner : erreur claire (veille du 10/12/2026 : « code illisible » sur des captures nettes,
+    l'OCR n'avait pas pu être installé)."""
+    if not shutil.which("tesseract"):
+        raise RuntimeError("OCR absent du runner (tesseract pas installé) : capture nette mais pas lue, pas un bug de l'appli")
     try:
         import numpy as np
         from PIL import Image

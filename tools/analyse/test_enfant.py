@@ -315,12 +315,15 @@ r = appel("pair_start")
 verdict(r.get("ok") and r.get("kind") == "enfant" and r.get("spake"), "Enfant : se présente comme appareil d'enfant (SPAKE2)",
         r.get("box", ""), json.dumps(r)[:140])
 appaire, faux_fait, code, rp = False, False, "", {}
+ocr_absent = False
 for essai in (1, 2, 3):
     if essai > 1: time.sleep(5.5); appel("pair_start")   # l'appli freine les demandes rapprochées (5 s)
     time.sleep(3)
     png = capture("e02-enfant-code-appairage" + ("" if essai == 1 else "-%d" % essai))
     try: code = lire_code.lire(png)
-    except Exception as e: code = ""; info("Enfant : lecture du code", str(e)[:80])
+    except Exception as e:
+        code = ""; info("Enfant : lecture du code", str(e)[:120])
+        if "OCR absent" in str(e): ocr_absent = True; break
     if len(code) != 6: info("Enfant : code illisible, nouvel essai", "essai %d" % essai); continue
     if not faux_fait:
         faux_fait = True
@@ -330,7 +333,8 @@ for essai in (1, 2, 3):
     if rp.get("ok"): appaire = True; break
     info("Enfant : code mal lu, nouvel essai", "essai %d (lu : %s)" % (essai, code))
 if not appaire:
-    ko("Enfant : appairage avec le code affiché", "code illisible ou faux après 3 essais (captures e02-*) : tests appairés non faits")
+    ko("Enfant : appairage avec le code affiché", "OCR absent du runner (bug du banc, pas de l'appli) : tests appairés non faits" if ocr_absent
+       else "code illisible ou faux après 3 essais (captures e02-*) : tests appairés non faits")
     sys.exit(0)
 verdict(rp.get("box_prouve_le_code") is True, "Enfant : appairage SPAKE2 avec le code affiché", "l'appareil prouve aussi le code", json.dumps(rp)[:120])
 st, vu = attendre(lambda s: not ecrans(s).get("pairing"), 8)

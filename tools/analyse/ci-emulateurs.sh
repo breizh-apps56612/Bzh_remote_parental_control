@@ -164,7 +164,10 @@ x=$(ecran)
 if zone menus; then
   # Android 5 rend le texte tel qu'écrit (« 1 sur 6 »), les versions récentes en capitales : comparaison sans la casse
   if [[ ${x^^} == *"DEUX APPLIS EN UNE"* && ${x^^} == *"1 SUR 6"* ]]; then ok "Visite guidée : l'appli expliquée dès l'ouverture" "écran 1 sur 6, contrat parental d'abord"
-  else ko "Visite guidée : l'appli expliquée dès l'ouverture" "texte de la nouvelle visite absent"; fi
+  else ko "Visite guidée : l'appli expliquée dès l'ouverture" "texte de la nouvelle visite absent (écran lu : journaux/ecran-visite-lu.txt)"
+    # Trace pour la revue (Android 5, 2e rouge le 10/12/2026 : ni ligne « lu par OCR » ni ecran-ocr.png, la capture 01 est
+    # pourtant nette) : ce que le banc a vraiment lu, dump uiautomator ou OCR, pour savoir lequel ment.
+    mkdir -p "$OUT/journaux"; { echo "longueur ${#x}"; printf '%s\n' "$x"; } > "$OUT/journaux/ecran-visite-lu.txt"; fi
 fi
 # le schéma de l'écran 2 (« Vous réglez, les écrans appliquent »), en capture
 zone menus && toucher "Suivant" "$x" && { sleep 1; cap $PH 01a-telephone-visite-schema; x=$(ecran); }
@@ -402,12 +405,14 @@ r=$(cli pair_start); info "Demande d'appairage" "${r:0:120}"
 # chiffres est découpée et lue seule, en noir sur blanc ; avant le 29/11/2026, tesseract sur l'écran entier lisait
 # souvent les 5 comme des 9). Ne PAS lire l'écran avec uiautomator : il suspend le service d'accessibilité de la Box,
 # qui referme alors sa fenêtre d'appairage (vu le 28/11/2026 : code bien lu, appairage refusé).
-appaire=0; faux_fait=0; code=""
+appaire=0; faux_fait=0; code=""; ocr_absent=0
 for essai in 1 2 3; do
   [ $essai = 1 ] || { sleep 5; cli pair_start >/dev/null; }
   nom=02-tv-code-appairage; [ $essai = 1 ] || nom=$nom-$essai
   sleep 4; cap $TV $nom
   code=""; command -v tesseract >/dev/null && code=$(timeout 120 python3 -I "$HERE/lire_code.py" "$OUT/captures/$nom.png" 2>/dev/null)
+  # Sans OCR (miroir apt du runner muet, veille du 10/12/2026), le dire en clair : la capture est nette, rien à relire.
+  command -v tesseract >/dev/null || { ocr_absent=1; info "Code non lu" "OCR absent du runner (installation ratée) : capture $nom.png nette, pas un bug de l'appli"; break; }
   if [ ${#code} != 6 ]; then info "Code illisible, nouvel essai" "essai $essai"; continue; fi
   if [ $faux_fait = 0 ]; then
     faux=$(printf '%06d' $(( (10#$code + 1) % 1000000 ))); faux_fait=1
@@ -539,7 +544,8 @@ except Exception as e: print("erreur " + str(e)[:80])'; }
     [ $bons = 10 ] && ok "« Code refusé » affiché 10 passages sur 10" || ko "« Code refusé » affiché 10 passages sur 10" "$bons/10 (voir journaux/test-code-parent-x10.txt)"
   fi
 else
-  ko "Appairage SPAKE2 avec le code affiché" "code illisible ou faux après 3 essais (voir captures 02-tv-code-appairage*.png) : tests appairés non faits"
+  if [ $ocr_absent = 1 ]; then ko "Appairage SPAKE2 avec le code affiché" "OCR absent du runner (bug du banc, pas de l'appli) : tests appairés non faits"
+  else ko "Appairage SPAKE2 avec le code affiché" "code illisible ou faux après 3 essais (voir captures 02-tv-code-appairage*.png) : tests appairés non faits"; fi
 fi
 
 # Un autre appareil ouvre 12 connexions muettes : le téléphone du parent doit toujours passer

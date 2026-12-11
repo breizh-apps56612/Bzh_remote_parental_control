@@ -277,7 +277,7 @@ def appairer(a, qui="A"):
         time.sleep(4)
         png = capture(a, "code-%s-%d" % (qui, essai))
         try: code = lire_code.lire(png)
-        except Exception: code = ""
+        except Exception as e: code = ""; info("Code non lu sur %s" % a.nom, str(e)[:120])
         if len(code) != 6: info("Code illisible sur %s" % a.nom, "essai %d" % essai); continue
         with VERROU:
             vers(a, qui)

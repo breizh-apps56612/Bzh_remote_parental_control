@@ -47,7 +47,10 @@ def capture(nom):
 
 def code_tv(nom):
     """Code d'appairage lu sur l'écran de la TV (lire_code.py : la ligne des 6 grands chiffres, lue seule)."""
-    return lire_code.lire(capture(nom))
+    try:
+        return lire_code.lire(capture(nom))
+    except RuntimeError as e:   # OCR absent du runner (veille du 10/12/2026)
+        ligne("INFO", "Code non lu", str(e)[:120]); return ""
 
 def pad():
     r = appel(ID_A, "pin_pending"); return r if r.get("pin") else None
