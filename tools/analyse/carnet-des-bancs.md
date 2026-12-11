@@ -290,6 +290,10 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   le banc ne change rien, c'est justement ce qui montre le bug.
 - 2026-12-11 · **Tests ciblés rouges sur `main` depuis le 09/12 au soir** (ticket « rouge-main », run 48410269632) : toujours
   la famille, même aller-retour de contrat TV ↔ tablette que depuis le 02/12 (bug de l'appli déjà à Paul). Rien de neuf.
+- 2026-12-11 · Essai de la revue (veille/revue-20261211, run 48752965818) : OCR installé, appairage TV et appli enfant verts
+  du premier coup au banc complet ; matrice (téléphone et TV 11), tour et site verts. Seuls rouges : la famille (même
+  aller-retour de contrat, et le scénario « contrat de Léo sur l'enfant pas repris par la TV », même cause) et les groupes
+  connus (minuit, arrêt forcé, redémarrage 27 → 60). Essai lu, fusionné.
 
 ## Bugs de l'appli à voir avec Paul
 
