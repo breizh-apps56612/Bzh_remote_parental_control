@@ -20,17 +20,9 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
 
 ## La boucle
 
-1. La nuit, les bancs manipulent et gardent leurs traces : captures, écrans lus (`journaux/ecrans-*.jsonl`), journaux.
-2. Le matin, la revue (tâche planifiée « Revue des bancs ») lit la missive et les traces, trie chaque rouge :
-   **bug de l'appli** (à corriger dans l'appli, avec Paul), **bug du banc** (corrigé tout de suite), **instable**
-   (noté ici, surveillé).
-3. Elle écrit ce qu'elle a appris ci-dessous et met à jour « Écrans connus » quand un écran a changé.
-4. La nuit suivante repart de là. Au deuxième rouge sur le même problème : on change de piste ; au troisième, le bug
-   repart en fin de file pour un regard neuf. **Rien n'attend Paul** (12/12).
-5. **Depuis le 12/12 (décision de Paul)** : un bug de l'appli n'attend plus Paul. La revue l'inscrit dans la **file des
-   corrections** ci-dessous ; la tâche « Correction des rouges » prend le premier chaque jour, le corrige sur une branche
-   `veille/correction-…` (test qui montre le bug, correction, nouveau numéro et notes), fusionne quand tout est vert :
-   l'appli part en essai, puis en stable après une nuit verte. Règles complètes : CLAUDE.md, « Correction automatique ».
+Le process est dans CLAUDE.md (« Le process », 12/12/2026) : la nuit, les bancs testent ; le matin, la revue trie les
+rouges et inscrit les bugs de l'appli dans la file des corrections ci-dessous ; la correction les prend tous, chacun sur
+sa branche.
 
 ## Leçons
 
@@ -300,11 +292,10 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   aller-retour de contrat, et le scénario « contrat de Léo sur l'enfant pas repris par la TV », même cause) et les groupes
   connus (minuit, arrêt forcé, redémarrage 27 → 60). Essai lu, fusionné.
 
-## File des corrections (prise dans l'ordre par la tâche « Correction des rouges »)
+## File des corrections (toutes prises en parallèle par la tâche « Correction des rouges »)
 
-Ordre : 1. bloque la publication · 2. contourne la protection · 3. le reste, du plus fréquent au plus rare. Une ligne par
-bug : état (à faire / en cours : branche / essai n / regard neuf / corrigé : version), preuve, pistes essayées. La correction
-déplace la ligne dans « Corrigés » quand l'appli est passée en stable.
+Une ligne par bug : état (à faire / en cours : branche / essai n / corrigé : version), preuve, pistes essayées. Ligne
+déplacée dans « Corrigés » quand la correction est en prod.
 
 1. **Famille : le contrat fait l'aller-retour TV ↔ tablette** — à faire. Ticket `rouge-main` depuis le 02/12 (rien n'est
    publié). Même cause probable que « ancien contrat repris après un redémarrage » (groupes, 27 → 60 chaque nuit). Piste :

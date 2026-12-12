@@ -58,6 +58,18 @@ on publie la correction avec un numéro plus grand.**
   on ne republie pas une ancienne publication depuis Netlify (les appareils déjà à jour ne redescendraient pas, et la
   publication suivante repartirait de ce `version.json` ancien).
 
+## Le process (Paul, 12/12/2026) — la seule règle, tout le reste la sert
+1. **On développe ou on corrige** : une fonction ou un bug à la fois, chacun sur sa branche.
+2. **Tout part en recette** : les tests tournent, chaque fonction séparément (tests en dérivation, pas en série).
+3. **Rouge : Claude corrige tout seul**, sur la branche de cette fonction. Les autres fonctions continuent ; personne
+   n'attend Paul. 2e rouge sur le même problème : autre piste ; 3e : noté dans le carnet, et on passe à autre chose.
+4. **Vert : ça part en prod**, le même code que la recette.
+5. **Une seule règle écrite : ce fichier.** Les autres textes renvoient ici ou disparaissent.
+
+Pas encore en place (plan « Recette et prod : le nouveau chemin », à valider par Paul) : la recette construite à chaque
+envoi sur `main` ; un rouge sur `main` bloque encore la publication de toutes les applis ; le banc tourne encore en partie
+en série (un appairage raté fait tomber les tests qui le suivent) ; les interrupteurs de fonctions n'existent pas encore.
+
 ## Tests : deux voies, tout le travail chez GitHub
 
 Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont remplacés depuis le 28/11/2026 par deux voies.
@@ -72,7 +84,7 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - Émulateurs « fantômes » (figés en cache, réveillés en quelques secondes ; ne pas modifier `tools/analyse/emu-lib.sh`
   sans raison : son empreinte fait partie de la clé du cache). Pas de vidéo, pas de stress, 200 appuis au hasard.
 - **Lots en parallèle** (sortie `lots` de `zones.py`) : la zone protection tourne sur son propre runner (avec le socle TV),
-  le reste (TV, téléphone, appli enfant, famille) dans le lot « principal ». Artefacts : `tests-cibles` (principal),
+  la famille juste après dans ce même lot ; le reste (TV, téléphone, appli enfant) dans le lot « principal ». Artefacts : `tests-cibles` (principal),
   `tests-cibles-protection`.
 - Durée mesurée : ≈ 5 min pour le socle seul, ≈ 9 min quand tout est testé (≈ 3 min 45 de mise en route par runner).
   Sur `main`, chaque envoi a son passage tout de suite (pas de file d'attente entre discussions).
@@ -98,7 +110,7 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   reste en essai cette nuit, ticket ouvert pour le dire.
 - **La missive** : un seul ticket « Veille de nuit » (étiquette `veille`, onglet Issues) écrit par `tools/analyse/missive.py`.
   Il s'ouvre (e-mail + appli GitHub) quand quelque chose casse et se ferme tout seul quand tout redevient vert.
-  **En début de discussion, lire ce ticket s'il est ouvert** : `gh issue list -R breizh-apps56612/Bzh_remote_parental_control --label veille`.
+  **En début de discussion, lire ce ticket s'il est ouvert** : `gh api "repos/breizh-apps56612/Bzh_remote_parental_control/issues?labels=veille&state=open"` (`gh issue list` est refusé).
 - **Groupes synchronisés** (job « Groupe — … », `tools/analyse/groupes.py` + `tools/analyse/groupes-emu.sh`) : 9 groupes
   (parent + téléphone de Léo, + tablette partagée, + TV, TV + tablette, TV + téléphone, tablette + téléphone sans TV,
   famille complète TV + tablette + téléphone, deux parents, deux enfants avec chacun son téléphone), jusqu'à 4 émulateurs
@@ -115,39 +127,25 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   « Missive » quand ils sont fiables. Nouveau groupe : une ligne dans `GROUPES` (groupes.py).
 - « Run workflow » à la main possible ; essai réduit (2 émulateurs, 2 groupes, sans stress) : envoi sur une branche `veille/…`.
 
-### La règle d'or des bancs et la boucle (Paul, 30/11/2026)
+### La règle d'or des bancs (Paul, 30/11/2026)
 - **Tout est reproduit comme une utilisation humaine : de la manipulation.** Agir seulement au doigt (téléphone,
   tablette) ou à la télécommande (TV), dans les vraies applis ; regarder ce qu'un humain voit ; le protocole (`boxcli.py`)
   ne sert que de **juge** après coup, jamais à faire à la place de l'humain. Une étape pas encore manipulée porte
   « (par le protocole) » dans son nom.
-- **Carnet des bancs** : `tools/analyse/carnet-des-bancs.md` — règle d'or, leçons datées, écrans connus, ce qui reste à
-  rendre humain. **À lire avant de toucher un banc, à compléter après chaque lecture de résultats.**
-- **Revue du matin** (tâche planifiée « Revue des bancs ») : lit la missive et les traces de la nuit, trie chaque rouge
-  (bug de l'appli / bug du banc / instable), corrige le banc, écrit ses leçons au carnet. Bug de l'appli : inscrit dans
-  la **file des corrections** du carnet (jamais corrigé par la revue elle-même).
+- **Carnet des bancs** : `tools/analyse/carnet-des-bancs.md` — leçons datées, écrans connus, bugs à corriger. À lire
+  avant de toucher un banc, à compléter après chaque lecture de résultats.
 
-### Correction automatique des rouges (décision de Paul du 12/12/2026)
-- **Claude corrige l'appli tout seul, jusqu'à la fusion.** Tâche planifiée « Correction des rouges », chaque jour après
-  la revue : **un seul bug par passage**, le premier de la file des corrections du carnet (`carnet-des-bancs.md`).
-- **Ordre de la file** : 1. ce qui bloque la publication (ticket `rouge-main`) ; 2. ce qui permet de contourner la
-  protection ; 3. le reste, du plus fréquent au plus rare. Pas de préversion d'Android (non testable tant qu'elle n'est pas
-  sortie), pas ce qui ne se voit que sur la vraie Freebox.
-- **Chemin** : branche `veille/correction-AAAAMMJJ-<sujet>` (tests ciblés + veille réduite s'y lancent seuls) ; d'abord
-  un test qui montre le bug (`ci-emulateurs.sh` / `test_*.py`, ligne dans `zones.py`), puis la correction ; nouveau
-  `versionCode` / `versionName` et notes dans `publication/notes.json`. Fusion dans `main` seulement si les tests ciblés,
-  le build et la veille réduite sont verts (hors rouges connus d'autres bugs, nommés dans le message de fusion). La
-  correction part alors en **essai**, puis en **stable** après une nuit verte : les appareils normaux ne risquent rien.
-- **Personne n'attend Paul** (Paul, 12/12/2026 : « que la tâche ait besoin de moi, c'est ça le problème »). Si ça ne marche
-  pas : 2e rouge sur le même bug → autre piste + traces ; 3e → le bug repart **en fin de file** avec tout ce qui a été
-  essayé, et au tour suivant un **regard neuf** (un agent qui lit seulement la preuve et le code, pas les pistes ratées)
-  le reprend, en ajoutant des traces dans l'appli si besoin (recette ou journal). Il ne bloque jamais les autres bugs.
-- **Choix de produit** (message, comportement, ce qu'un test doit exiger) : Claude choisit lui-même, du côté le plus
-  protecteur pour l'enfant et le plus clair pour le parent, l'écrit dans le carnet et la notification ; Paul peut changer
-  d'avis après coup, rien ne l'attend.
-- **Seules limites physiques** : ce qui ne se voit que sur la vraie Freebox (Oqee, télécommande Free) ou sur un vrai
-  appareil reste noté « non testable sur émulateur », jamais « en attente ».
+### Les corrections (étape 3 du process)
+- **Revue des bancs** (tâche planifiée, chaque matin) : trie les rouges de la nuit (appli / banc / instable), corrige le
+  banc, inscrit chaque bug de l'appli dans la « File des corrections » du carnet.
+- **Correction des rouges** (tâche planifiée) : prend **tous** les bugs de la file, chacun sur sa branche
+  `correction/<sujet>`, en parallèle. D'abord un test qui montre le bug, puis la correction, nouveau `versionCode` et
+  notes dans `publication/notes.json`. Fusion dans `main` quand les tests ciblés et le build de sa branche sont verts.
+- **Corriger un bug** : Claude choisit lui-même (texte d'un message, comportement), du côté le plus protecteur pour
+  l'enfant. **Une nouvelle fonction** : fiche et maquettes d'abord, rien sans l'accord de Paul.
+- Ce qui ne se voit que sur la vraie Freebox ou un vrai appareil : « non testable sur émulateur », jamais « en attente ».
 - **Jamais** : affaiblir, sauter ou mettre en quarantaine un test pour avoir du vert ; publier à la main ; toucher à la clé
-  de signature ou à ses secrets ; mélanger deux bugs dans une correction. Une notification à Paul par correction fusionnée.
+  de signature ou à ses secrets ; mélanger deux bugs dans une correction.
 
 ### Toujours
 - **Écran en direct** (appli Banc, dépôt `breizh-apps56612/banc-de-test`) : chaque job à émulateurs (tests ciblés « Émulateurs »,
