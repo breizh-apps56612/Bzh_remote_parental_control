@@ -7,10 +7,13 @@
     python3 -I tools/build_site.py publier <dossier des APK du build> <sortie>    (workflow « Publication », le jour)
     python3 -I tools/build_site.py promouvoir <sortie>                            (veille de nuit verte)
     python3 -I tools/build_site.py recette <dossier des APK du build> <sortie>    (branche recette/…, site de recette)
+    python3 -I tools/build_site.py site <sortie>                                  (site seul : tests du site verts)
 
 publier : une appli dont le versionCode du build dépasse celui en ligne (stable et essai) part en ESSAI, avec ses notes
   (publication/notes.json, à écrire avec le numéro) et le commit ($SHA) ; le stable ne bouge pas.
 promouvoir : chaque version d'essai plus récente que le stable devient le stable (même fichier, même empreinte).
+site : le site seul (site/ du commit) ; toutes les applis et version.json repris à l'identique depuis le site en ligne.
+  Sert quand les tests du site sont verts mais qu'un rouge des applis bloque « publier » : le site n'attend pas les applis.
 recette : comme publier, mais directement dans les entrées stables (pas de canal d'essai ni de veille pour la recette).
 Variables : SITE_URL (site visé, prod par défaut) ; SOURCE (dossier du commit publié : site/ et publication/notes.json,
   ce dépôt par défaut ; la recette lance ce script de main sur le dossier de sa branche).
@@ -101,9 +104,9 @@ def teste_cette_nuit(essai):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
-    if mode not in ("publier", "promouvoir", "recette"):
+    if mode not in ("publier", "promouvoir", "recette", "site"):
         raise SystemExit(__doc__)
-    apks = pathlib.Path(sys.argv[2]) if mode != "promouvoir" else None
+    apks = pathlib.Path(sys.argv[2]) if mode in ("publier", "recette") else None
     sortie = pathlib.Path(sys.argv[-1])
     if sortie.exists():
         shutil.rmtree(sortie)
@@ -116,6 +119,11 @@ def main():
         stable, essai = en_ligne.get(cle), en_ligne.get(cle + "_essai")
         if essai and stable and essai["versionCode"] <= stable["versionCode"]:
             essai = None   # déjà passée en stable : l'entrée d'essai disparaît
+        if mode == "site":
+            # Site seul : stable et essai repris à l'identique (même fichier, même empreinte)
+            if stable and reprendre(stable, nom, sortie, erreurs, lisible): donnees[cle] = stable
+            if essai and reprendre(essai, nom_essai, sortie, erreurs, lisible + " (essai)"): donnees[cle + "_essai"] = essai
+            continue
         if mode == "promouvoir":
             # Appli par appli (06/12/2026) : PROMOUVOIR = applis sans problème cette nuit (missive), toutes si absent
             permis = os.environ.get("PROMOUVOIR")
@@ -177,7 +185,7 @@ def main():
         return 1
     (sortie / "version.json").write_text(json.dumps(donnees, indent=4, ensure_ascii=True), encoding="utf-8")
     if not changes:
-        print("Rien de nouveau " + ("à promouvoir" if mode == "promouvoir" else "en essai (site seulement)"))
+        print("Rien de nouveau " + ("à promouvoir" if mode == "promouvoir" else "pour les applis (site seulement)" if mode == "site" else "en essai (site seulement)"))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             f.write("applis=" + " ".join(changes) + "\n")

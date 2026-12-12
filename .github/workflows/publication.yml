@@ -7,6 +7,9 @@ name: Publication
 # autres repris à l'identique depuis le site en ligne + version.json), puis on publie et on contrôle en ligne.
 # Rien n'est publié si un test ou le build est rouge, si un envoi plus récent est arrivé sur main (il publiera),
 # ou si rien n'a changé (ni site/, ni numéro de version) depuis la dernière publication.
+# Le site n'attend pas les applis (Paul, 12/12/2026) : si les tests ciblés de main sont rouges mais que les jobs
+# « Site sur … » du même passage sont verts, on publie le site seul (tools/build_site.py site) : applis et version.json
+# repris à l'identique depuis le site en ligne, sans attendre le build. Les applis, elles, attendent un passage tout vert.
 # Secret nécessaire : NETLIFY_AUTH_TOKEN (jeton personnel Netlify).
 # Branches recette/… : même porte, vers le site de recette (contrat-parental-recette.netlify.app). Les applis de la
 # branche y vont directement en stable (pas de canal d'essai ni de veille), avec tools/build_site.py de main (mode recette)
@@ -32,7 +35,8 @@ jobs:
     if: >-
       github.repository_owner == 'breizh-apps56612' &&
       (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+       (github.event.workflow_run.event == 'push' &&
+        (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -40,6 +44,8 @@ jobs:
       REPO: ${{ github.repository }}
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       BRANCHE: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion || 'success' }}
+      TESTS_ID: ${{ github.event.workflow_run.id }}
       RECETTE: ${{ startsWith(github.event.workflow_run.head_branch || github.ref_name, 'recette/') && '1' || '' }}
       SITE_ID: ${{ startsWith(github.event.workflow_run.head_branch || github.ref_name, 'recette/') && '4ec04b33-0bf6-4488-bf56-f2000531b299' || '3cdb5a0a-7c9f-4501-8c57-66c0c59d6cf9' }}
       URL: ${{ startsWith(github.event.workflow_run.head_branch || github.ref_name, 'recette/') && 'https://contrat-parental-recette.netlify.app' || 'https://telecommande-box.netlify.app' }}
@@ -60,8 +66,24 @@ jobs:
             echo "Envoi plus récent sur $BRANCHE (${tete:0:7}) : c'est lui qui publiera." | tee -a "$GITHUB_STEP_SUMMARY"
           else echo "suite=1" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Jeton et dernière publication
+      - name: Tout, ou le site seul ?
+        id: mode
         if: steps.dernier.outputs.suite == '1'
+        run: |
+          if [ "$CONCLUSION" = success ]; then echo "MODE=publier" >> "$GITHUB_ENV"; exit 0; fi
+          # Tests ciblés rouges : le site part seul si ses propres tests de ce passage sont verts (et les applis attendent)
+          if [ -n "$RECETTE" ]; then echo "Tests ciblés rouges sur $BRANCHE : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"; echo "suite=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          etats=$(gh api "repos/$REPO/actions/runs/$TESTS_ID/jobs?per_page=50" --jq '.jobs[] | select(.name | startswith("Site sur")) | .conclusion')
+          if [ -n "$etats" ] && ! echo "$etats" | grep -qv '^success$'; then
+            echo "MODE=site" >> "$GITHUB_ENV"
+            echo "Tests ciblés rouges hors du site, tests du site verts : **le site est publié seul**, les applis attendent un passage vert." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "suite=0" >> "$GITHUB_OUTPUT"
+            echo "Tests ciblés rouges, et le site n'a pas été testé vert dans ce passage : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Jeton et dernière publication
+        if: steps.dernier.outputs.suite == '1' && steps.mode.outputs.suite != '0'
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
         run: |
@@ -75,7 +97,7 @@ jobs:
           # (tests.yml compare au dernier vert) : aucun changement de main n'est publié sans test vert.
 
       - name: Attendre le build Android du même commit
-        if: steps.dernier.outputs.suite == '1'
+        if: steps.dernier.outputs.suite == '1' && steps.mode.outputs.suite != '0' && env.MODE == 'publier'
         run: |
           for i in $(seq 1 90); do
             run=$(gh api "repos/$REPO/actions/workflows/build-android.yml/runs?head_sha=$SHA&event=push&per_page=1" \
@@ -90,12 +112,12 @@ jobs:
           echo "Build Android pas fini après 30 min : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1
 
       - name: Récupérer les APK signés
-        if: steps.dernier.outputs.suite == '1'
+        if: steps.dernier.outputs.suite == '1' && steps.mode.outputs.suite != '0' && env.MODE == 'publier'
         run: gh run download "$BUILD_ID" -R "$REPO" -n Telecommande-apk -D "$RUNNER_TEMP/apk" && ls -l "$RUNNER_TEMP/apk"
 
       - name: Préparer le site
         id: prep
-        if: steps.dernier.outputs.suite == '1'
+        if: steps.dernier.outputs.suite == '1' && steps.mode.outputs.suite != '0'
         run: |
           if [ -n "$RECETTE" ]; then
             # Recette : le script de main (canaux, signature) sur le site et les notes de la branche
@@ -104,6 +126,9 @@ jobs:
             rc=${PIPESTATUS[0]}
             # Liens du site (raccourcis affichés, téléchargements) vers le site de recette
             find "$DIST" -name '*.html' -exec sed -i 's#telecommande-box\.netlify\.app#contrat-parental-recette.netlify.app#g' {} +
+          elif [ "$MODE" = site ]; then
+            python3 -I tools/build_site.py site "$DIST" | tee "$RUNNER_TEMP/prep.txt"
+            rc=${PIPESTATUS[0]}
           else
             python3 -I tools/build_site.py publier "$RUNNER_TEMP/apk" "$DIST" | tee "$RUNNER_TEMP/prep.txt"
             rc=${PIPESTATUS[0]}
@@ -113,7 +138,7 @@ jobs:
 
       - name: Quelque chose à publier ?
         id: utile
-        if: steps.dernier.outputs.suite == '1'
+        if: steps.dernier.outputs.suite == '1' && steps.mode.outputs.suite != '0'
         env:
           APPLIS: ${{ steps.prep.outputs.applis }}
         run: |
