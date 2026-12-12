@@ -78,7 +78,8 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   e-mail + appli GitHub), fermé tout seul au prochain vert. **En début de discussion, le lire s'il est ouvert et corriger d'abord**
   (`gh api "repos/breizh-apps56612/Bzh_remote_parental_control/issues?labels=rouge-main&state=open"`).
 - **Règle de rapidité** : envoyer, continuer à travailler, lire le résultat **une seule fois**
-  (`gh run view <id> --log | grep -E "OK  |ECHEC|INFO "`). Au deuxième rouge sur le même problème : s'arrêter et expliquer.
+  (`gh run view <id> --log | grep -E "OK  |ECHEC|INFO "`). Au deuxième rouge sur le même problème : changer de piste ;
+  au troisième, s'arrêter et expliquer (voir « Correction automatique des rouges »).
 - On ne publie (site, `version.json`) que si les tests ciblés du commit **et** le build Android sont verts.
 - Chaque nouvelle fonction ou nouveau fichier : sa ligne dans la carte de `zones.py` et son test dans
   `tools/analyse/ci-emulateurs.sh` (une ligne `ok` / `ko` par comportement attendu, dans le bloc `if zone … ; then`).
@@ -117,8 +118,24 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - **Carnet des bancs** : `tools/analyse/carnet-des-bancs.md` — règle d'or, leçons datées, écrans connus, ce qui reste à
   rendre humain. **À lire avant de toucher un banc, à compléter après chaque lecture de résultats.**
 - **Revue du matin** (tâche planifiée « Revue des bancs ») : lit la missive et les traces de la nuit, trie chaque rouge
-  (bug de l'appli / bug du banc / instable), corrige le banc, écrit ses leçons au carnet. Bug de l'appli : expliqué à
-  Paul dans le ticket, pas corrigé en douce.
+  (bug de l'appli / bug du banc / instable), corrige le banc, écrit ses leçons au carnet. Bug de l'appli : inscrit dans
+  la **file des corrections** du carnet (jamais corrigé par la revue elle-même).
+
+### Correction automatique des rouges (décision de Paul du 12/12/2026)
+- **Claude corrige l'appli tout seul, jusqu'à la fusion.** Tâche planifiée « Correction des rouges », chaque jour après
+  la revue : **un seul bug par passage**, le premier de la file des corrections du carnet (`carnet-des-bancs.md`).
+- **Ordre de la file** : 1. ce qui bloque la publication (ticket `rouge-main`) ; 2. ce qui permet de contourner la
+  protection ; 3. le reste, du plus fréquent au plus rare. Pas de préversion d'Android (non testable tant qu'elle n'est pas
+  sortie), pas ce qui ne se voit que sur la vraie Freebox.
+- **Chemin** : branche `veille/correction-AAAAMMJJ-<sujet>` (tests ciblés + veille réduite s'y lancent seuls) ; d'abord
+  un test qui montre le bug (`ci-emulateurs.sh` / `test_*.py`, ligne dans `zones.py`), puis la correction ; nouveau
+  `versionCode` / `versionName` et notes dans `publication/notes.json`. Fusion dans `main` seulement si les tests ciblés,
+  le build et la veille réduite sont verts (hors rouges connus d'autres bugs, nommés dans le message de fusion). La
+  correction part alors en **essai**, puis en **stable** après une nuit verte : les appareils normaux ne risquent rien.
+- **Si ça ne marche pas** : 2e rouge sur le même bug → autre piste + traces ; 3e → le bug passe « en attente de Paul »
+  dans le carnet (avec ce qui a été essayé) et la tâche prend le suivant.
+- **Jamais** : affaiblir, sauter ou mettre en quarantaine un test pour avoir du vert ; publier à la main ; toucher à la clé
+  de signature ou à ses secrets ; mélanger deux bugs dans une correction. Une notification à Paul par correction fusionnée.
 
 ### Toujours
 - **Écran en direct** (appli Banc, dépôt `breizh-apps56612/banc-de-test`) : chaque job à émulateurs (tests ciblés « Émulateurs »,

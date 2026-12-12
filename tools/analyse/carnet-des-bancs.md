@@ -25,7 +25,12 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
    **bug de l'appli** (à corriger dans l'appli, avec Paul), **bug du banc** (corrigé tout de suite), **instable**
    (noté ici, surveillé).
 3. Elle écrit ce qu'elle a appris ci-dessous et met à jour « Écrans connus » quand un écran a changé.
-4. La nuit suivante repart de là. Au deuxième rouge sur le même problème : on s'arrête et on explique à Paul.
+4. La nuit suivante repart de là. Au deuxième rouge sur le même problème : on change de piste ; au troisième, on
+   s'arrête et on explique à Paul.
+5. **Depuis le 12/12 (décision de Paul)** : un bug de l'appli n'attend plus Paul. La revue l'inscrit dans la **file des
+   corrections** ci-dessous ; la tâche « Correction des rouges » prend le premier chaque jour, le corrige sur une branche
+   `veille/correction-…` (test qui montre le bug, correction, nouveau numéro et notes), fusionne quand tout est vert :
+   l'appli part en essai, puis en stable après une nuit verte. Règles complètes : CLAUDE.md, « Correction automatique ».
 
 ## Leçons
 
@@ -295,7 +300,35 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
   aller-retour de contrat, et le scénario « contrat de Léo sur l'enfant pas repris par la TV », même cause) et les groupes
   connus (minuit, arrêt forcé, redémarrage 27 → 60). Essai lu, fusionné.
 
-## Bugs de l'appli à voir avec Paul
+## File des corrections (prise dans l'ordre par la tâche « Correction des rouges »)
+
+Ordre : 1. bloque la publication · 2. contourne la protection · 3. le reste, du plus fréquent au plus rare. Une ligne par
+bug : état (à faire / en cours : branche / essai n / en attente de Paul / corrigé : version), preuve, piste. La correction
+déplace la ligne dans « Corrigés » quand l'appli est passée en stable.
+
+1. **Famille : le contrat fait l'aller-retour TV ↔ tablette** — à faire. Ticket `rouge-main` depuis le 02/12 (rien n'est
+   publié). Même cause probable que « ancien contrat repris après un redémarrage » (groupes, 27 → 60 chaque nuit). Piste :
+   `FamilySync.adopt` / `updateRules` redonnent une `version` neuve à des règles adoptées sans changement ; la révision
+   par enfant (`rev`) doit voyager avec le contrat et ne jamais monter sans changement réel.
+2. **Ordinateur Android 14 : écran de blocage retiré dès qu'une fenêtre de l'appli Téléphone est ouverte** — à faire.
+   Captures e05/e05a, artefact matrice-ordinateur-34 du 10/12. Depuis Enfant 1.1.4 (« appels jamais recouverts »). Piste :
+   ne laisser passer que si l'appli d'appel est **la fenêtre au premier plan**, pas n'importe où sur le bureau.
+3. **TV Android 8.0/8.1 : Paramètres rouverts sans code** — à faire (essai 2 : Box 1.5.6 n'a pas suffi).
+4. **Arrêt forcé (TV et appli enfant) : la protection ne revient pas après un redémarrage**, alors que l'écran dit
+   « redémarrez la TV » — à faire. Groupes, chaque nuit depuis le 30/11. Au minimum : message juste (« Activer la
+   protection » seulement) ; mieux : prévenir le parent tout de suite.
+5. **Minuit : horloge de test dans la version de recette** (décision de Paul du 12/12) — à faire. Seule la recette (icône
+   orange) accepte l'horloge avancée par le banc ; la vraie appli garde son anti-triche. Puis le banc s'en sert.
+6. **Demande acceptée, l'appli ne se rouvre pas** (tablette 13, ordinateur 13, 02/12) — à revérifier sur les dernières
+   veilles avant d'y toucher (peut-être l'ancienne appli de test qui plantait).
+7. **Pavé « Continuer (+30 min) » qui reste ouvert après une demande acceptée** (vu une fois, 30/11) — à revérifier.
+
+Hors file : préversions d'Android (non testables tant qu'elles ne sont pas sorties, décision du 12/12) ; appuis au hasard
+sur l'appli enfant Android 10 (à voir sur un vrai Android 10) ; ce qui ne se voit que sur la vraie Freebox.
+
+### Corrigés
+
+## Bugs de l'appli à voir avec Paul (historique jusqu'au 11/12)
 
 - 2026-12-11 · **Ordinateur Android 14 (fenêtres libres) : Coloriage utilisable pendant le couvre-feu tant qu'une fenêtre
   de l'appli Téléphone est ouverte.** Captures e05a (2e passage) et e05 (1er passage), artefact matrice-ordinateur-34 :
