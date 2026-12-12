@@ -126,7 +126,9 @@ jobs:
         if: steps.dernier.outputs.suite == '1' && steps.mode.outputs.suite != '0' && env.MODE == 'publier'
         run: |
           for i in $(seq 1 90); do
-            run=$(gh api "repos/$REPO/actions/workflows/build-android.yml/runs?head_sha=$SHA&event=push&per_page=1" \
+            # Le build de CETTE branche : le même commit construit sur une branche recette/… donne des applis de recette
+            # (vu le 12/12/2026 : la prod a pris le build de recette, arrêtée seulement par les notes)
+            run=$(gh api "repos/$REPO/actions/workflows/build-android.yml/runs?head_sha=$SHA&event=push&branch=$BRANCHE&per_page=1" \
                   --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"')
             set -- $run
             if [ "${2:-}" = completed ]; then
