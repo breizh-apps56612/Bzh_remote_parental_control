@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aide : procédures et questions fréquentes · Contrat parental</title>
+<meta name="description" content="Toutes les procédures pas à pas de Contrat parental : installer, relier la TV, régler le contrat d'un enfant, répondre à une demande de temps, mode simple, télécommande. Questions fréquentes et solutions si ça bloque.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Aide de Contrat parental : procédures et questions fréquentes">
+<meta property="og:image" content="https://telecommande-box.netlify.app/partage.png">
+<meta property="og:url" content="https://telecommande-box.netlify.app/aide.html">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="preload" href="sora-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face { font-family: "Sora"; src: url("sora-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+  @font-face { font-family: "Sora"; src: url("sora-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+  :root {
+    --lavande: #eeebff; --lavande-fonce: #e2dcff; --blanc: #ffffff; --nuit: #17153b; --indigo: #5b4bdb; --sarcelle: #14a3a1;
+    --texte: #24223f; --texte-doux: #55536f; --degrade: linear-gradient(100deg, #5b4bdb 0%, #3f78c9 55%, #14a3a1 100%); --large: 1120px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--lavande); color: var(--texte); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--indigo); }
+  a:focus-visible, summary:focus-visible, button:focus-visible { outline: 3px solid var(--sarcelle); outline-offset: 3px; border-radius: 6px; }
+  h1, h2, h3 { font-family: "Sora", system-ui, sans-serif; color: var(--nuit); margin: 0; }
+  h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.08; letter-spacing: -0.03em; }
+  h2 { font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.15; letter-spacing: -0.02em; }
+  h3 { font-size: 1.12rem; font-weight: 600; margin: 34px 0 6px; }
+  p { margin: 0; }
+  .enveloppe { max-width: var(--large); margin: 0 auto; padding: 0 24px; }
+  .lead { font-size: 1.15rem; color: var(--texte-doux); max-width: 38em; margin-top: 16px; }
+  .bouton { display: inline-block; text-decoration: none; font-weight: 650; font-size: .98rem; padding: 10px 18px; border-radius: 999px; color: var(--blanc); background: var(--degrade); box-shadow: 0 10px 24px -10px rgba(91, 75, 219, .7); }
+
+  .barre { padding: 18px 0; }
+  .barre .enveloppe { display: flex; align-items: center; gap: 28px; }
+  .marque { display: flex; align-items: center; gap: 10px; font-family: "Sora", sans-serif; font-weight: 700; font-size: 1.1rem; color: var(--nuit); text-decoration: none; margin-right: auto; }
+  .marque img { width: 30px; height: 30px; display: block; }
+  .barre nav { display: flex; gap: 24px; }
+  .barre nav a { color: var(--texte); text-decoration: none; font-size: 1rem; }
+  .barre nav a:hover, .barre nav a[aria-current] { color: var(--indigo); }
+  @media (max-width: 860px) { .barre nav { display: none; } }
+
+  .entete { padding: 32px 0 28px; }
+
+  /* Onglets */
+  .onglets { position: sticky; top: 0; z-index: 2; background: var(--lavande); padding: 12px 0; border-bottom: 1px solid rgba(23, 21, 59, .1); }
+  .onglets .enveloppe { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .onglets a { flex: none; text-decoration: none; font-weight: 600; font-size: .98rem; padding: 9px 18px; border-radius: 999px; color: var(--nuit); background: var(--blanc); box-shadow: inset 0 0 0 1.5px rgba(23, 21, 59, .12); }
+  .onglets a[aria-selected="true"] { background: var(--nuit); color: var(--blanc); box-shadow: none; }
+
+  .panneau { padding: 48px 0 80px; scroll-margin-top: 64px; }
+  .panneau > .enveloppe { max-width: 860px; }
+  .js .panneau[hidden] { display: none; }
+  .intro { color: var(--texte-doux); margin-top: 10px; }
+
+  /* Procédures et questions : repliables */
+  .groupe { margin-top: 26px; }
+  details { background: var(--blanc); border-radius: 18px; margin-top: 10px; box-shadow: 0 1px 0 rgba(23, 21, 59, .05); }
+  summary { cursor: pointer; list-style: none; padding: 18px 52px 18px 22px; position: relative; font-weight: 600; color: var(--nuit); font-size: 1.05rem; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; position: absolute; right: 22px; top: 50%; transform: translateY(-50%); font-size: 1.5rem; color: var(--indigo); }
+  details[open] summary::after { content: "–"; }
+  summary small { display: block; font-weight: 400; color: var(--texte-doux); font-size: .92rem; margin-top: 2px; }
+  details > div { padding: 0 22px 22px; color: var(--texte); }
+  details > div p + p, details > div ol + p, details > div ul + p, details > div p + ol, details > div p + ul { margin-top: 12px; }
+  .pas { list-style: none; counter-reset: pas; margin: 4px 0 0; padding: 0; }
+  .pas li { counter-increment: pas; position: relative; padding-left: 44px; margin-top: 14px; }
+  .pas li::before { content: counter(pas); position: absolute; left: 0; top: -1px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--degrade); color: var(--blanc); font-family: "Sora", sans-serif; font-weight: 700; font-size: .9rem; }
+  ul.simple { margin: 4px 0 0; padding-left: 22px; }
+  ul.simple li + li { margin-top: 8px; }
+  .astuce { margin-top: 14px; padding: 12px 16px; border-radius: 12px; background: var(--lavande); color: var(--texte-doux); font-size: .97rem; }
+  .raccourci { font-weight: 600; color: var(--nuit); overflow-wrap: anywhere; }
+  b { color: var(--nuit); }
+
+  /* Lexique */
+  .lexique { margin: 26px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .lexique div { background: var(--blanc); border-radius: 18px; padding: 18px 20px; }
+  .lexique dt { font-family: "Sora", sans-serif; font-weight: 600; color: var(--nuit); margin-bottom: 4px; }
+  .lexique dd { margin: 0; color: var(--texte-doux); }
+
+  .contact { margin-top: 40px; background: var(--nuit); color: #d9d6f5; border-radius: 22px; padding: 26px; }
+  .contact h2 { color: var(--blanc); font-size: 1.35rem; }
+  .contact p { margin-top: 8px; }
+  .contact a { color: #9fe3e1; }
+
+  footer { padding: 32px 0 48px; color: var(--texte-doux); font-size: .97rem; }
+  footer .enveloppe { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; border-top: 1px solid rgba(23, 21, 59, .12); padding-top: 24px; }
+  footer nav { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+  @media (max-width: 520px) { body { font-size: 16px; } summary { padding-left: 18px; } details > div { padding: 0 18px 20px; } }
+</style>
+</head>
+<body>
+
+<header class="barre">
+  <div class="enveloppe">
+    <a class="marque" href="index.html"><img src="favicon.svg" alt="" width="30" height="30">Contrat parental</a>
+    <nav aria-label="Sections">
+      <a href="index.html#mode-simple">Nouveau</a>
+      <a href="index.html#pourquoi">Pourquoi</a>
+      <a href="index.html#installer">Installer</a>
+      <a href="aide.html" aria-current="page">Aide</a>
+    </nav>
+    <a class="bouton" href="index.html#installer">Télécharger</a>
+  </div>
+</header>
+
+<main>
+  <div class="entete">
+    <div class="enveloppe">
+      <h1>Aide</h1>
+      <p class="lead">Chaque procédure pas à pas, les questions qu'on nous pose le plus, et quoi faire si ça bloque. Dans l'appli aussi : <b>Comment ça marche</b>.</p>
+    </div>
+  </div>
+
+  <nav class="onglets" aria-label="Rubriques de l'aide">
+    <div class="enveloppe" role="tablist">
+      <a href="#procedures" role="tab" id="o-procedures" aria-controls="procedures" aria-selected="true">Procédures</a>
+      <a href="#faq" role="tab" id="o-faq" aria-controls="faq" aria-selected="false">Questions fréquentes</a>
+      <a href="#depannage" role="tab" id="o-depannage" aria-controls="depannage" aria-selected="false">Si ça bloque</a>
+      <a href="#lexique" role="tab" id="o-lexique" aria-controls="lexique" aria-selected="false">Les mots de l'appli</a>
+    </div>
+  </nav>
+
+  <!-- ===================== PROCÉDURES ===================== -->
+  <section class="panneau" id="procedures" role="tabpanel" aria-labelledby="o-procedures">
+    <div class="enveloppe">
+      <h2>Procédures</h2>
+      <p class="intro">Dans l'ordre d'une première installation. Touchez une ligne pour l'ouvrir.</p>
+
+      <div class="groupe">
+        <h3>Mettre en route</h3>
+        <details>
+          <summary>Installer l'appli sur votre téléphone<small>Android 5 et plus, 2 minutes</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Sur votre téléphone, ouvrez le navigateur et tapez : <span class="raccourci">telecommande-box.netlify.app/t</span></li>
+              <li>Ouvrez le fichier téléchargé. Android demande d'autoriser l'installation depuis le navigateur : autorisez-la, c'est normal pour une appli hors Play Store.</li>
+              <li>Touchez <b>Installer</b>, puis <b>Ouvrir</b>. Une courte visite guidée vous présente l'appli.</li>
+            </ol>
+            <p class="astuce">Ensuite, l'appli se met à jour toute seule, après avoir vérifié l'empreinte de chaque nouvelle version.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Ajouter votre TV<small>La télécommande marche tout de suite</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Allumez la TV. Votre téléphone doit être sur le même Wi-Fi qu'elle (pas en 4G, pas sur un Wi-Fi invité).</li>
+              <li>Sur l'accueil, touchez <b>Ajouter ma TV</b> : l'appli la trouve toute seule sur le Wi-Fi.</li>
+              <li>La première fois, la TV affiche un code : tapez-le sur le téléphone. C'est tout.</li>
+            </ol>
+          </div>
+        </details>
+        <details>
+          <summary>Installer l'appli TV avec l'assistant<small>Pour les règles des enfants, sur Android TV et Google TV</small></summary>
+          <div>
+            <p>C'est l'appli de la TV (« Contrat parental TV ») qui fait respecter les règles. Votre téléphone l'installe avec vous, sans clavier sur la TV.</p>
+            <ol class="pas">
+              <li>Sur votre téléphone, onglet <b>Enfants</b>, touchez <b>Installer l'appli TV</b> (en mode simple : <b>Protéger cette TV</b>).</li>
+              <li>L'assistant ouvre Downloader sur la TV et lui envoie l'appli. Suivez les étapes : chacune se coche toute seule quand elle est faite.</li>
+              <li>Sur la TV, activez la protection quand l'assistant le demande.</li>
+              <li>La TV affiche un code à 6 chiffres : tapez-le sur votre téléphone. La TV est protégée.</li>
+            </ol>
+          </div>
+        </details>
+        <details>
+          <summary>Installer l'appli TV à la main<small>Si vous n'utilisez pas l'assistant</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Installez <b>Downloader</b> depuis le Play Store de la TV.</li>
+              <li>Ouvrez Downloader et tapez l'adresse : <span class="raccourci">telecommande-box.netlify.app/b</span></li>
+              <li>Autorisez l'installation si la TV le demande, puis <b>Installer</b>, puis <b>Ouvrir</b>.</li>
+              <li>Activez l'option : Paramètres, Accessibilité, <b>Contrat parental TV</b>.</li>
+              <li>Sur le téléphone : onglet <b>Enfants</b>, <b>Déjà installée : la relier</b>, puis tapez le code affiché sur la TV.</li>
+            </ol>
+          </div>
+        </details>
+        <details>
+          <summary>Ajouter le téléphone ou la tablette d'un enfant<small>Android 6 et plus</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Sur l'appareil de l'enfant, ouvrez le navigateur et tapez : <span class="raccourci">telecommande-box.netlify.app/e</span>, puis installez l'appli « Contrat parental Enfant ».</li>
+              <li>Ouvrez-la et touchez <b>Activer la protection</b> : Android ouvre ses Paramètres, touchez « Contrat parental Enfant », puis Activer.</li>
+              <li>Sur votre téléphone : <b>Ajouter un écran</b>, <b>Le téléphone ou la tablette d'un enfant</b>. L'appareil est trouvé sur le Wi-Fi : tapez le code qu'il affiche.</li>
+              <li>Répondez à <b>À qui est cet appareil ?</b> : choisissez l'enfant, ou la tablette partagée.</li>
+            </ol>
+            <p class="astuce">Appeler, répondre, les SMS et le réveil restent toujours possibles sur l'appareil d'un enfant, même pendant le couvre-feu.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Une tablette pour toute la famille<small>Chacun son temps</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Ajoutez la tablette comme ci-dessus.</li>
+              <li>À la question <b>À qui est cet appareil ?</b>, choisissez la tablette partagée.</li>
+              <li>À chaque déverrouillage, la tablette demande <b>Qui utilise la tablette ?</b> : chaque enfant choisit son prénom et utilise son propre temps.</li>
+            </ol>
+          </div>
+        </details>
+        <details>
+          <summary>Relier le téléphone d'un deuxième parent<small>Les mêmes règles, chacun son code</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Le deuxième parent installe l'appli sur son téléphone et ajoute la TV, comme ci-dessus.</li>
+              <li>Pour accepter ce nouveau téléphone, la TV demande le code parent.</li>
+              <li>Les règles sont les mêmes pour tous ; chaque parent choisit son propre code parent sur son téléphone.</li>
+            </ol>
+          </div>
+        </details>
+      </div>
+
+      <div class="groupe">
+        <h3>Les enfants et leur contrat</h3>
+        <details>
+          <summary>Ajouter un enfant et régler son contrat<small>Quelques phrases à compléter</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Onglet <b>Enfants</b>, puis <b>Ajouter un enfant</b>.</li>
+              <li>Indiquez son prénom et son âge : l'appli propose des réglages adaptés.</li>
+              <li>Complétez les phrases : temps en semaine et le week-end, heure d'extinction le soir, bonus. Ajustez ensuite d'un geste.</li>
+              <li>À la fin, l'appli vous propose de montrer son contrat à l'enfant, sur la TV ou sur son appareil.</li>
+            </ol>
+            <p class="astuce">Le contrat peut être mis en pause, modifié ou arrêté à tout moment. Il vaut pour tous ses écrans : la TV et ses appareils se partagent son temps du jour.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Répondre à une demande de temps<small>L'enfant demande depuis la TV ou son appareil</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Une notification arrive sur votre téléphone (et, en mode simple, le grand bouton devient <b>Accorder</b>).</li>
+              <li>Touchez <b>Accepter</b> ou <b>Refuser</b>. Accepter demande le code parent ou votre empreinte.</li>
+              <li>L'écran de l'enfant affiche votre réponse ; le temps accordé commence tout de suite.</li>
+            </ol>
+          </div>
+        </details>
+        <details>
+          <summary>Donner du temps en plus, sans demande<small>Un bonus, avec ou sans motif</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Onglet <b>Enfants</b> : touchez <b>+ 15 min</b> (en mode simple : le bouton <b>+15 min</b>).</li>
+              <li>Avec un contrat, vous pouvez accorder un bonus avec son motif (« Devoirs faits »…). Pour une autre durée : <b>Plus</b>.</li>
+            </ol>
+            <p class="astuce">Un bonus donné pendant une appli limitée allonge aussi la limite de cette appli.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Régler une appli de la TV<small>Limitée, bloquée, ou à certaines heures</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Onglet <b>Enfants</b>, choisissez l'enfant, puis ses applis.</li>
+              <li>Touchez une appli : une durée par jour (45 min de YouTube…), des horaires (le week-end de 14 h à 18 h…), ou bloquée.</li>
+            </ol>
+            <p class="astuce">Ces règles s'ajoutent au temps total de l'enfant.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Envoyer un message sur la TV<small>« À table ! »</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Sur la carte de la TV, touchez <b>Message</b> (en mode simple : le bouton <b>Message</b>).</li>
+              <li>Écrivez votre message et envoyez : il s'affiche en grand sur la TV et la vidéo se met en pause. Sur l'appareil d'un enfant, il s'affiche sur son écran.</li>
+            </ol>
+          </div>
+        </details>
+        <details>
+          <summary>Suivre le temps en direct et l'activité<small>Le temps du jour, appli par appli</small></summary>
+          <div>
+            <ul class="simple">
+              <li><b>En direct :</b> en haut de l'accueil, le temps de chaque enfant aujourd'hui, tous écrans confondus, et l'écran qu'il utilise. Vous êtes prévenu quand il reste 10 minutes et quand le temps est fini (Réglages, <b>En direct</b>). Sur le Wi-Fi de la maison seulement.</li>
+              <li><b>Activité :</b> l'onglet Activité montre sa journée appli par appli, ses heures et sa semaine. Touchez un diagramme pour lire la valeur exacte. L'historique est gardé 13 mois sur votre téléphone.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+
+      <div class="groupe">
+        <h3>L'appli au quotidien</h3>
+        <details>
+          <summary>Passer en mode simple, et revenir<small>Une phrase, trois grands boutons</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Ouvrez les <b>Réglages</b> et activez <b>Mode simple</b>.</li>
+              <li>L'accueil dit en une phrase ce qui se passe à la maison. Les trois boutons changent avec l'activité : celui du haut est le geste conseillé.</li>
+              <li><b>Voir plus</b> ouvre le reste sur place : enfants, activité, vos écrans, le direct et les alertes, l'appli.</li>
+              <li>Pour revenir à l'appli habituelle : <b>Voir plus</b>, <b>L'appli</b>, puis <b>Passer en mode avancé</b>.</li>
+            </ol>
+          </div>
+        </details>
+        <details>
+          <summary>Utiliser la télécommande<small>Pavé tactile, volume, clavier</small></summary>
+          <div>
+            <ol class="pas">
+              <li>Ouvrez-la depuis la carte de votre TV sur l'accueil, ou, en mode simple, tirez vers le bas la languette en haut à gauche (point vert : la TV est allumée).</li>
+              <li>Glissez le doigt sur le grand pavé pour vous déplacer, touchez-le pour valider. Restez appuyé à gauche ou à droite pour défiler.</li>
+              <li>Le volume est sur la barre de droite, les chaînes sur celle de gauche. « Retour TV » et « Accueil TV » sont les touches de la TV.</li>
+              <li>Pour écrire : le clavier du téléphone apparaît tout seul dans une zone de texte ; sinon bouton <b>⋯</b>, puis <b>Clavier</b>.</li>
+              <li>Pour allumer ou éteindre la TV : restez appuyé sur la touche marche (rouge, en haut à droite).</li>
+            </ol>
+          </div>
+        </details>
+        <details>
+          <summary>Changer ou retrouver le code parent<small>Le code qui protège les règles</small></summary>
+          <div>
+            <ul class="simple">
+              <li><b>Le changer :</b> dans les Réglages de votre téléphone.</li>
+              <li><b>Oublié :</b> touchez <b>Code oublié ?</b> dans la fenêtre du code.</li>
+            </ul>
+            <p class="astuce">Le code n'est jamais envoyé sur le réseau. Après 5 codes faux tapés sur la TV, elle impose une pause ; votre empreinte la lève aussitôt.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Recevoir les nouveautés plus tôt<small>Les versions d'essai</small></summary>
+          <div>
+            <p>Par défaut, vos appareils reçoivent la version stable, déjà testée une nuit entière. Pour recevoir les nouveautés le jour même : Réglages, <b>Versions d'essai</b>. Votre TV et les appareils des enfants suivent le même choix.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== QUESTIONS FRÉQUENTES ===================== -->
+  <section class="panneau" id="faq" role="tabpanel" aria-labelledby="o-faq">
+    <div class="enveloppe">
+      <h2>Questions fréquentes</h2>
+
+      <div class="groupe">
+        <h3>Avant d'installer</h3>
+        <details><summary>C'est vraiment gratuit ?</summary><div><p>Oui. C'est un projet personnel, sans publicité ni abonnement, et le code est libre (GPL-3.0).</p></div></details>
+        <details><summary>Il faut installer quoi, et où ?</summary><div><p>Cette appli sur votre téléphone. L'appli TV (Contrat parental TV) sur la TV ou la box : c'est elle qui fait respecter les règles, et votre téléphone l'installe pour vous. Si vos enfants ont un téléphone ou une tablette Android : l'appli Contrat parental Enfant dessus.</p></div></details>
+        <details><summary>Ma TV est-elle compatible ?</summary><div><p>Les règles des enfants demandent une TV ou une box Android TV ou Google TV (Android 6 et plus), comme la Freebox Pop, sur laquelle tout est testé. La télécommande seule marche avec beaucoup plus de TV connectées.</p></div></details>
+        <details><summary>Pourquoi l'appli n'est-elle pas sur le Play Store ?</summary><div><p>Pour l'instant, elle se télécharge depuis ce site. Android demande donc d'autoriser l'installation : c'est normal pour une appli hors Play Store. Chaque mise à jour est vérifiée avant d'être installée.</p></div></details>
+        <details><summary>Et un iPhone ?</summary><div><p>Non : les applis existent seulement pour Android (téléphone, TV, tablette).</p></div></details>
+      </div>
+
+      <div class="groupe">
+        <h3>Au quotidien</h3>
+        <details><summary>Le mode simple, c'est quoi ?</summary><div><p>Un accueil réduit à l'essentiel : une phrase dit ce qui se passe à la maison, et trois grands boutons changent avec l'activité (accorder une demande, envoyer un message, donner 15 minutes…). La télécommande est en haut à gauche : tirez-la vers le bas. Réglages, <b>Mode simple</b> pour l'activer ; <b>Passer en mode avancé</b> pour revenir.</p></div></details>
+        <details><summary>Ça marche quand mon téléphone est éteint ?</summary><div><p>Oui. La TV et les appareils des enfants gardent les règles et le temps du jour eux-mêmes. Votre téléphone sert à les régler et à répondre aux demandes.</p></div></details>
+        <details><summary>Un seul temps pour tous les écrans ?</summary><div><p>Oui. Si Léo a une heure par jour, c'est une heure en tout, TV et tablette comprises : ses écrans se tiennent au courant entre eux, sur votre Wi-Fi. Une tablette restée éteinte se met à jour dès qu'on la déverrouille.</p></div></details>
+        <details><summary>Qui regarde la TV ?</summary><div><p>À l'allumage, la TV demande « Qui regarde ? ». Chaque enfant a ainsi son propre temps. Le profil Parents n'a aucune limite et demande le code parent.</p></div></details>
+        <details><summary>La TV coupe-t-elle en plein épisode ?</summary><div><p>Non. Un bandeau prévient 5 minutes avant, puis la TV laisse finir l'épisode en cours, 10 minutes au plus.</p></div></details>
+        <details><summary>Et s'il y a deux parents ?</summary><div><p>Chaque parent installe l'appli sur son téléphone et la relie à la TV ; pour accepter un nouveau téléphone, la TV demande le code parent. Les règles sont les mêmes pour tous ; chaque parent a son propre code.</p></div></details>
+        <details><summary>Mon enfant peut-il encore appeler ?</summary><div><p>Toujours. Sur le téléphone d'un enfant, appeler, répondre, les SMS et le réveil ne sont jamais bloqués, même quand son temps est fini.</p></div></details>
+      </div>
+
+      <div class="groupe">
+        <h3>Vie privée et sécurité</h3>
+        <details><summary>Où vont mes données ?</summary><div><p>Nulle part : pas de compte, pas de serveur, pas de publicité. Tout reste sur votre téléphone, vos TV et les appareils des enfants, échangé en chiffré sur votre Wi-Fi.</p></div></details>
+        <details><summary>Un enfant peut-il désinstaller ou arrêter la protection ?</summary><div><p>Sur la TV, la fiche de l'appli et sa désinstallation demandent toujours le code parent. Si la protection est coupée quand même, votre téléphone est prévenu tout de suite.</p></div></details>
+        <details><summary>Et s'il change l'heure de la TV ?</summary><div><p>La TV garde la vraie heure, et votre téléphone est prévenu.</p></div></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== SI ÇA BLOQUE ===================== -->
+  <section class="panneau" id="depannage" role="tabpanel" aria-labelledby="o-depannage">
+    <div class="enveloppe">
+      <h2>Si ça bloque</h2>
+      <p class="intro">Les cas les plus courants, et la solution.</p>
+
+      <div class="groupe">
+        <details><summary>La TV ne répond pas, ou « Connexion à la TV… » reste affiché</summary><div>
+          <ol class="pas">
+            <li>Vérifiez que la TV est allumée (pas seulement en veille profonde).</li>
+            <li>Vérifiez que le téléphone est sur le même Wi-Fi que la TV : pas en 4G, pas sur un Wi-Fi invité.</li>
+            <li>Touchez <b>Réessayer</b> : l'appli cherche à nouveau la TV sur le Wi-Fi. Si la box a changé d'adresse, elle la retrouve toute seule.</li>
+          </ol>
+        </div></details>
+        <details><summary>L'envoi à Downloader ne fait rien</summary><div><p>Dans l'assistant, touchez <b>Ça n'a pas marché : saisie manuelle</b>. L'assistant colle l'adresse lui-même, ou la tape touche par touche. Sinon, suivez <a href="#procedures">l'installation à la main</a>.</p></div></details>
+        <details><summary>Une case de l'assistant ne se coche pas alors que c'est fait</summary><div><p>Chaque ligne a un bouton pour passer à la suite.</p></div></details>
+        <details><summary>Le code de liaison est refusé</summary><div><ul class="simple">
+          <li>Le code est valable 2 minutes et 3 essais : demandez-en un nouveau sur la TV ou l'appareil.</li>
+          <li>Tapez bien le code de l'écran que vous voulez relier, sur le téléphone, pas sur la TV.</li>
+        </ul></div></details>
+        <details><summary>Android refuse d'installer l'appli</summary><div><ul class="simple">
+          <li>Autorisez l'installation depuis le navigateur quand Android le demande (« Sources inconnues »).</li>
+          <li>Téléchargez toujours depuis ce site : une appli d'une autre source ne pourra pas se mettre à jour.</li>
+        </ul></div></details>
+        <details><summary>L'appareil de l'enfant ne compte plus le temps</summary><div><ul class="simple">
+          <li>Ouvrez l'appli de l'enfant : elle dit si la protection est active. Sinon, touchez <b>Activer la protection</b>.</li>
+          <li>Une tablette endormie se met à jour dès qu'on la déverrouille.</li>
+        </ul></div></details>
+        <details><summary>Une demande de temps n'arrive pas sur mon téléphone</summary><div><ul class="simple">
+          <li>Vérifiez que les notifications de l'appli sont autorisées dans les réglages d'Android.</li>
+          <li>Vérifiez que la TV ou l'appareil de l'enfant est bien relié : sa carte apparaît sur l'accueil.</li>
+        </ul></div></details>
+        <details><summary>Toujours bloqué ?</summary><div>
+          <ol class="pas">
+            <li>Ouvrez la télécommande, bouton <b>⋯</b>, puis <b>Journal de diagnostic</b>, et envoyez-le. Le texte tapé au clavier n'y figure jamais.</li>
+            <li>Ouvrez un <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control/issues">ticket sur GitHub</a> et joignez le journal.</li>
+          </ol>
+        </div></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== LEXIQUE ===================== -->
+  <section class="panneau" id="lexique" role="tabpanel" aria-labelledby="o-lexique">
+    <div class="enveloppe">
+      <h2>Les mots de l'appli</h2>
+      <dl class="lexique">
+        <div><dt>Mode simple</dt><dd>L'accueil à trois grands boutons, qui changent selon ce qui se passe à la maison. Le reste est dans « Voir plus ».</dd></div>
+        <div><dt>Mode avancé</dt><dd>L'appli habituelle, avec ses onglets Maison, Enfants, Activité et Réglages.</dd></div>
+        <div><dt>Contrat</dt><dd>Les règles d'écran d'un enfant : son temps par jour, son heure d'extinction, ses bonus.</dd></div>
+        <div><dt>Bonus</dt><dd>Du temps en plus que vous accordez, avec un motif si vous voulez (« Devoirs faits »).</dd></div>
+        <div><dt>Couvre-feu</dt><dd>L'heure où les écrans s'éteignent le soir, jusqu'au matin.</dd></div>
+        <div><dt>En direct</dt><dd>Le temps d'écran de chaque enfant, envoyé chaque minute par la TV et ses appareils à votre téléphone.</dd></div>
+        <div><dt>Code parent</dt><dd>Le code qui protège les règles. Chaque parent a le sien, sur son téléphone.</dd></div>
+        <div><dt>Relier</dt><dd>Associer une TV ou une tablette à votre téléphone, une seule fois, avec un code affiché à l'écran.</dd></div>
+        <div><dt>Appli TV</dt><dd>« Contrat parental TV », installée sur la TV : c'est elle qui fait respecter les règles.</dd></div>
+        <div><dt>TV principale</dt><dd>Celle affichée en grand sur l'accueil, avec sa télécommande, quand vous en avez plusieurs.</dd></div>
+        <div><dt>Versions d'essai</dt><dd>Les nouveautés reçues le jour même, avant leur passage en version stable après une nuit de tests.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <div class="enveloppe" style="padding-bottom:64px">
+    <div class="contact">
+      <h2>Vous n'avez pas trouvé ?</h2>
+      <p>Ouvrez un <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control/issues">ticket sur GitHub</a>, idéalement avec le journal de diagnostic. Le code source est public : <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control">tout est vérifiable</a>.</p>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="enveloppe">
+    <p>Contrat parental est un logiciel libre (GPL-3.0).</p>
+    <nav aria-label="Liens">
+      <a href="index.html">Présentation</a>
+      <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control">Code source sur GitHub</a>
+      <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control/issues">Signaler un problème</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+/* Onglets : un seul panneau visible ; sans JavaScript, tout reste affiché. L'adresse (#faq…) ouvre le bon onglet. */
+(function () {
+  document.documentElement.className += ' js';
+  var noms = ['procedures', 'faq', 'depannage', 'lexique'];
+  function montre(nom, defiler) {
+    if (noms.indexOf(nom) < 0) nom = 'procedures';
+    noms.forEach(function (n) {
+      document.getElementById(n).hidden = n !== nom;
+      document.getElementById('o-' + n).setAttribute('aria-selected', n === nom ? 'true' : 'false');
+    });
+    if (defiler) document.querySelector('.onglets').scrollIntoView({ block: 'start' });
+  }
+  noms.forEach(function (n) {
+    document.getElementById('o-' + n).addEventListener('click', function (e) {
+      e.preventDefault(); history.replaceState(null, '', '#' + n); montre(n, true);
+    });
+  });
+  document.addEventListener('click', function (e) {   // liens internes vers un autre onglet (« l'installation à la main »)
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (a && !a.hasAttribute('role') && noms.indexOf(a.getAttribute('href').slice(1)) >= 0) {
+      e.preventDefault(); var n = a.getAttribute('href').slice(1); history.replaceState(null, '', '#' + n); montre(n, true);
+    }
+  });
+  window.addEventListener('hashchange', function () { montre(location.hash.slice(1), false); });
+  montre(location.hash.slice(1), false);
+})();
+</script>
+</body>
+</html>

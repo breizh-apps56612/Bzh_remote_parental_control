@@ -113,6 +113,45 @@
   .parades dt { font-family: "Sora", sans-serif; font-weight: 600; color: var(--blanc); font-size: 1.12rem; margin-bottom: 6px; }
   .parades dd { margin: 0; }
 
+
+  /* Mode simple : maquette fidèle de l'écran du téléphone (Téléphone 2.8.2), trois situations */
+  .simple .enveloppe { display: grid; grid-template-columns: 6fr 5fr; gap: 64px; align-items: center; }
+  .simple .nouveau { display: inline-block; font-size: .85rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--sarcelle); margin-bottom: 14px; }
+  .situations { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 0; }
+  .situations button { font: inherit; font-size: .95rem; padding: 9px 16px; border-radius: 999px; border: 0; cursor: pointer; background: var(--blanc); color: var(--nuit); box-shadow: inset 0 0 0 1.5px rgba(23, 21, 59, .14); }
+  .situations button[aria-pressed="true"] { background: var(--nuit); color: var(--blanc); box-shadow: none; }
+  .situations button:focus-visible { outline: 3px solid var(--sarcelle); outline-offset: 2px; }
+  .maquette { justify-self: center; width: min(320px, 100%); background: var(--nuit); border-radius: 40px; padding: 9px; box-shadow: 0 34px 60px -24px rgba(23, 21, 59, .55); }
+  .tel { border-radius: 32px; overflow: hidden; background: #f3f2fa; min-height: 560px; position: relative; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .tel-haut { background: linear-gradient(160deg, #dcd9fb 0%, #e6e8f8 50%, #d3eef0 100%); padding: 16px 18px 70px; }
+  .languette { display: inline-flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, .85); border-radius: 999px; padding: 6px 12px 6px 9px; font-size: 12.5px; font-weight: 600; color: var(--nuit); box-shadow: 0 4px 12px -6px rgba(23, 21, 59, .35); }
+  .languette i { width: 8px; height: 8px; border-radius: 50%; background: #20b26b; }
+  .languette svg { width: 15px; height: 15px; }
+  .tel-date { margin-top: 34px; font-size: 11.5px; font-weight: 600; letter-spacing: .07em; color: #4b4968; }
+  .tel-titre { font-family: "Sora", sans-serif; font-weight: 700; font-size: 34px; line-height: 1.1; color: #0f0d2b; margin-top: 2px; }
+  .tel-corps { padding: 0 14px 22px; margin-top: -58px; display: grid; gap: 10px; }
+  .etat { background: var(--blanc); border-radius: 22px; padding: 14px; display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; box-shadow: 0 1px 0 rgba(23, 21, 59, .06); }
+  .avatar { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #e9e6ff; color: var(--indigo); font-family: "Sora", sans-serif; font-weight: 700; font-size: 18px; }
+  .etat b { display: block; font-family: "Sora", sans-serif; font-size: 16px; line-height: 1.25; color: #0f0d2b; }
+  .etat span { display: block; font-size: 12.5px; color: #55536f; margin-top: 2px; }
+  .jauge { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: #ecebf5; overflow: hidden; }
+  .jauge i { display: block; height: 100%; border-radius: 3px; background: var(--degrade); transition: width .4s ease; }
+  .etat.alerte .avatar { background: #ffe4dc; color: #c4462a; }
+  .etat.alerte .jauge i { background: #e2643f; }
+  .etat.attention .avatar { background: #fff1d6; color: #a86a00; }
+  .grand { background: #4f46e5; color: var(--blanc); border-radius: 22px; padding: 14px 16px; display: grid; grid-template-columns: 42px 1fr; gap: 12px; align-items: center; box-shadow: 0 12px 22px -14px rgba(79, 70, 229, .9); }
+  .grand .rond { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .2); }
+  .grand b { display: block; font-family: "Sora", sans-serif; font-size: 17px; }
+  .grand span { display: block; font-size: 12.5px; opacity: .88; }
+  .carres { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .carre { background: var(--blanc); border-radius: 20px; padding: 13px 13px 14px; min-height: 118px; }
+  .carre .rond { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: #ece9ff; color: var(--indigo); margin-bottom: 12px; }
+  .carre b { display: block; font-family: "Sora", sans-serif; font-size: 14.5px; color: #0f0d2b; line-height: 1.2; }
+  .carre span { display: block; font-size: 11.5px; color: #55536f; margin-top: 3px; line-height: 1.35; }
+  .rond svg { width: 20px; height: 20px; }
+  .voir-plus { text-align: center; color: var(--indigo); font-weight: 600; font-size: 14px; margin-top: 6px; }
+  @media (max-width: 860px) { .simple .enveloppe { grid-template-columns: 1fr; gap: 40px; } }
+
   /* Écrans de la TV */
   .ecrans-tv { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 44px; }
   .ecrans-tv figure { margin: 0; }
@@ -189,10 +228,12 @@
   <div class="enveloppe">
     <a class="marque" href="#haut"><img src="favicon.svg" alt="" width="30" height="30">Contrat parental</a>
     <nav aria-label="Sections">
+      <a href="#mode-simple">Nouveau</a>
       <a href="#pourquoi">Pourquoi</a>
       <a href="#vie-privee">Vie privée</a>
       <a href="#installer">Installer</a>
       <a href="#questions">Questions</a>
+      <a href="aide.html">Aide</a>
     </nav>
     <a class="bouton" href="#installer">Télécharger</a>
   </div>
@@ -228,6 +269,50 @@
         <li><b>Vous décidez</b><span>La demande arrive sur votre téléphone. Vous acceptez avec votre empreinte, ou vous refusez.</span></li>
         <li><b>La TV applique</b><span>Sans que l'enfant voie le moindre code.</span></li>
       </ol>
+    </div>
+  </section>
+
+
+  <section class="simple" id="mode-simple">
+    <div class="enveloppe">
+      <div>
+        <span class="nouveau">Nouveau · mode simple</span>
+        <h2>Une phrase, trois boutons. L'appli sait ce qui se passe.</h2>
+        <p class="lead" style="margin-top:18px">En mode simple, l'accueil de votre téléphone dit en une phrase ce qui se passe à la maison. Les trois grands boutons changent tout seuls : celui du haut est le geste qui compte à ce moment-là.</p>
+        <div class="situations" role="group" aria-label="Voir l'écran dans une situation">
+          <button type="button" data-situation="demande" aria-pressed="true">Une demande</button>
+          <button type="button" data-situation="regarde" aria-pressed="false">Léo regarde</button>
+          <button type="button" data-situation="fini" aria-pressed="false">Temps écoulé</button>
+          <button type="button" data-situation="calme" aria-pressed="false">Tout est calme</button>
+        </div>
+        <ul class="liste" style="margin-top:26px">
+          <li>La télécommande est toujours là : tirez la languette en haut à gauche, elle descend et prend tout l'écran. Le point vert dit que la TV est allumée.</li>
+          <li>« Voir plus » ouvre le reste sur place : les enfants, l'activité, vos écrans, le direct et les alertes.</li>
+          <li>Pour l'essayer : Réglages, <b>Mode simple</b>. Vous revenez à l'appli habituelle quand vous voulez : c'est le mode avancé.</li>
+        </ul>
+      </div>
+      <div class="maquette" aria-live="polite">
+        <div class="tel" role="img" id="tel-simple" aria-label="Accueil du mode simple : Léo demande 15 min sur YouTube ; boutons Accorder 15 min, Refuser et Message.">
+          <div class="tel-haut">
+            <span class="languette"><i></i>TV du salon<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+            <div class="tel-date">MERCREDI 17 DÉCEMBRE</div>
+            <div class="tel-titre">Bonjour</div>
+          </div>
+          <div class="tel-corps">
+            <div class="etat attention" id="ts-etat">
+              <div class="avatar">L</div>
+              <div><b id="ts-titre">Léo demande 15 min</b><span id="ts-sous">YouTube · TV du salon</span></div>
+              <div class="jauge"><i id="ts-jauge" style="width:100%"></i></div>
+            </div>
+            <div class="grand"><div class="rond" id="ts-i1"></div><div><b id="ts-b1">Accorder 15 min</b><span id="ts-s1">Avec le code parent</span></div></div>
+            <div class="carres">
+              <div class="carre"><div class="rond" id="ts-i2"></div><b id="ts-b2">Refuser</b><span id="ts-s2">L'écran affiche la réponse</span></div>
+              <div class="carre"><div class="rond" id="ts-i3"></div><b id="ts-b3">Message</b><span id="ts-s3">S'affiche en grand sur la TV</span></div>
+            </div>
+            <div class="voir-plus">Voir plus ⌄</div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -358,6 +443,7 @@
             <li>Un grand pavé tactile : on glisse pour se déplacer, on touche pour valider.</li>
             <li>Le volume à droite, les chaînes à gauche, retour et accueil à portée de pouce.</li>
             <li>Le clavier du téléphone pour taper une recherche, au lieu de lettre par lettre.</li>
+            <li>Toujours à portée : depuis la carte de la TV, ou la languette en haut à gauche en mode simple.</li>
           </ul>
           <p class="note">Testée sur Freebox Pop. Elle pilote aussi de nombreuses TV : Samsung, LG, Sony, Philips, Panasonic, Roku, Kodi, et les téléphones équipés d'un émetteur infrarouge.</p>
         </div>
@@ -464,12 +550,14 @@
       <div class="repliables">
         <details><summary>C'est vraiment gratuit ?</summary><div><p>Oui. C'est un projet personnel, sans publicité ni abonnement, et le code est libre.</p></div></details>
         <details><summary>Ma TV est-elle compatible ?</summary><div><p>Le contrôle parental fonctionne sur les box et TV Android TV et Google TV (Android 6 et plus). Il est testé sur Freebox Pop. La télécommande seule fonctionne avec beaucoup plus d'appareils.</p></div></details>
+        <details><summary>Le mode simple, c'est quoi ?</summary><div><p>Un accueil réduit à l'essentiel : une phrase dit ce qui se passe à la maison, et trois grands boutons changent avec l'activité (accorder une demande, envoyer un message, donner 15 minutes…). La télécommande est en haut à gauche : tirez-la vers le bas. Pour l'activer : Réglages, <b>Mode simple</b> ; pour revenir : « Passer en mode avancé ».</p></div></details>
         <details><summary>Faut-il taper quelque chose sur la TV ?</summary><div><p>Non. Les seuls codes se tapent sur le téléphone : celui de la télécommande la première fois, puis celui qui relie l'appli de la TV.</p></div></details>
         <details><summary>Et le téléphone ou la tablette de mon enfant ?</summary><div><p>Installez « Contrat parental Enfant » dessus (Android 6 et plus), puis ajoutez-le depuis votre téléphone : il est trouvé tout seul sur le Wi-Fi. La TV et ses appareils se synchronisent entre eux sur le Wi-Fi : un seul temps d'écran par jour, tous écrans confondus, et un contrat changé à un endroit est repris partout.</p></div></details>
         <details><summary>Et si l'enfant éteint le téléphone du parent ?</summary><div><p>Les règles sont sur la TV : elle les applique même quand le téléphone est éteint ou absent.</p></div></details>
         <details><summary>Pourquoi l'appli n'est-elle pas sur le Play Store ?</summary><div><p>Pour l'instant, elle se télécharge depuis ce site. Android demande donc d'autoriser l'installation : c'est normal pour une appli hors Play Store.</p></div></details>
-        <details><summary>Je trouve un bug, je fais comment ?</summary><div><p>Ouvrez un <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control/issues">ticket sur GitHub</a>, idéalement avec le journal de l'appli (menu ⋮, Journal de diagnostic).</p></div></details>
+        <details><summary>Je trouve un bug, je fais comment ?</summary><div><p>Ouvrez un <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control/issues">ticket sur GitHub</a>, idéalement avec le journal de l'appli (dans la télécommande : bouton ⋯, puis <b>Journal de diagnostic</b>).</p></div></details>
       </div>
+      <p style="margin-top:28px"><a class="bouton discret" href="aide.html">Toutes les procédures et l'aide</a></p>
     </div>
   </section>
 
@@ -488,10 +576,52 @@
     <p>Contrat parental est un logiciel libre (GPL-3.0).</p>
     <nav aria-label="Liens">
       <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control">Code source sur GitHub</a>
+      <a href="aide.html">Aide et procédures</a>
       <a href="https://github.com/breizh-apps56612/Bzh_remote_parental_control/issues">Signaler un problème</a>
     </nav>
   </div>
 </footer>
+
+<script>
+/* Maquette du mode simple : mêmes phrases et mêmes boutons que l'appli (shared/SimpleMode.kt) */
+(function () {
+  var I = {
+    ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    non: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
+    msg: '<path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"/>',
+    plus: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>',
+    applis: '<rect x="3.5" y="5" width="17" height="12" rx="2"/><path d="M10 9l4 2-4 2z"/><path d="M8 20.5h8"/>',
+    contrat: '<path d="M7 3.5h7l4 4v13H7a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M9 12h6M9 16h4"/>',
+    journee: '<path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/>'
+  };
+  var S = {
+    demande: { ton: 'attention', av: 'L', t: 'Léo demande 15 min', s: 'YouTube · TV du salon', j: 100,
+      b: [['ok', 'Accorder 15 min', 'Avec le code parent'], ['non', 'Refuser', "L'écran affiche la réponse"], ['msg', 'Message', "S'affiche en grand sur la TV"]] },
+    regarde: { ton: '', av: 'L', t: 'Léo regarde Disney+', s: 'encore 35 min · TV du salon', j: 42,
+      b: [['msg', 'Message', "S'affiche en grand sur la TV"], ['plus', '+15 min', 'Pour Léo'], ['applis', 'Applis', 'Ouvrir sur la TV']] },
+    fini: { ton: 'alerte', av: 'L', t: 'Temps écoulé pour Léo', s: 'YouTube · TV du salon', j: 100,
+      b: [['msg', 'Message', "S'affiche en grand sur la TV"], ['plus', '+15 min', 'Pour Léo'], ['contrat', 'Contrat', 'Temps, couvre-feu, bonus']] },
+    calme: { ton: '', av: '✓', t: 'Tout est calme', s: 'TV du salon en veille', j: null,
+      b: [['contrat', 'Contrat', 'Temps, couvre-feu, bonus'], ['journee', 'Leur journée', 'Ce que chacun a regardé'], ['msg', 'Message', "S'affiche en grand sur la TV"]] }
+  };
+  function ic(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + I[n] + '</svg>'; }
+  function $(id) { return document.getElementById(id); }
+  function montre(nom) {
+    var v = S[nom]; if (!v) return;
+    $('ts-etat').className = 'etat' + (v.ton ? ' ' + v.ton : '');
+    $('ts-etat').querySelector('.avatar').textContent = v.av;
+    $('ts-titre').textContent = v.t; $('ts-sous').textContent = v.s;
+    var j = $('ts-jauge'); j.parentNode.style.display = v.j === null ? 'none' : ''; if (v.j !== null) j.style.width = v.j + '%';
+    for (var k = 0; k < 3; k++) { $('ts-i' + (k + 1)).innerHTML = ic(v.b[k][0]); $('ts-b' + (k + 1)).textContent = v.b[k][1]; $('ts-s' + (k + 1)).textContent = v.b[k][2]; }
+    $('tel-simple').setAttribute('aria-label', 'Accueil du mode simple : ' + v.t + ', ' + v.s + ' ; boutons ' + v.b.map(function (b) { return b[1]; }).join(', ') + '.');
+    var bs = document.querySelectorAll('.situations button');
+    for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', bs[i].getAttribute('data-situation') === nom ? 'true' : 'false');
+  }
+  var bs = document.querySelectorAll('.situations button');
+  for (var i = 0; i < bs.length; i++) bs[i].addEventListener('click', function () { montre(this.getAttribute('data-situation')); });
+  montre('demande');
+})();
+</script>
 
 </body>
 </html>
