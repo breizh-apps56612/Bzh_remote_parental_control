@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
  */
 object ChildDevices {
     /** Lien court du site vers l'APK de l'appli enfant. */
-    const val LINK = "https://telecommande-box.netlify.app/e"
+    val LINK = fr.paul.telecommande.shared.Updater.SITE + "/e"   // recette : le site de recette
 
     fun add(a: AppCompatActivity, onDone: () -> Unit) {
         @Suppress("DEPRECATION")

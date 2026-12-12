@@ -172,7 +172,9 @@ def main():
                                f"({', '.join(sorted(signes)) or 'signature invalide'}) — vérifier le secret "
                                f"ANDROID_KEYSTORE_BASE64 (github.com › Settings › Secrets)"); continue
             note = notes.get(cle) or {}
-            if note.get("versionCode") != code or not note.get("notes", "").strip():
+            # Recette : même code que la prod, versionCode + 1000 (build.gradle.kts) ; mêmes notes que la prod
+            attendu = (code, code - 1000) if mode == "recette" else (code,)
+            if note.get("versionCode") not in attendu or not note.get("notes", "").strip():
                 erreurs.append(f"{lisible} {vname} ({code}) : notes à écrire dans publication/notes.json "
                                f"(\"{cle}\": {{\"versionCode\": {code}, \"notes\": \"…\"}})"); continue
             shutil.copy(trouves[0], sortie / fichier)

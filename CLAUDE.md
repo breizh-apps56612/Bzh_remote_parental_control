@@ -40,16 +40,19 @@
 - Branches : « Nettoyage des branches » supprime chaque dimanche celles déjà fusionnées dans `main` (sauf `recette/…`
   et pull requests ouvertes). Une branche avec du travail non fusionné n'est jamais supprimée.
 
-## Recette : même porte, site à part
-- Branches `recette/…` (aujourd'hui `recette/simple`) : APK construits avec `-Precette` (paquets `.recette`, icône orange,
-  mises à jour lues sur le site de recette). Build vert sur la branche → « Publication » publie sur
-  https://contrat-parental-recette.netlify.app (site 4ec04b33-0bf6-4488-bf56-f2000531b299), contrôle en ligne compris.
-- Directement en **stable** (pas de canal d'essai ni de veille de nuit pour la recette) : `build_site.py recette`,
-  toujours pris sur `main`, avec `site/` et `publication/notes.json` de la branche. Liens du site réécrits vers la recette.
-- **La recette n'est jamais bloquée par un rouge** (Paul, 12/12/2026 : « si rouge, c'est sur la recette ») : elle est publiée
-  même avec des tests ciblés rouges, leur bilan dans le résumé du passage. Seul un build rouge l'arrête.
-- Mêmes règles : `versionCode` plus grand que sur le site de recette + ses notes dans `publication/notes.json` de la branche.
-  Claude ne publie jamais la recette à la main non plus.
+## Recette : la même appli que la prod, testée d'abord (Paul, 12/12/2026)
+- **Une seule branche de recette : `recette/simple`**, repartie le 12/12/2026 d'une copie exacte de `main` (la prod).
+  Recette et prod sont **le même code** ; seule l'option de construction `-Precette` change le paquet (`.recette`),
+  le nom, l'icône (orange), le port (7373), les services Wi-Fi et le site de mise à jour (`BuildConfig.RECETTE`), et
+  ajoute 1000 au `versionCode`. `build-android.yml` passe `-Precette` sur toute branche `recette/…`.
+- **Tout changement va d'abord en recette** (`recette/simple`), où tous les tests tournent ; il arrive en prod
+  (`main`) plus tard, quand il est vert.
+- Publication de la recette : build vert sur la branche → « Publication » publie sur
+  https://contrat-parental-recette.netlify.app (site 4ec04b33-0bf6-4488-bf56-f2000531b299), directement en stable,
+  contrôle en ligne compris. **Jamais bloquée par un rouge des tests** (« si rouge, c'est sur la recette »). Mêmes
+  notes que la prod (`publication/notes.json`, numéro de prod accepté). Claude ne publie jamais la recette à la main.
+- Anciennes recettes archivées le 12/12/2026 (rien n'est perdu) : branches `archive/recette-simple-20261212`,
+  `archive/recette-epure-en-cours-20261212` (dont tout `recette/epure`).
 
 ## Revenir en arrière après une mauvaise version
 Android refuse d'installer un `versionCode` plus petit, et `build_site.py` aussi : **on ne revient jamais à un ancien numéro,
@@ -72,8 +75,8 @@ on publie la correction avec un numéro plus grand.**
 4. **Vert : ça part en prod**, le même code que la recette.
 5. **Une seule règle écrite : ce fichier.** Les autres textes renvoient ici ou disparaissent.
 
-Pas encore en place (plan « Recette et prod : le nouveau chemin ») : la recette construite à chaque
-envoi sur `main` ; le banc tourne encore en partie
+Pas encore en place (plan « Recette et prod : le nouveau chemin ») : le passage automatique de la recette à la prod
+quand c'est vert ; le banc tourne encore en partie
 en série (un appairage raté fait tomber les tests qui le suivent) ; les interrupteurs de fonctions n'existent pas encore.
 
 ## Tests : deux voies, tout le travail chez GitHub

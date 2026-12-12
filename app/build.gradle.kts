@@ -9,15 +9,26 @@ android {
 
     defaultConfig {
         applicationId = "fr.paul.telecommande"
+        // Recette (gradle -Precette) : même code que la prod ; paquet, nom, icône et site de mise à jour à part.
+        // versionCode + 1000 : toujours plus grand que les anciennes versions de recette (Android refuse de redescendre).
+        val recette = providers.gradleProperty("recette").isPresent
+        if (recette) applicationIdSuffix = ".recette"
+        manifestPlaceholders["appLabel"] = if (recette) "Contrat parental (recette)" else "@string/app_name"
         minSdk = 21          // Android 5.0 : ~99 % des appareils en circulation
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
-        versionCode = 218
+        versionCode = 218 + (if (recette) 1000 else 0)
         versionName = "2.8.2"
         vectorDrawables.useSupportLibrary = true
     }
 
     // Signature release : via secrets GitHub si présents, sinon clé de debug (APK installable directement)
+    // Recette : icône orange (src/recette/res remplace le fond de l'icône et la bannière de src/main)
+    if (providers.gradleProperty("recette").isPresent) {
+        sourceSets["release"].res.srcDir("src/recette/res")
+        sourceSets["debug"].res.srcDir("src/recette/res")
+    }
+
     val ksFile = System.getenv("ANDROID_KEYSTORE_PATH")
     signingConfigs {
         if (!ksFile.isNullOrBlank() && file(ksFile).exists()) {

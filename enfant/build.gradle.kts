@@ -11,11 +11,22 @@ android {
 
     defaultConfig {
         applicationId = "fr.paul.telecommande.enfant"
+        // Recette (gradle -Precette) : même code que la prod ; paquet, nom, icône et site de mise à jour à part.
+        // versionCode + 1000 : toujours plus grand que les anciennes versions de recette (Android refuse de redescendre).
+        val recette = providers.gradleProperty("recette").isPresent
+        if (recette) applicationIdSuffix = ".recette"
+        manifestPlaceholders["appLabel"] = if (recette) "Contrat parental Enfant (recette)" else "@string/app_name"
         minSdk = 23          // Android 6.0+ : téléphones et tablettes
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
-        versionCode = 11
+        versionCode = 11 + (if (recette) 1000 else 0)
         versionName = "1.1.4"
+    }
+
+    // Recette : icône orange (src/recette/res remplace le fond de l'icône et la bannière de src/main)
+    if (providers.gradleProperty("recette").isPresent) {
+        sourceSets["release"].res.srcDir("src/recette/res")
+        sourceSets["debug"].res.srcDir("src/recette/res")
     }
 
     val ksFile = System.getenv("ANDROID_KEYSTORE_PATH")

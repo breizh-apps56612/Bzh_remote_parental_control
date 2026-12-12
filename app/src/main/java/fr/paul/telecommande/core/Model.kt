@@ -31,7 +31,7 @@ enum class DeviceType(val label: String, val needsHost: Boolean, val defaultPort
     FREEBOX("Freebox Player (code télécommande réseau)", true, 80),
     KODI("Kodi / LibreELEC / OSMC", true, 8080),
     /** Téléphone ou tablette d'un enfant, avec l'appli « Contrat parental Enfant » (pas de télécommande, seulement le contrat). */
-    ENFANT("Téléphone ou tablette d'un enfant", true, 7363);
+    ENFANT("Téléphone ou tablette d'un enfant", true, fr.paul.telecommande.shared.BoxProtocol.PORT);
 }
 
 /** Appareil enregistré par l'utilisateur. Les jetons d'appairage sont stockés ici. */

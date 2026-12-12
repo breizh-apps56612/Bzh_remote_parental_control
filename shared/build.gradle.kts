@@ -6,7 +6,12 @@ plugins {
 android {
     namespace = "fr.paul.telecommande.shared"
     compileSdk = 34
-    defaultConfig { minSdk = 21 }
+    defaultConfig {
+        minSdk = 21
+        // Recette (gradle -Precette) : applis à part, installables à côté de la prod
+        buildConfigField("boolean", "RECETTE", providers.gradleProperty("recette").isPresent.toString())
+    }
+    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
