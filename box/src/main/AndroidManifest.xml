@@ -2,14 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Facultatif : classification officielle des programmes du guide d'Android TV (lecture seule) -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
-        tools:ignore="ProtectedPermissions" />
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
@@ -53,6 +50,7 @@
         </activity>
 
         <!-- Cœur de la protection : activé par l'utilisateur dans Paramètres > Accessibilité -->
+        <!-- DIAGNOSTIC Play Protect : service retiré du manifeste
         <service
             android:name=".GuardService"
             android:exported="true"
@@ -63,7 +61,9 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/guard_service" />
         </service>
+        -->
 
+        <!-- DIAGNOSTIC Play Protect : service retiré du manifeste
         <service
             android:name=".MediaListener"
             android:exported="true"
@@ -73,7 +73,9 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        -->
 
+        <!-- DIAGNOSTIC Play Protect : récepteur retiré du manifeste
         <receiver
             android:name=".AdminReceiver"
             android:exported="true"
@@ -83,6 +85,7 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
+        -->
 
     </application>
 </manifest>
