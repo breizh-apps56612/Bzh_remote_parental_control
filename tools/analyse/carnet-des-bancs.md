@@ -306,10 +306,20 @@ Ordre : 1. bloque la publication · 2. contourne la protection · 3. le reste, d
 bug : état (à faire / en cours : branche / essai n / en attente de Paul / corrigé : version), preuve, piste. La correction
 déplace la ligne dans « Corrigés » quand l'appli est passée en stable.
 
-1. **Famille : le contrat fait l'aller-retour TV ↔ tablette** — à faire. Ticket `rouge-main` depuis le 02/12 (rien n'est
-   publié). Même cause probable que « ancien contrat repris après un redémarrage » (groupes, 27 → 60 chaque nuit). Piste :
-   `FamilySync.adopt` / `updateRules` redonnent une `version` neuve à des règles adoptées sans changement ; la révision
-   par enfant (`rev`) doit voyager avec le contrat et ne jamais monter sans changement réel.
+1. **Famille : les envois de la tablette n'arrivent jamais à la TV** (ancien titre : « le contrat fait l'aller-retour
+   TV ↔ tablette ») — en cours : `veille/correction-20261212-famille-envois` (essai 1, traces). Ticket `rouge-main`
+   depuis le 02/12 (rien n'est publié). Relu le 12/12 (run 48759561724, journaux de l'artefact) : **pas d'aller-retour** ;
+   les reprises de 10:11:34/38 sont les étapes Zoé du test. La vraie panne : la tablette n'a **jamais** réussi un échange
+   lancé par elle (« TV du salon injoignable (Read timed out) » à 10:09:29, puis plus rien : ni « de nouveau joint », ni
+   cause, les échecs suivants n'étaient pas notés). La TV ne prend donc le contrat et le bonus de la tablette qu'à son
+   propre échange de la minute (10:10:31), après les 25 s du test. Le test « la tablette joint la TV directement » passait
+   à tort (`last` compte aussi les échanges lancés par la TV). Aucun code de l'appli n'a changé entre le vert du 01/12
+   (7477ee1) et le rouge du 02/12 (834450c : seulement le banc de l'appli enfant). Essai 1 : `out` / `error` par appareil
+   dans l'état (envoi lancé par l'appareil lui-même, étape et cause du dernier échec), test « la tablette envoie elle-même
+   à la TV », journal FAMILLE à chaque nouvelle cause, journal RÉSEAU côté serveur (connexion refusée, coupée pendant la
+   poignée de main ou avant réponse, réponse lente ; adb et câble jamais notés). Box 1.5.7 / Enfant 1.1.5. Prochain
+   passage : lire l'étape de l'échec (connexion / poignée de main / envoi / réponse) et les lignes RÉSEAU de la TV, puis
+   corriger la vraie cause (appli si la TV refuse ou répond trop tard ; banc si rien n'arrive à la TV par 10.0.2.2:7364).
 2. **Ordinateur Android 14 : écran de blocage retiré dès qu'une fenêtre de l'appli Téléphone est ouverte** — à faire.
    Captures e05/e05a, artefact matrice-ordinateur-34 du 10/12. Depuis Enfant 1.1.4 (« appels jamais recouverts »). Piste :
    ne laisser passer que si l'appli d'appel est **la fenêtre au premier plan**, pas n'importe où sur le bureau.

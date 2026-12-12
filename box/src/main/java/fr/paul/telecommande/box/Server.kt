@@ -23,6 +23,8 @@ class Server(private val guard: GuardService) {
     private val active = AtomicInteger(0)
     /** Connexions de téléphones non appairés : peu nombreuses et courtes, pour qu'elles ne bloquent jamais celui du parent. */
     private val untrusted = AtomicInteger(0)
+    /** Connexions d'autres appareils qui tournent mal : notées au journal (une ligne toutes les 10 s au plus). */
+    private val trace = fr.paul.telecommande.shared.ConnTrace({ BoxLog.log("RÉSEAU", it) })
     /** Connexions ouvertes par adresse : un seul appareil du Wi-Fi ne peut pas occuper toutes les places. */
     private val perIp = java.util.concurrent.ConcurrentHashMap<String, AtomicInteger>()
 
@@ -91,6 +93,7 @@ class Server(private val guard: GuardService) {
                         val n = perIp.getOrPut(ip) { AtomicInteger(0) }
                         val ipFull = n.get() >= MAX_PER_IP
                         if ((ipFull || active.get() >= MAX_ACTIVE) && !evictStale(if (ipFull) ip else null)) {
+                            trace.note(ip, "refusée : trop de connexions (${n.get()} de cette adresse, ${active.get()} en tout)")
                             runCatching { c.close() }; continue
                         }
                         n.incrementAndGet()
@@ -181,11 +184,14 @@ class Server(private val guard: GuardService) {
         active.incrementAndGet()
         var subscribed: OutputStream? = null
         var countedUntrusted = false
+        val ip = c.inetAddress?.hostAddress
+        var stage = "pendant la poignée de main"
         try {
             // Poignée de main TLS courte : une connexion muette est fermée vite et ne bloque pas le parent.
             c.soTimeout = HANDSHAKE_TIMEOUT_MS
             c.startHandshake()
             handshakeDone()
+            stage = "avant toute demande"
             c.soTimeout = 30_000
             val peer = c.session.peerCertificates.firstOrNull() as? X509Certificate ?: return
             val clientFp = BoxProtocol.fingerprint(peer)
@@ -193,7 +199,7 @@ class Server(private val guard: GuardService) {
             val sibling = !store.phones().containsKey(clientFp) && guard.isFamily(clientFp)
             if (!store.phones().containsKey(clientFp) && !sibling) {
                 countedUntrusted = true
-                if (untrusted.incrementAndGet() > MAX_UNTRUSTED) return
+                if (untrusted.incrementAndGet() > MAX_UNTRUSTED) { trace.note(ip, "refusée : appareil inconnu, déjà $MAX_UNTRUSTED en cours"); return }
                 c.soTimeout = 15_000
             }
             var lines = 0
@@ -204,6 +210,8 @@ class Server(private val guard: GuardService) {
             while (true) {
                 val req = reader.next() ?: break
                 lines++
+                stage = "pendant la demande « ${req.optString("cmd").take(24)} »"
+                val t0 = System.currentTimeMillis()
                 val id = req.optString("id")
                 val cmd = req.optString("cmd")
                 val trusted = store.phones().containsKey(clientFp)
@@ -228,6 +236,8 @@ class Server(private val guard: GuardService) {
                     err(e.message ?: "Erreur")
                 }
                 synchronized(out) { BoxProtocol.write(out, res.put("id", id)) }
+                stage = "après la réponse"
+                (System.currentTimeMillis() - t0).let { if (it > SLOW_MS) trace.note(ip, "servie lentement : ${req.optString("cmd").take(24)} en $it ms") }
                 // Téléphone inconnu : seulement l'appairage, quelques messages, puis on ferme ; appareil de la famille : un échange
                 if (!store.phones().containsKey(clientFp) && (sibling || cmd !in PAIR_CMDS || lines >= 6)) break
                 // Téléphone qui vient de se (re)connecter : on lui renvoie la demande de code en cours.
@@ -235,8 +245,10 @@ class Server(private val guard: GuardService) {
                     synchronized(out) { runCatching { BoxProtocol.write(out, JSONObject().put("event", "pin_request").put("id", pid).put("title", title)) } }
                 }
             }
-        } catch (_: SocketException) {
-        } catch (_: Throwable) {
+        } catch (e: SocketException) {
+            if (stage != "après la réponse") trace.note(ip, "fermée $stage : ${e.javaClass.simpleName} ${e.message ?: ""}".trim())
+        } catch (e: Throwable) {
+            if (stage != "après la réponse") trace.note(ip, "fermée $stage : ${e.javaClass.simpleName} ${e.message ?: ""}".trim())
             // Message piégé (trop imbriqué, trop long, illisible) : on ferme cette connexion, rien d'autre.
         } finally {
             subscribed?.let { subscribers.remove(it) }
@@ -253,6 +265,8 @@ class Server(private val guard: GuardService) {
         /** Service annoncé par la TV sur le Wi-Fi (même valeur que Discovery.BOX_SERVICE dans l'appli du parent). */
         const val SERVICE_TYPE = "_contrattv._tcp."
         const val MAX_UNTRUSTED = 3
+        /** Demande servie en plus de 3 s : notée (l'autre appareil abandonne à 8 s). */
+        const val SLOW_MS = 3_000L
         const val MAX_ACTIVE = 24
         const val MAX_PER_IP = 6
         const val HANDSHAKE_TIMEOUT_MS = 8_000

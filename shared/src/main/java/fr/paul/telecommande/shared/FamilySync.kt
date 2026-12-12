@@ -260,6 +260,10 @@ class FamilyHub(private val port: Port) {
     /** Dernier échange réussi avec chaque appareil (ms), et dernière réussite ou échec annoncée au journal. */
     private val lastOk = HashMap<String, Long>()
     private val reachable = HashMap<String, Boolean>()
+    /** Dernier échange réussi **lancé par cet appareil** (lastOk compte aussi ceux que l'autre a lancés). */
+    private val lastOut = HashMap<String, Long>()
+    /** Dernier échec lancé d'ici : étape (connexion, poignée de main, envoi, réponse), erreur et durée. */
+    private val lastError = HashMap<String, String>()
     @Volatile private var lastSync = 0L
     /** Échange demandé tout de suite (règles, bonus, réveil…) : gardé tant qu'un échange ne l'a pas pris en charge. */
     private val soon = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -270,6 +274,8 @@ class FamilyHub(private val port: Port) {
     @Synchronized fun members(): List<FamilyMember> = members
     @Synchronized fun isMember(fp: String) = members.any { it.fp == fp }
     @Synchronized fun lastOk(fp: String): Long = lastOk[fp] ?: 0L
+    @Synchronized fun lastOut(fp: String): Long = lastOut[fp] ?: 0L
+    @Synchronized fun lastError(fp: String): String = lastError[fp] ?: ""
 
     /** Liste donnée par le téléphone du parent : les autres appareils protégés de la famille. */
     fun setMembers(list: List<FamilyMember>) {
@@ -369,33 +375,52 @@ class FamilyHub(private val port: Port) {
     }
 
     private fun exchange(m: FamilyMember): Boolean {
+        val start = System.currentTimeMillis()
+        var stage = "connexion"
+        var reason = ""
         val ok = try {
             val (key, cert) = port.identity()
             (BoxProtocol.sslContext(key, cert).socketFactory.createSocket() as SSLSocket).use { s ->
                 s.connect(InetSocketAddress(m.host, m.port), CONNECT_MS)
                 s.soTimeout = READ_MS
+                stage = "poignée de main"
                 s.startHandshake()
                 val fp = BoxProtocol.fingerprint(s.session.peerCertificates[0] as X509Certificate)
                 if (!BoxProtocol.safeEquals(fp, m.fp)) throw SecurityException("empreinte inattendue")
+                stage = "envoi"
                 BoxProtocol.write(s.outputStream, JSONObject().put("id", "famille").put("cmd", "family_sync").put("state", state()))
+                stage = "réponse"
                 val res = BoxProtocol.LineReader(s.inputStream).next()
                 if (res?.optBoolean("ok") != true) throw IllegalStateException(res?.optString("error") ?: "pas de réponse")
+                stage = "reprise"
                 receive(m.fp, null, res.optJSONObject("state"))
             }
             true
         } catch (e: Exception) {
-            synchronized(this) { if (reachable[m.fp] != false) port.log("Famille : ${m.name.ifBlank { m.host }} injoignable (${e.message ?: e.javaClass.simpleName})") }
+            reason = failure(stage, e, System.currentTimeMillis() - start)
             false
         }
         synchronized(this) {
-            // Journal seulement quand ça change (joint ↔ injoignable), pas à chaque minute
-            if (ok) { lastOk[m.fp] = System.currentTimeMillis(); if (reachable[m.fp] == false) port.log("Famille : ${m.name.ifBlank { m.host }} de nouveau joint") }
+            // Journal seulement quand ça change (joint ↔ injoignable, ou autre cause d'échec), pas à chaque essai
+            if (ok) {
+                lastOk[m.fp] = System.currentTimeMillis(); lastOut[m.fp] = lastOk[m.fp]!!
+                lastError.remove(m.fp)
+                if (reachable[m.fp] == false) port.log("Famille : ${m.name.ifBlank { m.host }} de nouveau joint")
+            } else {
+                val cause = reason.substringBefore(" après ")
+                if (reachable[m.fp] != false || lastError[m.fp]?.substringBefore(" après ") != cause)
+                    port.log("Famille : ${m.name.ifBlank { m.host }} injoignable ($reason, ${m.host}:${m.port})")
+                lastError[m.fp] = reason
+            }
             reachable[m.fp] = ok
         }
         return ok
     }
 
     companion object {
+        /** Cause d'un échange raté, pour le journal : « réponse : Read timed out après 8012 ms ». */
+        fun failure(stage: String, e: Exception, ms: Long): String =
+            "$stage : ${(e.message ?: e.javaClass.simpleName).take(80)} après $ms ms"
         const val EVERY_MS = 60_000L
         const val MIN_GAP_MS = 3_000L
         const val MAX_RETRIES = 5
@@ -404,5 +429,30 @@ class FamilyHub(private val port: Port) {
         private const val K_MEMBERS = "family_members"
         private const val K_COUNTERS = "family_counters"
         private const val K_BONUS = "family_bonus"
+    }
+}
+
+/**
+ * Trace des connexions venues d'un autre appareil du réseau (pas du téléphone relié par câble ni d'adb) qui tournent mal
+ * côté serveur : refusée (trop de connexions), fermée pendant la poignée de main ou avant toute réponse, ou réponse
+ * lente. Une ligne au plus toutes les [gapMs] par adresse et par sorte, pour voir où un échange de la famille se perd
+ * sans noyer le journal (12 connexions muettes = une ligne).
+ */
+class ConnTrace(private val log: (String) -> Unit, private val gapMs: Long = 10_000) {
+    private val last = HashMap<String, Long>()
+
+    fun note(ip: String?, what: String, now: Long = System.currentTimeMillis()) {
+        if (ip == null || isLoopback(ip)) return
+        val key = ip + "|" + what.substringBefore(" :")
+        synchronized(this) {
+            if (now - (last[key] ?: Long.MIN_VALUE / 2) < gapMs) return
+            last[key] = now
+            if (last.size > 64) last.entries.removeAll { now - it.value >= gapMs }
+        }
+        log("Connexion de $ip $what")
+    }
+
+    companion object {
+        fun isLoopback(ip: String) = ip.startsWith("127.") || ip == "::1" || ip == "0:0:0:0:0:0:0:1" || ip.startsWith("::ffff:127.")
     }
 }
