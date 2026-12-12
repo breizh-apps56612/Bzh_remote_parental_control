@@ -13,7 +13,8 @@ name: Publication
 # Un rouge bloque seulement ce qu'il touche (Paul, 12/12/2026) : chaque rouge est rangé par appli
 # (tools/analyse/applis_touchees.py) ; les applis non touchées partent en essai, les autres restent telles qu'en ligne.
 # Secret nécessaire : NETLIFY_AUTH_TOKEN (jeton personnel Netlify).
-# Branches recette/… : même porte, vers le site de recette (contrat-parental-recette.netlify.app). Les applis de la
+# Branches recette/… : même porte, vers le site de recette (contrat-parental-recette.netlify.app), jamais bloquée par un
+# rouge des tests (seul le build compte). Les applis de la
 # branche y vont directement en stable (pas de canal d'essai ni de veille), avec tools/build_site.py de main (mode recette)
 # et les notes publication/notes.json de la branche. Les liens du site sont réécrits vers le site de recette.
 on:
@@ -73,7 +74,8 @@ jobs:
         if: steps.dernier.outputs.suite == '1'
         run: |
           if [ "$CONCLUSION" = success ]; then echo "MODE=publier" >> "$GITHUB_ENV"; exit 0; fi
-          if [ -n "$RECETTE" ]; then echo "Tests ciblés rouges sur $BRANCHE : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"; echo "suite=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # Recette : jamais bloquée par un rouge (Paul, 12/12/2026 : « si rouge, c'est sur la recette ») ; seul le build l'arrête
+          if [ -n "$RECETTE" ]; then echo "MODE=publier" >> "$GITHUB_ENV"; echo "Tests ciblés rouges sur $BRANCHE : **la recette est publiée quand même** (bilan dans le passage des tests)." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           # Un rouge bloque seulement ce qu'il touche (process de Paul, 12/12/2026) : chaque rouge des émulateurs est rangé
           # par appli (tools/analyse/applis_touchees.py) ; les applis qu'aucun rouge ne touche partent, les autres restent
           # telles qu'en ligne. Un autre job rouge que les émulateurs ou le site bloque tout (prudent).

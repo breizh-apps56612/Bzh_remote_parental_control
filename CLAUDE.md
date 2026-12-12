@@ -5,8 +5,9 @@
   (`phone_essai`, `box_essai`, `enfant_essai`), pour les appareils réglés sur « Versions d'essai » (téléphone du parent ›
   Réglages ; transmis à la TV et aux appareils des enfants par la commande `update_channel`). `Updater` prend la plus récente
   des deux quand l'essai est choisi.
-- **Le jour** (`.github/workflows/publication.yml`, « Publication ») : après des tests ciblés verts sur `main` et le build vert
-  du même commit, `tools/build_site.py publier` met chaque appli dont le `versionCode` augmente **en essai** (avec le commit) ;
+- **Le jour** (`.github/workflows/publication.yml`, « Publication ») : après les tests ciblés de `main` et le build vert du
+  même commit, `tools/build_site.py publier` met **en essai** (avec le commit) chaque appli dont le `versionCode` augmente
+  et qu'aucun rouge ne touche ;
   le stable ne bouge pas. Publication, puis contrôle en ligne (`version.json`, SHA-256, `/t`, `/b`, `/e`).
 - **La nuit** (`.github/workflows/veille.yml`, job « Essai → stable ») : **appli par appli** (règle de Paul du 06/12/2026).
   `tools/analyse/missive.py` dit quelles applis aucun problème de la nuit ne touche (`promouvoir=`) : émulateurs TV → appli TV ;
@@ -41,10 +42,12 @@
 
 ## Recette : même porte, site à part
 - Branches `recette/…` (aujourd'hui `recette/simple`) : APK construits avec `-Precette` (paquets `.recette`, icône orange,
-  mises à jour lues sur le site de recette). Tests ciblés + build verts sur la branche → « Publication » publie sur
+  mises à jour lues sur le site de recette). Build vert sur la branche → « Publication » publie sur
   https://contrat-parental-recette.netlify.app (site 4ec04b33-0bf6-4488-bf56-f2000531b299), contrôle en ligne compris.
 - Directement en **stable** (pas de canal d'essai ni de veille de nuit pour la recette) : `build_site.py recette`,
   toujours pris sur `main`, avec `site/` et `publication/notes.json` de la branche. Liens du site réécrits vers la recette.
+- **La recette n'est jamais bloquée par un rouge** (Paul, 12/12/2026 : « si rouge, c'est sur la recette ») : elle est publiée
+  même avec des tests ciblés rouges, leur bilan dans le résumé du passage. Seul un build rouge l'arrête.
 - Mêmes règles : `versionCode` plus grand que sur le site de recette + ses notes dans `publication/notes.json` de la branche.
   Claude ne publie jamais la recette à la main non plus.
 
@@ -54,7 +57,7 @@ on publie la correction avec un numéro plus grand.**
 1. `git revert <commit fautif>` (ou la correction) sur `main`.
 2. Augmenter `versionCode` / `versionName` de l'appli concernée, écrire ses notes dans `publication/notes.json`
    (par exemple « Retour à la version précédente : … corrigé »).
-3. Envoyer : tests ciblés + build verts → la correction part en **essai** le jour même, en **stable** après une veille verte.
+3. Envoyer : aucun rouge ne touche l'appli + build vert → la correction part en **essai** le jour même, en **stable** après une veille verte.
 - Mauvaise version **seulement en essai** : le stable n'a jamais bougé, les appareils normaux ne sont pas touchés ;
   la correction remplace l'essai dès sa publication.
 - Mauvaise version **déjà en stable** : les appareils mis à jour la gardent jusqu'à la correction. Pas de raccourci :
@@ -69,7 +72,7 @@ on publie la correction avec un numéro plus grand.**
 4. **Vert : ça part en prod**, le même code que la recette.
 5. **Une seule règle écrite : ce fichier.** Les autres textes renvoient ici ou disparaissent.
 
-Pas encore en place (plan « Recette et prod : le nouveau chemin », à valider par Paul) : la recette construite à chaque
+Pas encore en place (plan « Recette et prod : le nouveau chemin ») : la recette construite à chaque
 envoi sur `main` ; le banc tourne encore en partie
 en série (un appairage raté fait tomber les tests qui le suivent) ; les interrupteurs de fonctions n'existent pas encore.
 
@@ -98,7 +101,7 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   (`gh api "repos/breizh-apps56612/Bzh_remote_parental_control/issues?labels=rouge-main&state=open"`).
 - **Règle de rapidité** : envoyer, continuer à travailler, lire le résultat **une seule fois**
   (`gh run view <id> --log | grep -E "OK  |ECHEC|INFO "`). Au deuxième rouge sur le même problème : changer de piste ;
-  au troisième, le noter et passer à autre chose (voir « Correction automatique des rouges »).
+  au troisième, le noter et passer à autre chose (voir « Le process »).
 - On ne publie une appli (`version.json`) que si aucun test ciblé rouge ne la touche **et** que le build Android est vert ;
   le site seul part dès que ses propres tests sont verts.
 - Chaque nouvelle fonction ou nouveau fichier : sa ligne dans la carte de `zones.py` et son test dans
