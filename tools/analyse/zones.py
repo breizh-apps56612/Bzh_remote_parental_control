@@ -48,7 +48,7 @@ CARTE = [
     (r"tools/analyse/test_famille\.py$", {"famille"}),
     (r"tools/analyse/site_navigateurs\.py$", {"site"}),
     # veille de nuit seulement (stress, tous les Android, tour des écrans, missive) : rien de ciblé
-    (r"tools/analyse/(stress\.sh|matrice\.py|matrice-lib\.sh|tour\.py|tour\.sh|missive\.py|scenarios\.py|groupes\.py|groupes-emu\.sh|installer-ocr\.sh)$", set()),
+    (r"tools/analyse/(stress\.sh|matrice\.py|matrice-lib\.sh|tour\.py|tour\.sh|missive\.py|scenarios\.py|groupes\.py|groupes-emu\.sh|installer-ocr\.sh|applis_touchees\.py)$", set()),
     (r"\.github/workflows/(veille|build-android)\.yml$", set()),
     # --- Site ---
     (r"site/", {"site"}),

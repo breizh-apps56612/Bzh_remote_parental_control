@@ -20,11 +20,14 @@
   (`"phone"` / `"box"` / `"enfant"` : `versionCode` = le nouveau numéro, `notes`). Sans elles, rien n'est publié.
 - Les tests ciblés comparent chaque envoi au **dernier envoi vert** de la branche : un vert couvre tout ce qui a changé
   depuis, donc un rouge reste à corriger (il n'est jamais masqué par un envoi suivant).
-- Rien n'est publié si un test ou le build est rouge, si un envoi plus récent est arrivé sur `main` (lui publiera),
+- **Un rouge bloque seulement l'appli qu'il touche** (Paul, 12/12/2026) : « Publication » range chaque rouge des tests
+  ciblés par appli (`tools/analyse/applis_touchees.py`, un nom inconnu bloque les trois) ; les applis non touchées partent
+  en essai, les autres restent telles qu'en ligne (`BLOQUEES` pour `build_site.py`).
+- Rien n'est publié si le build est rouge, si un envoi plus récent est arrivé sur `main` (lui publiera),
   ou si ni `site/` ni un numéro de version n'ont changé. Résultat : résumé du passage « Publication » (onglet Actions).
 - **Le site n'attend pas les applis** (Paul, 12/12/2026) : tests ciblés rouges sur `main` mais jobs « Site sur … » verts
   dans le même passage → `build_site.py site` publie le site seul (applis et `version.json` repris à l'identique en ligne,
-  sans attendre le build). Les applis attendent toujours un passage tout vert. Les tests du site vérifient
+  sans attendre le build). Les tests du site vérifient
   `index.html` et `aide.html` (`PAGES` dans `site_navigateurs.py` : une nouvelle page s'y ajoute).
 - Secret : `NETLIFY_AUTH_TOKEN`. « Run workflow » à la main : republie le dernier commit de `main`.
 - **Signature vérifiée** : `build_site.py publier` refuse tout APK qui n'est pas signé avec la clé officielle (empreinte
@@ -67,7 +70,7 @@ on publie la correction avec un numéro plus grand.**
 5. **Une seule règle écrite : ce fichier.** Les autres textes renvoient ici ou disparaissent.
 
 Pas encore en place (plan « Recette et prod : le nouveau chemin », à valider par Paul) : la recette construite à chaque
-envoi sur `main` ; un rouge sur `main` bloque encore la publication de toutes les applis ; le banc tourne encore en partie
+envoi sur `main` ; le banc tourne encore en partie
 en série (un appairage raté fait tomber les tests qui le suivent) ; les interrupteurs de fonctions n'existent pas encore.
 
 ## Tests : deux voies, tout le travail chez GitHub
@@ -96,7 +99,7 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
 - **Règle de rapidité** : envoyer, continuer à travailler, lire le résultat **une seule fois**
   (`gh run view <id> --log | grep -E "OK  |ECHEC|INFO "`). Au deuxième rouge sur le même problème : changer de piste ;
   au troisième, le noter et passer à autre chose (voir « Correction automatique des rouges »).
-- On ne publie les applis (`version.json`) que si les tests ciblés du commit **et** le build Android sont verts ;
+- On ne publie une appli (`version.json`) que si aucun test ciblé rouge ne la touche **et** que le build Android est vert ;
   le site seul part dès que ses propres tests sont verts.
 - Chaque nouvelle fonction ou nouveau fichier : sa ligne dans la carte de `zones.py` et son test dans
   `tools/analyse/ci-emulateurs.sh` (une ligne `ok` / `ko` par comportement attendu, dans le bloc `if zone … ; then`).

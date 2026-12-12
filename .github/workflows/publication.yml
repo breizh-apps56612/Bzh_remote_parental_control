@@ -9,7 +9,9 @@ name: Publication
 # ou si rien n'a changé (ni site/, ni numéro de version) depuis la dernière publication.
 # Le site n'attend pas les applis (Paul, 12/12/2026) : si les tests ciblés de main sont rouges mais que les jobs
 # « Site sur … » du même passage sont verts, on publie le site seul (tools/build_site.py site) : applis et version.json
-# repris à l'identique depuis le site en ligne, sans attendre le build. Les applis, elles, attendent un passage tout vert.
+# repris à l'identique depuis le site en ligne, sans attendre le build.
+# Un rouge bloque seulement ce qu'il touche (Paul, 12/12/2026) : chaque rouge est rangé par appli
+# (tools/analyse/applis_touchees.py) ; les applis non touchées partent en essai, les autres restent telles qu'en ligne.
 # Secret nécessaire : NETLIFY_AUTH_TOKEN (jeton personnel Netlify).
 # Branches recette/… : même porte, vers le site de recette (contrat-parental-recette.netlify.app). Les applis de la
 # branche y vont directement en stable (pas de canal d'essai ni de veille), avec tools/build_site.py de main (mode recette)
@@ -71,12 +73,32 @@ jobs:
         if: steps.dernier.outputs.suite == '1'
         run: |
           if [ "$CONCLUSION" = success ]; then echo "MODE=publier" >> "$GITHUB_ENV"; exit 0; fi
-          # Tests ciblés rouges : le site part seul si ses propres tests de ce passage sont verts (et les applis attendent)
           if [ -n "$RECETTE" ]; then echo "Tests ciblés rouges sur $BRANCHE : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"; echo "suite=0" >> "$GITHUB_OUTPUT"; exit 0; fi
-          etats=$(gh api "repos/$REPO/actions/runs/$TESTS_ID/jobs?per_page=50" --jq '.jobs[] | select(.name | startswith("Site sur")) | .conclusion')
-          if [ -n "$etats" ] && ! echo "$etats" | grep -qv '^success$'; then
+          # Un rouge bloque seulement ce qu'il touche (process de Paul, 12/12/2026) : chaque rouge des émulateurs est rangé
+          # par appli (tools/analyse/applis_touchees.py) ; les applis qu'aucun rouge ne touche partent, les autres restent
+          # telles qu'en ligne. Un autre job rouge que les émulateurs ou le site bloque tout (prudent).
+          jobs=$(gh api "repos/$REPO/actions/runs/$TESTS_ID/jobs?per_page=50" --jq '.jobs[] | "\(.id)\t\(.conclusion)\t\(.name)"')
+          site_ok=1; autre_rouge=0; : > "$RUNNER_TEMP/echecs.txt"
+          while IFS=$'\t' read -r id concl nom; do
+            [ -z "$id" ] && continue
+            case "$nom" in
+              "Site sur"*) [ "$concl" = success ] || site_ok=0 ;;
+              "Émulateurs"*) [ "$concl" = failure ] && gh api "repos/$REPO/actions/jobs/$id/logs" | grep -oE "ECHEC .*" >> "$RUNNER_TEMP/echecs.txt" || true ;;
+              "Alerte"*) ;;
+              *) case "$concl" in success|skipped) ;; *) autre_rouge=1 ;; esac ;;
+            esac
+          done <<< "$jobs"
+          python3 -I tools/analyse/applis_touchees.py < "$RUNNER_TEMP/echecs.txt" > "$RUNNER_TEMP/touchees.txt"
+          bloquees=$(head -1 "$RUNNER_TEMP/touchees.txt")
+          if [ "$autre_rouge" = 1 ] || [ ! -s "$RUNNER_TEMP/echecs.txt" ]; then bloquees="phone box enfant"; fi
+          { echo "### Rouges et applis touchées"; tail -n +2 "$RUNNER_TEMP/touchees.txt"; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$autre_rouge" = 1 ]; then echo "- un job autre que les émulateurs est rouge → les trois applis attendent" >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "$site_ok" = 1 ] && [ "$bloquees" != "phone box enfant" ]; then
+            echo "MODE=publier" >> "$GITHUB_ENV"; echo "BLOQUEES=$bloquees" >> "$GITHUB_ENV"
+            echo "Tests ciblés rouges : **les applis non touchées sont publiées**, restent telles qu'en ligne : ${bloquees:-aucune}." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$site_ok" = 1 ]; then
             echo "MODE=site" >> "$GITHUB_ENV"
-            echo "Tests ciblés rouges hors du site, tests du site verts : **le site est publié seul**, les applis attendent un passage vert." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Les rouges touchent les trois applis, tests du site verts : **le site est publié seul**." | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "suite=0" >> "$GITHUB_OUTPUT"
             echo "Tests ciblés rouges, et le site n'a pas été testé vert dans ce passage : rien n'est publié." | tee -a "$GITHUB_STEP_SUMMARY"

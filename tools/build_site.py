@@ -146,6 +146,12 @@ def main():
                 donnees[cle] = stable
             continue
         # ---- publier (le jour) : nouvelle version en essai ; recette : directement en stable ----
+        # Un rouge bloque seulement l'appli qu'il touche (process du 12/12/2026) : BLOQUEES = applis gardées telles qu'en ligne
+        if cle in os.environ.get("BLOQUEES", "").split():
+            print(f"{lisible} : un test rouge la touche, elle reste telle qu'en ligne")
+            if stable and reprendre(stable, nom, sortie, erreurs, lisible): donnees[cle] = stable
+            if essai and reprendre(essai, nom_essai, sortie, erreurs, lisible + " (essai)"): donnees[cle + "_essai"] = essai
+            continue
         if mode == "recette":
             essai, cible, fichier = None, cle, nom
         else:

@@ -463,7 +463,7 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
 - Ordinateur 13 et 17 : « Téléphone ouvert d'ailleurs (par le protocole) » rouge le 04/12 (déjà dans les bugs pour 12L/17) ;
   17.1 vert au 2e passage : la fenêtre Téléphone ne vient pas toujours devant (fenêtres libres).
 - Android TV 6.0 : appairage SPAKE2 rouge puis vert le 04/12 (première fois).
-- Tablette 13 : rouges dus à l'Agenda qui plante (04/12), banc corrigé. Revient-il ? Alors deuxième rouge : s'arrêter.
+- Tablette 13 : rouges dus à l'Agenda qui plante (04/12), banc corrigé. Revient-il ? Alors deuxième rouge : changer de piste.
 - Android TV 16 : protection pas démarrée (07/12), banc corrigé (protection remise une fois). Revient-il malgré la remise ?
   Alors deuxième rouge : dans la file des corrections.
 - Téléphone Android 11 : émulateur « device offline » après un ANR pendant les 600 appuis (07/12, première fois).
