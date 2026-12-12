@@ -76,5 +76,6 @@ object DriverHub {
     object SilentPairing : PairingUi {
         override suspend fun askCode(title: String, message: String, hint: String): String? = null
         override fun info(message: String) {}
+        override val interactive: Boolean get() = false
     }
 }

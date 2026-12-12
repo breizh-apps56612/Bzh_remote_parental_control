@@ -9,6 +9,9 @@ import fr.paul.telecommande.core.RemoteKey
 interface PairingUi {
     suspend fun askCode(title: String, message: String, hint: String): String?
     fun info(message: String)
+
+    /** false hors écran (suivi, notification, minuteur) : personne ne peut saisir de code, on n'en demande jamais. */
+    val interactive: Boolean get() = true
 }
 
 /**

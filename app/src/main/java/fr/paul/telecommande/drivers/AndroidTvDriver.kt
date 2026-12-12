@@ -3,7 +3,14 @@ package fr.paul.telecommande.drivers
 import fr.paul.telecommande.core.DiagLog
 
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import fr.paul.telecommande.R
 import fr.paul.telecommande.core.Device
 import fr.paul.telecommande.core.RemoteException
 import fr.paul.telecommande.core.RemoteKey
@@ -80,14 +87,53 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
 
     private suspend fun connectInner(ui: PairingUi) = withContext(Dispatchers.IO) {
         if (socket?.isClosed == false) return@withContext
-        if (device.token != "paired") pair(ui)
+        if (device.token != PAIRED) {
+            // Hors écran, personne ne peut taper le code : on n'affiche jamais l'écran du code sur la TV.
+            if (!ui.interactive) throw RemoteException("${device.name} doit être reliée de nouveau : ouvrez la télécommande pour saisir le code.")
+            pair(ui, forgotten = device.token == FORGOTTEN)
+        }
         try {
             openRemote()
         } catch (e: Exception) {
-            // Certificat refusé (TV réinitialisée, appairage supprimé) : on réappaire une fois.
-            device.token = ""; persist()
-            pair(ui)
+            // Un nouveau code seulement si la TV refuse le certificat de ce téléphone (TV réinitialisée,
+            // mise à jour, appairage supprimé). Box en veille, Wi-Fi coupé, réponse lente : la liaison
+            // est gardée et on réessaiera plus tard, sans rien demander.
+            val refused = AtvTls.isCertificateRejected(e)
+            val handshake = AtvTls.isHandshakeRefused(e)
+            if (!refused && !(handshake && ui.interactive)) {
+                DiagLog.log("ATV", "Connexion impossible, liaison gardée : ${e.javaClass.simpleName} ${e.message ?: ""}")
+                throw e
+            }
+            DiagLog.log("ATV", if (refused) "La TV ne reconnaît plus ce téléphone (certificat refusé) : nouveau code nécessaire"
+                               else "Échange sécurisé refusé par la TV : nouveau code proposé")
+            device.token = FORGOTTEN; persist()
+            if (!ui.interactive) {
+                notifyForgotten()
+                throw RemoteException("${device.name} ne reconnaît plus ce téléphone : ouvrez la télécommande pour la relier.", e)
+            }
+            pair(ui, forgotten = true)
             openRemote()
+        }
+    }
+
+    /** Prévient le parent une seule fois (au moment où la TV oublie ce téléphone), sans rien afficher sur la TV. */
+    private fun notifyForgotten() {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+                NotificationChannel("box_info", "Informations des TV", NotificationManager.IMPORTANCE_DEFAULT))
+            val id = 7700 + (device.id.hashCode() and 0x3F)
+            val open = PendingIntent.getActivity(context, id,
+                Intent(context, fr.paul.telecommande.ui.RemoteActivity::class.java)
+                    .putExtra(fr.paul.telecommande.ui.RemoteActivity.EXTRA_ID, device.id)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val text = "La TV ne reconnaît plus ce téléphone (elle a pu être réinitialisée ou mise à jour). " +
+                "Touchez ici, puis saisissez le code affiché sur la TV."
+            nm.notify(id, NotificationCompat.Builder(context, "box_info").setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle("${device.name} à relier de nouveau").setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(open).setAutoCancel(true).build())
         }
     }
 
@@ -133,7 +179,18 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
 
     private fun outer() = ProtoWriter().varint(1, 2).varint(2, 200)
 
-    private suspend fun pair(ui: PairingUi) {
+    private suspend fun pair(ui: PairingUi, forgotten: Boolean = false) {
+        DiagLog.log("ATV", "Appairage : demande de code à ${device.host}:6467" + if (forgotten) " (la TV a oublié ce téléphone)" else "")
+        try {
+            pairInner(ui, forgotten)
+            DiagLog.log("ATV", "Appairage réussi")
+        } catch (e: Exception) {
+            DiagLog.log("ATV", "Appairage non terminé : ${e.message ?: e.javaClass.simpleName}")
+            throw e
+        }
+    }
+
+    private suspend fun pairInner(ui: PairingUi, forgotten: Boolean) {
         val s = try { tlsSocket(6467) } catch (e: RemoteException) { throw e } catch (e: Exception) {
             throw RemoteException("La TV Android ne répond pas (${device.host}:6467) : ${e.message}", e)
         }
@@ -160,7 +217,8 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
 
             val code = ui.askCode(
                 "Relier la TV",
-                "Saisissez le code à 6 caractères affiché sur la TV.",
+                if (forgotten) "La TV ne reconnaît plus ce téléphone (elle a pu être réinitialisée ou mise à jour). Saisissez le nouveau code à 6 caractères affiché sur la TV."
+                else "Saisissez le code à 6 caractères affiché sur la TV.",
                 "ex. 4F2A9C"
             )?.trim()?.uppercase() ?: throw RemoteException("Liaison annulée")
 
@@ -171,7 +229,7 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
             ) ?: throw RemoteException("Code incorrect. Recommencez.")
             send(outer().message(40) { bytes(1, secret) })
             expect(41)
-            device.token = "paired"; persist()
+            device.token = PAIRED; persist()
         } finally {
             runCatching { s.close() }
         }
@@ -179,7 +237,10 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
 
     // ---------- Commandes (port 6466) ----------
 
+    @Volatile private var closeCause: Throwable? = null
+
     private suspend fun openRemote() {
+        closeCause = null
         DiagLog.log("ATV", "Connexion à ${device.host}:6466…")
         val s = tlsSocket(6466)
         socket = s
@@ -240,13 +301,14 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
                 }
             } catch (e: Exception) {
                 DiagLog.log("ATV", "Connexion coupée : ${e.javaClass.simpleName} ${e.message ?: ""}")
+                closeCause = e
                 ready.completeExceptionally(e)
                 runCatching { s.close() }
             }
         }
         // La TV envoie configure puis set_active ; on attend au maximum 6 s.
         withTimeoutOrNull(6000) { ready.await() }
-        if (s.isClosed) throw RemoteException("La TV a fermé la connexion (à relier de nouveau).")
+        if (s.isClosed) throw RemoteException("La TV a fermé la connexion.", closeCause)
     }
 
     @Volatile private var lastWrite = 0L
@@ -458,6 +520,24 @@ class AndroidTvDriver(private val context: Context, device: Device) : Driver(dev
         scope?.cancel(); scope = null
         runCatching { socket?.close() }; socket = null
     }
+}
+
+private const val PAIRED = "paired"
+/** La TV a refusé le certificat : il faudra un nouveau code, demandé seulement quand l'écran est ouvert. */
+private const val FORGOTTEN = "oublie"
+
+/** Reconnaît, dans une erreur de connexion, le refus du certificat de ce téléphone par la TV. */
+internal object AtvTls {
+    private val REFUS = listOf("certificate_unknown", "bad_certificate", "certificate_required", "unknown_ca")
+
+    private fun chain(e: Throwable) = generateSequence(e) { it.cause }.take(8)
+
+    /** Alerte TLS explicite : la TV ne connaît plus ce téléphone. */
+    fun isCertificateRejected(e: Throwable): Boolean =
+        chain(e).any { t -> val m = (t.message ?: "").lowercase(); REFUS.any { m.contains(it) } }
+
+    /** Poignée de main TLS refusée sans motif clair (anciennes TV) : un code est proposé seulement à l'écran. */
+    fun isHandshakeRefused(e: Throwable): Boolean = chain(e).any { it is javax.net.ssl.SSLHandshakeException }
 }
 
 /** Calcul du secret d'appairage (SHA-256 des clés publiques + code), testable hors Android. */

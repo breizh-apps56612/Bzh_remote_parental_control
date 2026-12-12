@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 221,
-    "notes": "Recette « épurée », étape 3 : le design « Verre » (nuit bleue, cartes de verre, police Inter, curseurs en tubes de verre), avec la disposition simple : un seul accueil, trois grands boutons, « Voir plus »."
+    "versionCode": 222,
+    "notes": "Télécommande de la TV : un code n'est plus demandé au moindre souci (box en veille, Wi-Fi qui coupe). Il l'est seulement si la TV ne reconnaît plus le téléphone, avec un message qui l'explique. En arrière-plan, l'écran du code n'apparaît plus jamais sur la TV : une notification prévient le parent à la place."
   },
   "box": {
     "versionCode": 193,
