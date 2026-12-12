@@ -297,10 +297,23 @@ sa branche.
 Une ligne par bug : état (à faire / en cours : branche / essai n / corrigé : version), preuve, pistes essayées. Ligne
 déplacée dans « Corrigés » quand la correction est en prod.
 
-1. **Famille : le contrat fait l'aller-retour TV ↔ tablette** — à faire. Ticket `rouge-main` depuis le 02/12 (rien n'est
-   publié). Même cause probable que « ancien contrat repris après un redémarrage » (groupes, 27 → 60 chaque nuit). Piste :
-   `FamilySync.adopt` / `updateRules` redonnent une `version` neuve à des règles adoptées sans changement ; la révision
-   par enfant (`rev`) doit voyager avec le contrat et ne jamais monter sans changement réel.
+1. **Famille : les envois de la tablette n'arrivent jamais à la TV** (ancien titre : « le contrat fait l'aller-retour
+   TV ↔ tablette ») — en cours : `veille/correction-20261212-famille-envois` (PR #18), essai 1 lu, pas fusionné.
+   Ticket `rouge-main` depuis le 02/12 (rien n'est publié). Relu le 12/12 (run 48759561724) : **pas d'aller-retour** (les
+   reprises de 10:11 sont les étapes Zoé du test). La vraie panne : la tablette ne réussit **aucun** échange lancé par
+   elle vers la TV ; la TV ne prend son contrat et son bonus qu'à son propre échange de la minute, après les 25 s du test.
+   « La tablette joint la TV directement » passait à tort (`last` compte aussi les échanges lancés par la TV). Aucun code
+   de l'appli n'a changé entre le vert du 01/12 (7477ee1) et le rouge du 02/12 (834450c : seulement le banc enfant).
+   **Essai 1** (Box 1.5.7 / Enfant 1.1.5, traces + test « la tablette envoie elle-même à la TV », état `out`/`error`,
+   journal RÉSEAU côté serveur) : tests ciblés **verts** (famille 100 %, run 48950727247) mais banc complet de la veille
+   réduite **rouge aux deux passages** (run 48950710642) : « poignée de main : Read timed out après 8 s » à chaque essai
+   de la tablette vers 10.0.2.2:7364, et **aucune ligne RÉSEAU sur la TV** pendant ce temps (alors que la tablette note
+   bien les connexions muettes reçues par 10.0.2.2:7366). La connexion TCP s'ouvre (côté hôte) mais n'atteint jamais le
+   serveur de l'appli TV : panne intermittente du chemin tablette → hôte:7364 → TV, ou serveur TV qui n'accepte plus.
+   Piste de l'essai 2 : au début de test_famille, `boxcli status` par 127.0.0.1:7364 (hôte → TV, même redirection) et
+   relire le journal RÉSEAU complet de la TV (refus « trop de connexions », poignées de main coupées) ; si l'hôte joint la
+   TV mais pas la tablette → bug du banc (redirection) ; si personne ne la joint par 7364 → fil d'acceptation du serveur
+   TV bloqué (fermeture d'une connexion évincée pendant sa poignée de main, `evictStale`), à corriger dans l'appli.
 2. **Ordinateur Android 14 : écran de blocage retiré dès qu'une fenêtre de l'appli Téléphone est ouverte** — à faire.
    Captures e05/e05a, artefact matrice-ordinateur-34 du 10/12. Depuis Enfant 1.1.4 (« appels jamais recouverts »). Piste :
    ne laisser passer que si l'appli d'appel est **la fenêtre au premier plan**, pas n'importe où sur le bureau.
