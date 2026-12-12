@@ -79,7 +79,7 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   (`gh api "repos/breizh-apps56612/Bzh_remote_parental_control/issues?labels=rouge-main&state=open"`).
 - **Règle de rapidité** : envoyer, continuer à travailler, lire le résultat **une seule fois**
   (`gh run view <id> --log | grep -E "OK  |ECHEC|INFO "`). Au deuxième rouge sur le même problème : changer de piste ;
-  au troisième, s'arrêter et expliquer (voir « Correction automatique des rouges »).
+  au troisième, le noter et passer à autre chose (voir « Correction automatique des rouges »).
 - On ne publie (site, `version.json`) que si les tests ciblés du commit **et** le build Android sont verts.
 - Chaque nouvelle fonction ou nouveau fichier : sa ligne dans la carte de `zones.py` et son test dans
   `tools/analyse/ci-emulateurs.sh` (une ligne `ok` / `ko` par comportement attendu, dans le bloc `if zone … ; then`).
@@ -132,8 +132,15 @@ Les anciens bancs (trop longs, lancés et attendus par chaque discussion) sont r
   `versionCode` / `versionName` et notes dans `publication/notes.json`. Fusion dans `main` seulement si les tests ciblés,
   le build et la veille réduite sont verts (hors rouges connus d'autres bugs, nommés dans le message de fusion). La
   correction part alors en **essai**, puis en **stable** après une nuit verte : les appareils normaux ne risquent rien.
-- **Si ça ne marche pas** : 2e rouge sur le même bug → autre piste + traces ; 3e → le bug passe « en attente de Paul »
-  dans le carnet (avec ce qui a été essayé) et la tâche prend le suivant.
+- **Personne n'attend Paul** (Paul, 12/12/2026 : « que la tâche ait besoin de moi, c'est ça le problème »). Si ça ne marche
+  pas : 2e rouge sur le même bug → autre piste + traces ; 3e → le bug repart **en fin de file** avec tout ce qui a été
+  essayé, et au tour suivant un **regard neuf** (un agent qui lit seulement la preuve et le code, pas les pistes ratées)
+  le reprend, en ajoutant des traces dans l'appli si besoin (recette ou journal). Il ne bloque jamais les autres bugs.
+- **Choix de produit** (message, comportement, ce qu'un test doit exiger) : Claude choisit lui-même, du côté le plus
+  protecteur pour l'enfant et le plus clair pour le parent, l'écrit dans le carnet et la notification ; Paul peut changer
+  d'avis après coup, rien ne l'attend.
+- **Seules limites physiques** : ce qui ne se voit que sur la vraie Freebox (Oqee, télécommande Free) ou sur un vrai
+  appareil reste noté « non testable sur émulateur », jamais « en attente ».
 - **Jamais** : affaiblir, sauter ou mettre en quarantaine un test pour avoir du vert ; publier à la main ; toucher à la clé
   de signature ou à ses secrets ; mélanger deux bugs dans une correction. Une notification à Paul par correction fusionnée.
 

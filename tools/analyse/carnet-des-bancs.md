@@ -25,8 +25,8 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
    **bug de l'appli** (à corriger dans l'appli, avec Paul), **bug du banc** (corrigé tout de suite), **instable**
    (noté ici, surveillé).
 3. Elle écrit ce qu'elle a appris ci-dessous et met à jour « Écrans connus » quand un écran a changé.
-4. La nuit suivante repart de là. Au deuxième rouge sur le même problème : on change de piste ; au troisième, on
-   s'arrête et on explique à Paul.
+4. La nuit suivante repart de là. Au deuxième rouge sur le même problème : on change de piste ; au troisième, le bug
+   repart en fin de file pour un regard neuf. **Rien n'attend Paul** (12/12).
 5. **Depuis le 12/12 (décision de Paul)** : un bug de l'appli n'attend plus Paul. La revue l'inscrit dans la **file des
    corrections** ci-dessous ; la tâche « Correction des rouges » prend le premier chaque jour, le corrige sur une branche
    `veille/correction-…` (test qui montre le bug, correction, nouveau numéro et notes), fusionne quand tout est vert :
@@ -303,7 +303,7 @@ de résultats (revue du matin ou discussion). Une leçon = une date, ce qu'on a 
 ## File des corrections (prise dans l'ordre par la tâche « Correction des rouges »)
 
 Ordre : 1. bloque la publication · 2. contourne la protection · 3. le reste, du plus fréquent au plus rare. Une ligne par
-bug : état (à faire / en cours : branche / essai n / en attente de Paul / corrigé : version), preuve, piste. La correction
+bug : état (à faire / en cours : branche / essai n / regard neuf / corrigé : version), preuve, pistes essayées. La correction
 déplace la ligne dans « Corrigés » quand l'appli est passée en stable.
 
 1. **Famille : le contrat fait l'aller-retour TV ↔ tablette** — à faire. Ticket `rouge-main` depuis le 02/12 (rien n'est
@@ -323,8 +323,13 @@ déplace la ligne dans « Corrigés » quand l'appli est passée en stable.
    veilles avant d'y toucher (peut-être l'ancienne appli de test qui plantait).
 7. **Pavé « Continuer (+30 min) » qui reste ouvert après une demande acceptée** (vu une fois, 30/11) — à revérifier.
 
-Hors file : préversions d'Android (non testables tant qu'elles ne sont pas sorties, décision du 12/12) ; appuis au hasard
-sur l'appli enfant Android 10 (à voir sur un vrai Android 10) ; ce qui ne se voit que sur la vraie Freebox.
+Hors file : préversions d'Android (non testables tant qu'elles ne sont pas sorties, décision du 12/12) ; ce qui ne se voit
+que sur la vraie Freebox (non testable sur émulateur). Appuis au hasard sur l'appli enfant Android 10 : remis dans la file
+(8.) ci-dessous, avec des traces dans l'appli plutôt qu'un vrai appareil.
+
+8. **Appli enfant, Android 10 : l'accueil ne reçoit plus d'appui** (« no registered input channel », depuis le 02/12) —
+   à faire. Piste : l'appli se relance par-dessus elle-même (`HomeActivity`) ; vérifier `launchMode`, `singleTask` et
+   les relances depuis le service ; ajouter une trace au journal de l'appli à chaque relance.
 
 ### Corrigés
 
@@ -448,12 +453,12 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
 ## Tests instables à surveiller
 
 - « Enfant : code parent juste, Paramètres ouverts » (tablette 14 et 16, téléphone 7.0 et 12L, le 30/11) : cause trouvée
-  (bouton de l'écran de blocage), corrigée le 30/11. Revient-il ? Alors deuxième rouge : s'arrêter et expliquer.
+  (bouton de l'écran de blocage), corrigée le 30/11. Revient-il ? Alors deuxième rouge : changer de piste (rien n'attend Paul).
 - « Enfant : demande de temps envoyée au parent » (téléphone 15 instable, ordinateur 14 et 17 rouges, le 30/11) :
   sans doute la même touche Entrée ; à relire après la correction. **01/12 : vert partout** (le doigt sur « Demander… »
   marche). « Code parent juste, Paramètres ouverts » : vert partout sauf l'ordinateur 17.1 (préversion, un seul passage).
 - Appairage de l'appli enfant en « SSL EOF » (Android 15, 16, 17.1) : cause trouvée le 02/12 (protection pas démarrée),
-  banc corrigé. Revient-il ? Alors deuxième rouge : s'arrêter et expliquer.
+  banc corrigé. Revient-il ? Alors deuxième rouge : changer de piste (rien n'attend Paul).
 - Redémarrage (tablette le 01/12, téléphone de Léo à l'essai du 02/12) : le contrat de
   Léo passe de 27 à 60 après le redémarrage : plus instable, probable bug de l'appli (voir plus haut).
 - Minuit, groupe TV + téléphone de Léo : rouge une fois sur deux (toujours rouge dans les groupes famille et deux enfants).
@@ -469,10 +474,10 @@ Ce que les bancs ont vraiment vu (texte exact des boutons), mis à jour par la r
 - Android TV 6.0 : appairage SPAKE2 rouge puis vert le 04/12 (première fois).
 - Tablette 13 : rouges dus à l'Agenda qui plante (04/12), banc corrigé. Revient-il ? Alors deuxième rouge : s'arrêter.
 - Android TV 16 : protection pas démarrée (07/12), banc corrigé (protection remise une fois). Revient-il malgré la remise ?
-  Alors deuxième rouge : s'arrêter et voir avec Paul.
+  Alors deuxième rouge : dans la file des corrections.
 - Téléphone Android 11 : émulateur « device offline » après un ANR pendant les 600 appuis (07/12, première fois).
 - Android TV 6.0 : « Journal TV : refus noté sans les chiffres » rouge puis vert (07/12, première fois).
 - Ordinateur 12L : « Téléphone ouvert d'ailleurs (par le protocole) » rouge puis vert (10/12) ; ordinateur 14 : visite guidée
   rouge le 09/12 (une fois).
 - OCR absent du runner (10/12, banc complet et ordinateur 13) : installation refaite 3 fois depuis le 11/12. Revient-il ?
-  Alors deuxième rouge : s'arrêter et expliquer.
+  Alors deuxième rouge : changer de piste (rien n'attend Paul).
