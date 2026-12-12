@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 222,
-    "notes": "Télécommande de la TV : un code n'est plus demandé au moindre souci (box en veille, Wi-Fi qui coupe). Il l'est seulement si la TV ne reconnaît plus le téléphone, avec un message qui l'explique. En arrière-plan, l'écran du code n'apparaît plus jamais sur la TV : une notification prévient le parent à la place."
+    "versionCode": 223,
+    "notes": "Le mode simple et le mode avancé sont de retour : l'accueil simple à trois boutons reste par défaut, et « Passer en mode avancé » (tiroir L'appli) rouvre l'interface complète avec ses onglets et ses réglages. La télécommande de la TV garde la correction de la version précédente."
   },
   "box": {
     "versionCode": 193,

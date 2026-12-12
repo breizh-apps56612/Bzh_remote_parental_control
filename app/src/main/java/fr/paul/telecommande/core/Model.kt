@@ -33,6 +33,7 @@ data class Device(
     var port: Int = type.defaultPort,
     var mac: String = "",
     var token: String = "",     // « paired » : télécommande Android TV appairée
+    var monitorEnabled: Boolean = false, // suivi du temps d'écran en continu
     var boxFp: String = ""              // empreinte épinglée de l'appli Box appairée
 ) {
     /** Appli de protection appairée (appli Box sur une TV, appli Contrat parental Enfant sur l'appareil d'un enfant). */
@@ -50,7 +51,7 @@ data class Device(
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name); put("type", type.name); put("host", host)
         put("port", port); put("mac", mac); put("token", token)
-        put("boxFp", boxFp)
+        put("monitorEnabled", monitorEnabled); put("boxFp", boxFp)
     }
 
     companion object {
@@ -64,6 +65,7 @@ data class Device(
                 port = o.optInt("port", type.defaultPort),
                 mac = o.optString("mac"),
                 token = o.optString("token"),
+                monitorEnabled = o.optBoolean("monitorEnabled", false),
                 boxFp = o.optString("boxFp")
             )
         }

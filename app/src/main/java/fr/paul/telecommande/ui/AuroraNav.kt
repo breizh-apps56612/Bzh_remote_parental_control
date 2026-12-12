@@ -3,24 +3,35 @@ package fr.paul.telecommande.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import fr.paul.telecommande.R
 import fr.paul.telecommande.core.Device
 import fr.paul.telecommande.core.DeviceStore
 
 /**
- * Navigation partagée par les écrans (recette épurée) : plus de barre d'onglets, l'accueil est le mode simple.
- * Garde la TV « principale » et l'appareil montré par le contrat et l'activité.
+ * Navigation de l'appli (2.5) partagée par les écrans principaux :
+ * une barre flottante en pilule (Maison · Enfants · Activité · Réglages ; l'Aide est dans Réglages), l'onglet en cours sur une pastille indigo.
+ * La télécommande s'ouvre depuis l'accueil (bouton « Télécommande » de la carte de la TV) : plus de touche au centre
+ * de la barre (retirée à la demande de Paul, téléphone 2.7.7).
+ * La barre se range quand on fait défiler vers le bas et revient dès qu'on remonte.
  */
 object AuroraNav {
-    /** Les destinations : l'accueil (mode simple), le contrat des enfants, l'activité, l'aide. */
+    /** Les onglets de la barre : Maison, Enfants (règles), Activité (ce qui a été regardé), Réglages. Aide s'ouvre depuis Réglages. */
     enum class Tab { HOME, KIDS, ACTIVITY, SETTINGS, HELP }
 
     private const val PREFS = "ui"
     private const val KEY_PRIMARY = "primary_device"
     private const val KEY_KIDS = "kids_device"
+
+    /** Hauteur réservée en bas du contenu pour ne pas passer sous la barre. */
+    fun bottomSpace(c: Context) = Ui.dp(c, 104)
 
     /**
      * TV « principale » : la dernière dont on a ouvert la télécommande, sinon la première box équipée, sinon le premier écran.
@@ -53,29 +64,97 @@ object AuroraNav {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_KIDS, d.id).apply()
     }
 
-    /** Fond de l'appli autour de [content] (plus de barre d'onglets : l'accueil est le mode simple). */
-    @Suppress("UNUSED_PARAMETER")
+    /**
+     * Enveloppe [content] (en général un ScrollView) avec la barre flottante.
+     * Le contenu doit garder un espace libre de [bottomSpace] en bas.
+     */
     fun wrap(a: Activity, content: View, selected: Tab): FrameLayout {
         val root = FrameLayout(a).apply { setBackgroundResource(R.drawable.bg_screen) }
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
+        val bar = bar(a, selected)
+        root.addView(bar, FrameLayout.LayoutParams(-1, Ui.dp(a, 88), Gravity.BOTTOM))
+        (content as? android.widget.ScrollView)?.let { Motion.attach(it, bar) }
         return root
+    }
+
+    private fun bar(a: Activity, selected: Tab): View {
+        val c: Context = a
+        val frame = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
+        val pill = LinearLayout(c).apply {
+            setBackgroundResource(R.drawable.bg_nav)
+            elevation = Ui.dp(c, 12).toFloat()
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun item(tab: Tab, icon: Int, label: String) = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            val on = tab == selected
+            val col = Ui.color(c, if (on) R.color.indigo_ink else R.color.muted)
+            // L'onglet en cours : son icône sur une pastille indigo (qui apparaît avec un petit rebond)
+            val chip = FrameLayout(c).apply {
+                if (on) background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = Ui.dp(c, 16).toFloat(); setColor(Ui.color(c, R.color.indigo_soft))
+                }
+                addView(ImageView(c).apply {
+                    setImageResource(icon); imageTintList = ColorStateList.valueOf(Ui.color(c, if (on) R.color.accent else R.color.muted))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, FrameLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22), Gravity.CENTER))
+            }
+            addView(chip, LinearLayout.LayoutParams(Ui.dp(c, 54), Ui.dp(c, 32)))
+            if (on) Motion.pop(chip, 60)
+            addView(TextView(c).apply {
+                text = label; textSize = 11f; setTextColor(col); maxLines = 1
+                typeface = if (on) Ui.bold else Ui.medium
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(c, 3) })
+            isClickable = true; isFocusable = true
+            contentDescription = label + if (on) ", page actuelle" else ""
+            val tv = android.util.TypedValue()
+            c.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+            setBackgroundResource(tv.resourceId)
+            setOnClickListener { if (!on) open(a, tab) }
+        }
+        pill.addView(item(Tab.HOME, R.drawable.ic_house, "Maison"), LinearLayout.LayoutParams(0, -1, 1f))
+        pill.addView(item(Tab.KIDS, R.drawable.ic_shield, "Enfants"), LinearLayout.LayoutParams(0, -1, 1f))
+        pill.addView(item(Tab.ACTIVITY, R.drawable.ic_stats, "Activité"), LinearLayout.LayoutParams(0, -1, 1f))
+        pill.addView(item(Tab.SETTINGS, R.drawable.ic_settings, "Réglages"), LinearLayout.LayoutParams(0, -1, 1f))
+        frame.addView(pill, FrameLayout.LayoutParams(-1, Ui.dp(c, 72), Gravity.BOTTOM).apply {
+            setMargins(Ui.dp(c, 14), 0, Ui.dp(c, 14), Ui.dp(c, 14))
+        })
+        return frame
     }
 
     private fun Intent.top() = addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     fun open(a: Activity, tab: Tab) {
+        val d = primary(a)
         val i: Intent = when (tab) {
-            Tab.HOME, Tab.SETTINGS -> Intent(a, SimpleActivity::class.java).top()
+            Tab.HOME -> Intent(a, MainActivity::class.java).top()
             Tab.HELP -> Intent(a, HelpActivity::class.java)
+            Tab.SETTINGS -> Intent(a, SettingsActivity::class.java)
             Tab.KIDS, Tab.ACTIVITY -> {
                 // Une TV ou l'appareil d'un enfant avec son appli de protection : son tableau de bord
-                val k = kidsDevice(a) ?: run { kidsIntro(a, tab); return }
-                Intent(a, BoxDashboardActivity::class.java).putExtra(BoxDashboardActivity.EXTRA_ID, k.id)
-                    .putExtra(BoxDashboardActivity.EXTRA_MODE, if (tab == Tab.ACTIVITY) BoxDashboardActivity.MODE_ACTIVITY else BoxDashboardActivity.MODE_PARENTAL)
+                kidsDevice(a)?.let { k ->
+                    a.startActivity(Intent(a, BoxDashboardActivity::class.java).putExtra(BoxDashboardActivity.EXTRA_ID, k.id)
+                        .putExtra(BoxDashboardActivity.EXTRA_MODE, if (tab == Tab.ACTIVITY) BoxDashboardActivity.MODE_ACTIVITY else BoxDashboardActivity.MODE_PARENTAL))
+                    if (a !is MainActivity) a.finish()
+                    a.overridePendingTransition(R.anim.tab_in, R.anim.tab_out)
+                    return
+                }
+                if (d == null) { kidsIntro(a, tab); return }
+                if (!d.isSmartBox) {
+                    val box = DeviceStore(a).all().firstOrNull { it.isSmartBox }
+                    if (box == null) { kidsIntro(a, tab); return }
+                    setPrimary(a, box); open(a, tab); return
+                }
+                when {
+                    d.hasBoxApp -> Intent(a, BoxDashboardActivity::class.java).putExtra(BoxDashboardActivity.EXTRA_ID, d.id)
+                        .putExtra(BoxDashboardActivity.EXTRA_MODE, if (tab == Tab.ACTIVITY) BoxDashboardActivity.MODE_ACTIVITY else BoxDashboardActivity.MODE_PARENTAL)
+                    tab == Tab.ACTIVITY -> Intent(a, StatsActivity::class.java).putExtra(StatsActivity.EXTRA_ID, d.id)
+                    else -> Intent(a, ParentalActivity::class.java).putExtra(ParentalActivity.EXTRA_ID, d.id)
+                }
             }
         }
         a.startActivity(i)
-        if (a !is SimpleActivity && tab != Tab.HELP) a.finish()
+        if (a !is MainActivity) a.finish()
         a.overridePendingTransition(R.anim.tab_in, R.anim.tab_out)
     }
 
@@ -104,12 +183,9 @@ object AuroraNav {
         })
     }
 
-    /** Réglages : l'accueil, dont les tiroirs portent les réglages (gardé pour les anciens appels). */
+    /** Réglages : l'écran Réglages de l'appli (gardé pour les anciens appels). */
     fun settings(a: Activity) = open(a, Tab.SETTINGS)
 
-    /** Marge en bas des listes. */
-    fun bottomSpace(c: Context) = Ui.dp(c, 32)
-
-    /** Espace en bas d'une liste. */
+    /** Espace en bas d'une liste pour qu'elle ne passe pas sous la barre flottante. */
     fun spacer(c: Context) = View(c).apply { layoutParams = ViewGroup.LayoutParams(1, bottomSpace(c)) }
 }

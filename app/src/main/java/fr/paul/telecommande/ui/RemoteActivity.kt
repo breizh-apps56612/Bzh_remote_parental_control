@@ -37,6 +37,9 @@ import fr.paul.telecommande.core.Device
 import fr.paul.telecommande.core.DeviceStore
 import fr.paul.telecommande.core.DriverHub
 import fr.paul.telecommande.core.Discovery
+import fr.paul.telecommande.core.ParentalStore
+import fr.paul.telecommande.core.TvMonitor
+import fr.paul.telecommande.core.Usage
 import fr.paul.telecommande.core.RemoteException
 import fr.paul.telecommande.core.RemoteKey
 import fr.paul.telecommande.drivers.AndroidTvDriver
@@ -396,9 +399,15 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
     private fun renderHome(s: Snapshot) {
         header(if (s.connected) "Rien en lecture" else "Connexion à la box…", if (s.connected) "Accueil de ${device.name}" else device.host, if (s.connected) s.app.ifBlank { "home" } else null)
         panel.addView(appsRow())
+        val rules = ParentalStore(this).rules(device.id)
+        val tracking = device.monitorEnabled || rules.enabled
+        val todayTotal = if (tracking) TvMonitor.todayUsage(this, device.id).values.sum() else 0L
         chips(
             *(if (device.hasBoxApp) arrayOf(chip("▶ Reprendre…") { showContinue() }) else emptyArray()),
-            sleepChip(s.sleepAt)
+            sleepChip(s.sleepAt),
+            chip(if (tracking) "Temps d'écran · " + Usage.format(todayTotal) else "Activer le temps d'écran") {
+                startActivity(Intent(this, StatsActivity::class.java).putExtra(StatsActivity.EXTRA_ID, device.id))
+            }
         )
     }
 
@@ -406,6 +415,7 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
         val bm = boxMediaFor(s.app)
         if (bm != null) header(bm.optString("title"), listOf(bm.optString("subtitle"), AppCatalog.name(s.app)).filter { it.isNotBlank() }.joinToString(" · "), s.app, art = boxArt)
         else header("TV en direct", AppCatalog.name(s.app), s.app)
+        usageLine(s.app)
         chips(
             chip("CH −") { press(RemoteKey.CH_DOWN) }, chip("CH +") { press(RemoteKey.CH_UP) },
             chip("↺ Chaîne d'avant") { press(RemoteKey.LAST_CHANNEL) }, chip("Guide") { press(RemoteKey.GUIDE) },
@@ -417,12 +427,27 @@ class RemoteActivity : AppCompatActivity(), PairingUi {
         val bm = boxMediaFor(s.app)
         if (bm != null) header(bm.optString("title"), listOf(bm.optString("subtitle"), AppCatalog.name(s.app)).filter { it.isNotBlank() }.joinToString(" · "), s.app, art = boxArt)
         else header(AppCatalog.name(s.app), "En cours sur ${device.name}", s.app)
+        usageLine(s.app)
         chips(
             chip("−10 s") { press(RemoteKey.REWIND) }, chip("+10 s") { press(RemoteKey.FAST_FORWARD) },
             chip("Rechercher…") { showKeyboard() },
             *(if (device.hasBoxApp) arrayOf(chip("▶ Reprendre…") { showContinue() }) else emptyArray()),
             sleepChip(s.sleepAt)
         )
+    }
+
+    /** Temps passé aujourd'hui sur l'appli en cours (et limite parentale éventuelle). */
+    private fun usageLine(pkg: String) {
+        if (!device.isSmartBox || pkg.isBlank()) return
+        val rules = ParentalStore(this).rules(device.id)
+        if (!device.monitorEnabled && !rules.enabled) return
+        val used = TvMonitor.todayUsage(this, device.id)[pkg] ?: 0L
+        val limit = if (rules.enabled) rules.perAppMin[pkg] ?: 0 else 0
+        val txt = "Aujourd'hui : " + Usage.format(used) + if (limit > 0) " · limite " + Usage.format(limit * 60_000L) else ""
+        panel.addView(TextView(this).apply {
+            text = txt; textSize = 12f; setPadding(0, dp(8), 0, 0)
+            setTextColor(color(if (limit > 0 && used >= limit * 60_000L) R.color.danger else R.color.muted))
+        })
     }
 
     // ---------- Petits constructeurs de vues ----------

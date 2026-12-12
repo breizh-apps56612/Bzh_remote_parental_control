@@ -81,6 +81,7 @@
         <receiver android:name=".core.RequestReceiver" android:exported="false" />
         <receiver android:name=".core.GraceReceiver" android:exported="false" />
 
+        <activity android:name=".ui.StatsActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.InstallBoxActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.BoxDashboardActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.BoxRulesActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
@@ -92,10 +93,13 @@
             android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" />
         <activity android:name=".ui.RulesWizardActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.SimpleActivity" android:exported="false" android:launchMode="singleTop" />
+        <activity android:name=".ui.SettingsActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.HelpActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.ContractActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
+        <activity android:name=".ui.HomeOverviewActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <activity android:name=".ui.PinResetActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Invisible" />
         <activity android:name=".ui.BtMouseActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
+        <activity android:name=".ui.ParentalActivity" android:exported="false" android:theme="@style/Theme.Telecommande.Remote" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

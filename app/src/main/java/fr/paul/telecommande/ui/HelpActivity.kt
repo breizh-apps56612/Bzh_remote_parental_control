@@ -26,10 +26,10 @@ class HelpActivity : AppCompatActivity() {
                     "La télécommande et les règles des enfants marchent sur toutes.", "📺"),
             Q("Ça marche quand mon téléphone est éteint ?",
                 "Oui. La TV et les appareils des enfants gardent les règles et le temps du jour eux-mêmes. Votre téléphone sert à les régler et à répondre aux demandes.", "📱"),
-            Q("Comment se présente l'accueil ?",
-                "Une phrase dit ce qui se passe à la maison, et trois grands boutons changent avec l'activité " +
+            Q("Le mode simple, c'est quoi ?",
+                "Un accueil réduit à l'essentiel : une phrase dit ce qui se passe à la maison, et trois grands boutons changent avec l'activité " +
                     "(accorder une demande, envoyer un message, donner 15 minutes…). La télécommande est en haut à gauche : tirez-la vers le bas. " +
-                    "« Voir plus » ouvre le reste : chaque enfant, l'activité, vos écrans, le direct et les réglages de l'appli.", "✨"),
+                    "« Voir plus » ouvre le reste des réglages. Réglages › Mode simple pour l'activer ; « Passer en mode avancé » pour revenir.", "✨"),
             Q("Et s'il y a deux parents ?",
                 "Chaque parent installe l'appli sur son téléphone et la relie à la TV ; pour accepter un nouveau téléphone, la TV demande le code parent. " +
                     "Les règles sont les mêmes pour tous ; chaque parent a son propre code parent.", "👪")
@@ -41,22 +41,22 @@ class HelpActivity : AppCompatActivity() {
             Q("Un seul temps pour tous les écrans ?",
                 "Oui. Si Léo a une heure par jour, c'est une heure en tout, TV et tablette comprises : ses écrans se tiennent au courant entre eux, sur votre Wi-Fi.", "🔄"),
             Q("Comment ajouter un enfant ?",
-                "Voir plus › un enfant › « Modifier son contrat », puis « Ajouter un enfant ». Indiquez son prénom et son âge : l'appli propose des réglages adaptés, que vous changez comme vous voulez.", "➕"),
+                "Onglet Enfants, puis « Ajouter un enfant ». Indiquez son prénom et son âge : l'appli propose des réglages adaptés, que vous changez comme vous voulez.", "➕"),
             Q("Donner du temps en plus",
-                "Le bouton « + 15 min » de l'accueil, ou Voir plus › un enfant › « Modifier son contrat ». Avec un contrat, vous pouvez aussi accorder un bonus avec son motif (« Devoirs faits »…). Pour une autre durée : « Plus ».", "⏱️"),
+                "Onglet Enfants : « + 15 min ». Avec un contrat, vous pouvez aussi accorder un bonus avec son motif (« Devoirs faits »…). Pour une autre durée : « Plus ».", "⏱️"),
             Q("Mon enfant demande du temps",
                 "Vous recevez une notification sur ce téléphone. Acceptez ou refusez d'un geste ; accepter demande le code parent.", "🙋"),
             Q("Qui regarde la TV ?",
                 "À l'allumage, la TV demande « Qui regarde ? ». Chaque enfant a ainsi son propre temps. Le profil Parents n'a aucune limite et demande le code parent.", "👀"),
             Q("Voir son temps en direct",
-                "L'accueil et Voir plus › Enfants montrent le temps de chaque enfant aujourd'hui, tous écrans confondus. " +
-                    "Vous êtes prévenu quand il reste 10 minutes et quand le temps est fini (Voir plus › En direct et alertes). Le direct marche sur le Wi-Fi de la maison ; ailleurs, le temps se met à jour à votre retour.", "📡"),
+                "En haut de l'accueil, la carte « En direct » montre le temps de chaque enfant aujourd'hui, tous écrans confondus, et l'écran qu'il utilise en ce moment. " +
+                    "Vous êtes prévenu quand il reste 10 minutes et quand le temps est fini (Réglages › En direct). Le direct marche sur le Wi-Fi de la maison ; ailleurs, le temps se met à jour à votre retour.", "📡"),
             Q("Voir ce qu'il a regardé",
-                "Voir plus › Activité : sa journée appli par appli, les heures où il regarde, et sa semaine. Touchez un diagramme pour lire la valeur exacte.", "📊")
+                "Onglet Activité : sa journée appli par appli, les heures où il regarde, et sa semaine. Touchez un diagramme pour lire la valeur exacte.", "📊")
         )),
         Topic("La télécommande", listOf(
             Q("Comment ouvrir la télécommande ?",
-                "Sur l'accueil, tirez vers le bas la languette en haut à gauche : la télécommande prend tout l'écran. Pour revenir à l'appli : la flèche, en haut à gauche.", "🎮"),
+                "Sur l'accueil, touchez « Télécommande » sur la carte de votre TV. La télécommande monte du bas de l'écran. Pour revenir à l'appli : la flèche vers le bas, en haut à gauche.", "🎮"),
             Q("« Retour TV », « Accueil TV » : c'est quoi ?",
                 "Ce sont les touches de la TV, comme sur une vraie télécommande. « Retour TV » revient en arrière sur la TV, « Accueil TV » affiche l'accueil de la TV. Elles ne changent rien dans l'appli.", "↩️"),
             Q("Comment naviguer et valider ?",
@@ -70,7 +70,7 @@ class HelpActivity : AppCompatActivity() {
         )),
         Topic("Sécurité et données", listOf(
             Q("À quoi sert le code parent ?",
-                "Il protège les règles : un enfant ne peut ni les changer, ni s'accorder du temps, ni arrêter la protection. Vous le changez dans Voir plus › L'appli. Code oublié ? « Code oublié ? » dans la fenêtre du code.", "🔑"),
+                "Il protège les règles : un enfant ne peut ni les changer, ni s'accorder du temps, ni arrêter la protection. Vous le changez dans Réglages. Code oublié ? « Code oublié ? » dans la fenêtre du code.", "🔑"),
             Q("Où vont mes données ?",
                 "Nulle part : pas de compte, pas de serveur, pas de publicité. Tout reste sur ce téléphone, sur vos TV et sur les appareils des enfants, échangé en chiffré sur votre Wi-Fi.", "🔒"),
             Q("Appeler reste possible ?",
@@ -80,7 +80,7 @@ class HelpActivity : AppCompatActivity() {
 
     /** Les mots de l'appli, expliqués en une phrase. */
     private val words = listOf(
-        "Voir plus" to "Sous les trois grands boutons de l'accueil : chaque enfant, l'activité, vos écrans, le direct et l'appli.",
+        "Mode simple" to "L'accueil à trois grands boutons, qui changent selon ce qui se passe à la maison. Le reste est dans « Voir plus ».",
         "Contrat" to "Les règles d'écran d'un enfant : son temps par jour, son heure d'extinction, ses bonus.",
         "Bonus" to "Du temps en plus que vous accordez, avec un motif si vous voulez (« Devoirs faits »).",
         "En direct" to "Le temps d'écran de chaque enfant, envoyé chaque minute par la TV et ses appareils à votre téléphone.",
