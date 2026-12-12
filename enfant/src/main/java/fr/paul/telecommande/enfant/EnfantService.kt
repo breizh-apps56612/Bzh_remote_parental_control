@@ -981,7 +981,7 @@ class EnfantService : AccessibilityService(), EnfantServer.Host {
 
     /** Autres appareils de la famille et dernier échange avec chacun (pour le téléphone du parent). */
     private fun familyState(): JSONObject = JSONObject().put("members", JSONArray().apply {
-        family.members().forEach { m -> put(JSONObject().put("name", m.name).put("fp", m.fp).put("last", family.lastOk(m.fp))) }
+        family.members().forEach { m -> put(JSONObject().put("name", m.name).put("fp", m.fp).put("last", family.lastOk(m.fp)).put("out", family.lastOut(m.fp)).put("error", family.lastError(m.fp))) }
     })
 
     private fun usageReport(from: Long, to: Long, profile: String?): JSONObject {

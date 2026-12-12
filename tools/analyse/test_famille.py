@@ -221,6 +221,19 @@ _, joint1 = attendre("enfant", lambda s: any(m.get("last", 0) > 0 for m in (s.ge
 verdict(joint1, "Famille : la tablette joint la TV directement", "TLS des deux côtés, empreintes vérifiées", "aucun échange réussi")
 _, joint2 = attendre("tv", lambda s: any(m.get("last", 0) > 0 for m in (s.get("family") or {}).get("members", [])))
 verdict(joint2, "Famille : la TV joint la tablette directement", "", "aucun échange réussi")
+# « last » compte aussi les échanges lancés par l'autre appareil : la tablette pouvait paraître jointe alors que ses
+# propres envois à la TV échouaient tous (tests ciblés rouges depuis le 02/12). « out » : échange lancé par l'appareil
+# lui-même et réussi ; « error » : étape et cause du dernier échec (correction du 12/12/2026).
+def envoi_reussi(qui):
+    return lambda s: any(m.get("out", 0) > 0 for m in (s.get("family") or {}).get("members", []))
+def derniere_erreur(s):
+    return "; ".join("%s : %s" % (m.get("name"), m.get("error") or "pas d'erreur notée") for m in (s.get("family") or {}).get("members", []))
+st, out1 = attendre("enfant", envoi_reussi("enfant"))
+verdict(out1, "Famille : la tablette envoie elle-même à la TV", "échange lancé par la tablette, réussi",
+        "aucun échange lancé par la tablette n'a abouti (%s)" % derniere_erreur(st)[:160])
+st, out2 = attendre("tv", envoi_reussi("tv"))
+verdict(out2, "Famille : la TV envoie elle-même à la tablette", "échange lancé par la TV, réussi",
+        "aucun échange lancé par la TV n'a abouti (%s)" % derniere_erreur(st)[:160])
 
 # ---------- 2. Contrat : changé d'un côté, repris de l'autre (le plus récent gagne) ----------
 v = appel("tv", "get_rules").get("rules", {})
@@ -315,8 +328,10 @@ verdict("Annoncée sur le Wi-Fi" in journal_tv, "Famille : la TV s'annonce sur l
 # Un rouge : les derniers échanges de la famille notés par chaque appareil (joint, injoignable, contrat repris), pour la cause
 if ROUGES:
     for qui, nom in (("tv", "TV"), ("enfant", "tablette")):
-        lignes = [l.strip() for l in appel(qui, "box_log", max=400_000).get("log", "").splitlines() if "amille" in l or "FAMILLE" in l]
-        for l in lignes[-6:] or ["rien au journal"]: info("Famille : journal (%s)" % nom, l)
+        # FAMILLE : échanges (joint, injoignable avec l'étape et la cause) ; RÉSEAU : connexions refusées ou coupées côté serveur
+        lignes = [l.strip() for l in appel(qui, "box_log", max=400_000).get("log", "").splitlines()
+                  if "amille" in l or "FAMILLE" in l or "[RÉSEAU] Connexion de" in l]
+        for l in lignes[-12:] or ["rien au journal"]: info("Famille : journal (%s)" % nom, l)
 
 # ---------- 5. Appareil retiré de la famille : chacun reprend son propre temps ----------
 appel("enfant", "set_family", members=[])

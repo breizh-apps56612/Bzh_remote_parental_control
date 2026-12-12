@@ -4,11 +4,11 @@
     "notes": "Nouveau : le mode simple (Réglages › Mode simple). Une phrase dit ce qui se passe à la maison et trois grands boutons changent avec l'activité : accorder une demande, envoyer un message, donner 15 minutes… La télécommande est en haut à gauche : tirez-la vers le bas. « Voir plus » ouvre le reste des réglages. Le mode habituel devient le mode avancé."
   },
   "box": {
-    "versionCode": 190,
-    "notes": "Les Paramètres de la TV, ouverts avec le code parent, se reverrouillent dès qu'ils ne sont plus à l'écran : sur certaines TV (Android 8), on pouvait les rouvrir sans code juste après être revenu à l'accueil. Aussi dans les dernières versions : l'épisode se finit à la minute près (Netflix compris), un bonus donné pendant une appli limitée allonge aussi sa limite, et la fiche de l'appli TV demande toujours le code parent."
+    "versionCode": 191,
+    "notes": "Famille : quand la TV et la tablette d'un enfant n'arrivent pas à se joindre, le journal de la TV dit maintenant à quelle étape et pourquoi (connexion refusée, coupée, trop lente), pour corriger plus vite un contrat ou un bonus qui met du temps à passer d'un appareil à l'autre."
   },
   "enfant": {
-    "versionCode": 11,
-    "notes": "L'appli Téléphone ouverte pendant le couvre-feu n'est plus jamais recouverte par l'écran « C'est l'heure de dormir » (corrigé sur Android 6). Aussi : un bonus accordé pendant une appli limitée allonge aussi le temps de cette appli."
+    "versionCode": 12,
+    "notes": "Famille : quand la tablette ou le téléphone de l'enfant n'arrive pas à joindre la TV, le journal dit maintenant à quelle étape et pourquoi, pour corriger plus vite un contrat ou un bonus qui met du temps à arriver sur la TV."
   }
 }

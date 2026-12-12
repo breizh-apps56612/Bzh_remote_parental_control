@@ -210,6 +210,10 @@ class FamilySyncTest {
         val port = java.net.ServerSocket(0).use { it.localPort }   // port libre, rien n'écoute encore
         tab.setMembers(listOf(FamilyMember(tvFp, "TV", "127.0.0.1", port)))
         assertEquals(0, tab.maybeSync(false))                       // TV pas encore là : raté
+        // Échec noté avec son étape (pour le journal et l'état lu par le banc), aucun envoi réussi
+        assertTrue(tab.lastError(tvFp), tab.lastError(tvFp).startsWith("connexion : "))
+        assertTrue(tab.lastError(tvFp).contains(" ms"))
+        assertEquals(0L, tab.lastOut(tvFp))
         val server = BoxProtocol.sslContext(tvPort.id.first, tvPort.id.second).serverSocketFactory.createServerSocket() as SSLServerSocket
         server.reuseAddress = true; server.bind(InetSocketAddress("127.0.0.1", port)); server.needClientAuth = true
         val t = thread {
@@ -226,7 +230,26 @@ class FamilySyncTest {
         assertEquals(1, tab.maybeSync(false))                       // au repos, sans nouveau changement : retenté et joint
         t.join(5000); server.close()
         assertEquals(50, tvRules[0].profiles[0].dailyTotalMin)
+        // Envoi lancé par la tablette compté à part ; côté TV, l'échange reçu ne compte pas comme un envoi de la TV
+        assertTrue(tab.lastOut(tvFp) > 0); assertEquals("", tab.lastError(tvFp))
+        assertTrue(tv.lastOk(tabFp) > 0); assertEquals(0L, tv.lastOut(tabFp))
         Thread.sleep(FamilyHub.MIN_GAP_MS + 200)
         assertEquals(0, tab.maybeSync(false))                       // réussi : plus de nouvel essai
+    }
+
+    @Test fun connTraceSkipsLoopbackAndThrottles() {
+        val lines = mutableListOf<String>()
+        val t = ConnTrace({ lines += it }, gapMs = 10_000)
+        t.note("127.0.0.1", "fermée pendant la poignée de main : SSLException", 0)    // adb, câble : jamais noté
+        t.note("::ffff:127.0.0.1", "fermée pendant la poignée de main : x", 0)
+        t.note(null, "refusée : trop de connexions", 0)
+        assertTrue(lines.isEmpty())
+        repeat(12) { t.note("10.0.2.2", "fermée pendant la poignée de main : SocketTimeoutException", 1_000L + it) }
+        assertEquals(1, lines.size)                                                   // 12 connexions muettes : une ligne
+        t.note("10.0.2.2", "refusée : trop de connexions (6 de cette adresse, 6 en tout)", 2_000)   // autre sorte : notée
+        t.note("192.168.1.30", "fermée pendant la poignée de main : SSLException", 2_000)        // autre adresse : notée
+        t.note("10.0.2.2", "fermée pendant la poignée de main : SSLException", 11_001)           // 10 s plus tard : notée
+        assertEquals(4, lines.size)
+        assertEquals("Connexion de 10.0.2.2 fermée pendant la poignée de main : SocketTimeoutException", lines[0])
     }
 }
