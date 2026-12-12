@@ -73,9 +73,11 @@ jobs:
         id: mode
         if: steps.dernier.outputs.suite == '1'
         run: |
-          if [ "$CONCLUSION" = success ]; then echo "MODE=publier" >> "$GITHUB_ENV"; exit 0; fi
+          # suite=1 écrit à chaque fois : vide, GitHub le compare à '0' comme deux zéros et saute toute la publication
+          # (vu le 12/12/2026 : plus rien n'était publié, ni prod ni recette)
+          if [ "$CONCLUSION" = success ]; then echo "MODE=publier" >> "$GITHUB_ENV"; echo "suite=1" >> "$GITHUB_OUTPUT"; exit 0; fi
           # Recette : jamais bloquée par un rouge (Paul, 12/12/2026 : « si rouge, c'est sur la recette ») ; seul le build l'arrête
-          if [ -n "$RECETTE" ]; then echo "MODE=publier" >> "$GITHUB_ENV"; echo "Tests ciblés rouges sur $BRANCHE : **la recette est publiée quand même** (bilan dans le passage des tests)." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          if [ -n "$RECETTE" ]; then echo "MODE=publier" >> "$GITHUB_ENV"; echo "suite=1" >> "$GITHUB_OUTPUT"; echo "Tests ciblés rouges sur $BRANCHE : **la recette est publiée quand même** (bilan dans le passage des tests)." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           # Un rouge bloque seulement ce qu'il touche (process de Paul, 12/12/2026) : chaque rouge des émulateurs est rangé
           # par appli (tools/analyse/applis_touchees.py) ; les applis qu'aucun rouge ne touche partent, les autres restent
           # telles qu'en ligne. Un autre job rouge que les émulateurs ou le site bloque tout (prudent).
@@ -96,10 +98,10 @@ jobs:
           { echo "### Rouges et applis touchées"; tail -n +2 "$RUNNER_TEMP/touchees.txt"; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$autre_rouge" = 1 ]; then echo "- un job autre que les émulateurs est rouge → les trois applis attendent" >> "$GITHUB_STEP_SUMMARY"; fi
           if [ "$site_ok" = 1 ] && [ "$bloquees" != "phone box enfant" ]; then
-            echo "MODE=publier" >> "$GITHUB_ENV"; echo "BLOQUEES=$bloquees" >> "$GITHUB_ENV"
+            echo "MODE=publier" >> "$GITHUB_ENV"; echo "BLOQUEES=$bloquees" >> "$GITHUB_ENV"; echo "suite=1" >> "$GITHUB_OUTPUT"
             echo "Tests ciblés rouges : **les applis non touchées sont publiées**, restent telles qu'en ligne : ${bloquees:-aucune}." | tee -a "$GITHUB_STEP_SUMMARY"
           elif [ "$site_ok" = 1 ]; then
-            echo "MODE=site" >> "$GITHUB_ENV"
+            echo "MODE=site" >> "$GITHUB_ENV"; echo "suite=1" >> "$GITHUB_OUTPUT"
             echo "Les rouges touchent les trois applis, tests du site verts : **le site est publié seul**." | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "suite=0" >> "$GITHUB_OUTPUT"
