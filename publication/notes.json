@@ -4,8 +4,8 @@
     "notes": "Nouveau : le mode simple (Réglages › Mode simple). Une phrase dit ce qui se passe à la maison et trois grands boutons changent avec l'activité : accorder une demande, envoyer un message, donner 15 minutes… La télécommande est en haut à gauche : tirez-la vers le bas. « Voir plus » ouvre le reste des réglages. Le mode habituel devient le mode avancé."
   },
   "box": {
-    "versionCode": 190,
-    "notes": "Les Paramètres de la TV, ouverts avec le code parent, se reverrouillent dès qu'ils ne sont plus à l'écran : sur certaines TV (Android 8), on pouvait les rouvrir sans code juste après être revenu à l'accueil. Aussi dans les dernières versions : l'épisode se finit à la minute près (Netflix compris), un bonus donné pendant une appli limitée allonge aussi sa limite, et la fiche de l'appli TV demande toujours le code parent."
+    "versionCode": 191,
+    "notes": "Version de test (recette) : sans lecture des sessions multimédia, des statistiques d'utilisation ni du guide TV, pour vérifier si l'installation passe sans blocage de Google Play Protect."
   },
   "enfant": {
     "versionCode": 11,
