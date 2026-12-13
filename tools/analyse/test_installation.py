@@ -45,12 +45,14 @@ def touche(k): adb("shell", "input", "keyevent", "KEYCODE_" + k); time.sleep(1.2
 
 
 def devant():
-    """Fenêtre au premier plan (paquet/activité), lue dans dumpsys window."""
-    w = adb("shell", "dumpsys", "window", "windows")
-    for l in w.splitlines():
-        if "mCurrentFocus" in l or "mFocusedApp" in l:
-            m = re.search(r"([a-zA-Z0-9_.]+)/([a-zA-Z0-9_.$]+)", l)
-            if m: return m.group(1) + "/" + m.group(2)
+    """Activité au premier plan (paquet/activité). `dumpsys window windows` ne la montre pas sur Android 11 (carnet du
+    04/12) : on lit l'activité reprise dans `dumpsys activity activities`, puis le focus de `dumpsys window` en secours."""
+    for cmd, cles in ((("dumpsys", "activity", "activities"), ("mResumedActivity", "ResumedActivity", "topResumedActivity")),
+                      (("dumpsys", "window"), ("mCurrentFocus", "mFocusedApp"))):
+        for l in adb("shell", *cmd).splitlines():
+            if any(k in l for k in cles):
+                m = re.search(r"([a-zA-Z0-9_.]+)/([a-zA-Z0-9_.$]+)", l)
+                if m: return m.group(1) + "/" + m.group(2)
     return "?"
 
 
@@ -72,7 +74,9 @@ def attendre(cond, delai):
 
 
 # Départ : l'appli vient d'être installée, aucune autorisation (comme après Downloader)
-for op, _, _ in ETAPES: adb("shell", "appops", "set", PKG, op, "default")
+# « ignore » et non « default » : le banc installe avec -g, qui accorde déjà la permission « par-dessus » (capture du
+# 13/12 : l'appli passait directement à « Autorisation 2 sur 2 ») ; l'interrupteur des Paramètres la remet à « allow ».
+for op, _, _ in ETAPES: adb("shell", "appops", "set", PKG, op, "ignore")
 adb("shell", "am", "force-stop", PKG); time.sleep(1)
 adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(4)
 
