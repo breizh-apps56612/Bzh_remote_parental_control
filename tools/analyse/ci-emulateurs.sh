@@ -131,6 +131,16 @@ else info "Nom et icône" "aapt introuvable sur le banc"; fi
 # spéciaux « Afficher par-dessus les autres applis » et « Accès aux données d'utilisation ») ; l'appli ouverte juste après
 # démarre la protection
 if cote_tv; then
+# Installation simplifiée (maquettes M1/M2 du 13/12/2026) : l'appli ouverte sans autorisation, chaque autorisation donnée
+# à la télécommande (OK, OK sur l'interrupteur, retour tout seul) ou, si la page n'existe pas, écran « le téléphone prend le
+# relais ». Les autorisations sont de toute façon redonnées juste après : la suite du banc ne dépend pas de ce test.
+if zone accueil; then
+  sortie=$(TV=$TV OUT="$OUT" PKG_TV=$PKG_TV timeout 240 python3 -I "$HERE/test_installation.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-installation.txt"
+  while IFS='|' read -r etat nom detail; do
+    case "$etat" in OK) ok "$nom" "$detail" ;; KO) ko "$nom" "$detail" ;; INFO) info "$nom" "$detail" ;; esac
+  done <<< "$sortie"
+  grep -qE '^(OK|KO|INFO)\|' <<< "$sortie" || ko "Installation simplifiée de l'appli TV" "le script n'a rien rendu : $(tail -c 150 <<< "$sortie" | tr '\n' ' ')"
+fi
 timeout 20 adb -s $TV shell appops set $PKG_TV SYSTEM_ALERT_WINDOW allow
 timeout 20 adb -s $TV shell appops set $PKG_TV GET_USAGE_STATS allow
 timeout 20 adb -s $TV logcat -c

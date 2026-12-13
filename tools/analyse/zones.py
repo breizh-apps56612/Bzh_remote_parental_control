@@ -41,6 +41,7 @@ CARTE = [
     (r"tools/analyse/test_code_parent\.py$", {"code-parent"}),
     (r"tools/analyse/test_multi_telephones\.py$", {"multi"}),
     (r"tools/analyse/test_contournement\.py$", {"protection"}),
+    (r"tools/analyse/test_installation\.py$", {"accueil"}),   # installation simplifiée de l'appli TV (13/12/2026)
     (r"tools/analyse/boxcli\.py$", {"socle-tv", "code-parent", "multi", "activite", "enfant"}),
     (r"tools/analyse/lire_code\.py$", {"socle-tv", "multi", "enfant"}),   # lecture du code d'appairage sur les captures
     (r"tools/analyse/ecran_ocr\.py$", {"menus"}),   # écran du téléphone lu par OCR quand uiautomator ne rend rien (Android 5)

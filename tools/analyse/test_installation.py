@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Banc : installation simplifiée de l'appli TV (maquettes M1/M2 validées par Paul le 13/12/2026), à la télécommande.
+
+Comme le parent juste après Downloader : l'appli TV s'ouvre sans aucune autorisation. Pour chacune des deux
+(« Afficher par-dessus les autres applis », puis « Données d'utilisation ») :
+  - l'écran « Autorisation n sur 2 » est affiché, bouton « Autoriser » déjà sélectionné ;
+  - OK : les Paramètres s'ouvrent ;
+  - OK sur l'interrupteur : l'autorisation est donnée et la TV revient toute seule dans l'appli (sans Retour) ;
+  - si la page de l'appli n'existe pas sur cet Android (OK ne donne rien) : Retour, et l'appli doit afficher
+    « Votre téléphone prend le relais » (étape KO) ; l'autorisation est alors donnée comme le ferait le relais.
+Puis l'écran « Reliez votre téléphone ».
+
+Juges (après coup, jamais à la place du geste) : `appops get` (autorisation donnée ?), `dumpsys window` (qui est devant ?),
+`uiautomator dump` (texte affiché : l'appli TV n'a plus de service d'accessibilité, uiautomator est permis).
+Touches : `input keyevent` (flèches et OK, comme la télécommande pour ces écrans ordinaires).
+Une ligne par vérification : « OK|nom|détail », « KO|nom|détail » ou « INFO|nom|détail ». Variables : TV, OUT.
+"""
+import os, re, subprocess, time
+
+TV = os.environ.get("TV", "emulator-5556")
+OUT = os.environ.get("OUT", ".")
+PKG = os.environ.get("PKG_TV", "fr.paul.telecommande.box")
+ETAPES = [("SYSTEM_ALERT_WINDOW", "Afficher par-dessus les autres applis", 1),
+          ("GET_USAGE_STATS", "Données d'utilisation", 2)]
+
+
+def adb(*a, t=30):
+    try: return subprocess.run(["adb", "-s", TV, *a], capture_output=True, timeout=t).stdout.decode(errors="replace").strip()
+    except subprocess.TimeoutExpired: return ""
+
+
+def ligne(etat, nom, detail=""): print("%s|%s|%s" % (etat, nom, str(detail).replace("|", "/").replace("\n", " ")[:170]), flush=True)
+
+
+def capture(nom):
+    os.makedirs(os.path.join(OUT, "captures"), exist_ok=True)
+    try:
+        with open(os.path.join(OUT, "captures", nom + ".png"), "wb") as f:
+            subprocess.run(["adb", "-s", TV, "exec-out", "screencap", "-p"], stdout=f, timeout=30)
+    except Exception: pass
+
+
+def touche(k): adb("shell", "input", "keyevent", "KEYCODE_" + k); time.sleep(1.2)
+
+
+def devant():
+    """Fenêtre au premier plan (paquet/activité), lue dans dumpsys window."""
+    w = adb("shell", "dumpsys", "window", "windows")
+    for l in w.splitlines():
+        if "mCurrentFocus" in l or "mFocusedApp" in l:
+            m = re.search(r"([a-zA-Z0-9_.]+)/([a-zA-Z0-9_.$]+)", l)
+            if m: return m.group(1) + "/" + m.group(2)
+    return "?"
+
+
+def accorde(op):
+    return "allow" in adb("shell", "appops", "get", PKG, op).lower()
+
+
+def texte():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", t=40)
+    return adb("exec-out", "cat", "/sdcard/ui.xml")
+
+
+def attendre(cond, delai):
+    fin = time.time() + delai
+    while time.time() < fin:
+        if cond(): return True
+        time.sleep(0.7)
+    return False
+
+
+# Départ : l'appli vient d'être installée, aucune autorisation (comme après Downloader)
+for op, _, _ in ETAPES: adb("shell", "appops", "set", PKG, op, "default")
+adb("shell", "am", "force-stop", PKG); time.sleep(1)
+adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(4)
+
+for op, nom, n in ETAPES:
+    xml = texte(); capture("00-installation-%d-ecran" % n)
+    if "Autorisation %d sur 2" % n not in xml:
+        ligne("KO", "Installation : écran « Autorisation %d sur 2 »" % n, "pas affiché (capture 00-installation-%d-ecran), devant : %s" % (n, devant()))
+        break
+    ligne("OK", "Installation : écran « Autorisation %d sur 2 »" % n, nom)
+    touche("DPAD_CENTER")          # OK : « Autoriser » est déjà sélectionné
+    time.sleep(2)
+    ouvert = devant(); capture("00-installation-%d-parametres" % n)
+    if PKG in ouvert:
+        xml = texte()
+        if "prend le relais" in xml:
+            ligne("OK", "Installation %d : aucun écran sur cet Android, le téléphone prend le relais" % n, "écran de relais affiché")
+        else:
+            ligne("KO", "Installation %d : OK ouvre les Paramètres" % n, "toujours dans l'appli, ni Paramètres ni relais (capture 00-installation-%d-parametres)" % n)
+            break
+    else:
+        ligne("OK", "Installation %d : OK ouvre les Paramètres" % n, ouvert)
+        touche("DPAD_CENTER")      # OK sur l'interrupteur (sélectionné sur la page de l'appli)
+        donne = attendre(lambda: accorde(op), 6)
+        if donne:
+            revenu = attendre(lambda: PKG in devant(), 10)
+            capture("00-installation-%d-retour" % n)
+            if revenu: ligne("OK", "Installation %d : autorisé en deux OK, retour tout seul dans l'appli" % n, nom)
+            else: ligne("KO", "Installation %d : retour tout seul dans l'appli" % n, "autorisé mais la TV reste sur %s (capture 00-installation-%d-retour)" % (devant(), n))
+        else:
+            # Pas la page de l'appli sur cet Android (liste, ou interrupteur ailleurs) : Retour, l'appli propose le relais
+            ligne("INFO", "Installation %d : page de l'appli" % n, "OK sur l'écran ouvert (%s) n'autorise pas : pas la page de l'appli sur cet Android" % ouvert)
+            touche("BACK"); time.sleep(1.5)
+            if PKG not in devant(): touche("BACK"); time.sleep(1.5)
+            xml = texte(); capture("00-installation-%d-relais" % n)
+            if "prend le relais" in xml: ligne("OK", "Installation %d : retour sans autoriser, le téléphone prend le relais" % n, "écran de relais affiché")
+            else: ligne("KO", "Installation %d : retour sans autoriser, le téléphone prend le relais" % n, "écran de relais absent (capture 00-installation-%d-relais), devant : %s" % (n, devant()))
+    if not accorde(op):
+        adb("shell", "appops", "set", PKG, op, "allow")   # comme le relais du téléphone : l'étape suivante peut se tester
+        adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(3)
+else:
+    time.sleep(2)
+    xml = texte(); capture("00-installation-3-telephone")
+    if "Reliez votre téléphone" in xml: ligne("OK", "Installation : écran « Reliez votre téléphone » après les autorisations", "")
+    else: ligne("KO", "Installation : écran « Reliez votre téléphone » après les autorisations", "absent (capture 00-installation-3-telephone), devant : %s" % devant())
