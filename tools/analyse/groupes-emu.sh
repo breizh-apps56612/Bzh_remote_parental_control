@@ -83,8 +83,12 @@ for i in "${!ROLE[@]}"; do
   res=$(timeout 180 adb -s $d install -r -g "$apk" 2>&1 | tr -d '\r' | tail -c 200)
   [[ $res == *Success* ]] && ok "Installation sur $r" "$(basename "$apk")" || { ko "Installation sur $r" "$res"; continue; }
   if [ "$r" = parent ]; then timeout 20 adb -s $d logcat -c; continue; fi   # lancée par le crible (visite guidée lue à l'écran)
-  timeout 20 adb -s $d shell settings put secure enabled_accessibility_services "$p/$svc"
-  timeout 20 adb -s $d shell settings put secure accessibility_enabled 1
+  if [ "$r" = tv ]; then   # Box 1.6.0 : plus d'accessibilité, deux accès spéciaux ; l'appli lancée juste après démarre la protection
+    timeout 20 adb -s $d shell appops set "$p" SYSTEM_ALERT_WINDOW allow
+  else
+    timeout 20 adb -s $d shell settings put secure enabled_accessibility_services "$p/$svc"
+    timeout 20 adb -s $d shell settings put secure accessibility_enabled 1
+  fi
   timeout 20 adb -s $d shell appops set "$p" GET_USAGE_STATS allow
   timeout 20 adb -s $d logcat -c
   timeout 60 adb -s $d shell monkey -p "$p" -c $cat 1 >/dev/null 2>&1

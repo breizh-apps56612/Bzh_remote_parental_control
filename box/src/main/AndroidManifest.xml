@@ -8,8 +8,15 @@
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Accès spéciaux donnés par le parent dans l'appli TV (Box 1.6.0, à la place de l'accessibilité) :
+         savoir quelle appli est ouverte, et afficher les écrans de la Box par-dessus -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Protection toujours en marche : service de premier plan, relancé au démarrage de la box -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
@@ -52,27 +59,25 @@
             </intent-filter>
         </activity>
 
-        <!-- Cœur de la protection : activé par l'utilisateur dans Paramètres > Accessibilité -->
+        <!-- Cœur de la protection : service de premier plan (Box 1.6.0). Plus d'accessibilité ni d'écouteur de
+             notifications : Google Play Protect bloque l'installation hors Play Store des applis qui en déclarent. -->
         <service
             android:name=".GuardService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/guard_service" />
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Contrôle parental de la TV : temps d'écran et écran « Temps écoulé » choisis par le parent" />
         </service>
 
-        <service
-            android:name=".MediaListener"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
             <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
-        </service>
+        </receiver>
 
         <receiver
             android:name=".AdminReceiver"

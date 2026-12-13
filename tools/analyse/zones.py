@@ -55,6 +55,7 @@ CARTE = [
     (r"tools/build_site\.py$", {"site"}),
     # --- Box (TV) ---
     (B + r"GuardService\.kt$", {"protection", "accueil", "famille"}),
+    (B + r"BootReceiver\.kt$", {"socle-tv", "protection"}),   # Box 1.6.0 : protection relancée au démarrage et après une mise à jour
     (B + r"Overlays\.kt$", {"protection", "code-parent"}),
     (B + r"Server\.kt$", {"socle-tv", "code-parent", "multi", "activite", "famille"}),
     (B + r"BoxStore\.kt$", {"code-parent", "multi", "protection", "accueil", "famille"}),

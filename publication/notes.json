@@ -1,11 +1,11 @@
 {
   "phone": {
-    "versionCode": 218,
-    "notes": "Nouveau : le mode simple (Réglages › Mode simple). Une phrase dit ce qui se passe à la maison et trois grands boutons changent avec l'activité : accorder une demande, envoyer un message, donner 15 minutes… La télécommande est en haut à gauche : tirez-la vers le bas. « Voir plus » ouvre le reste des réglages. Le mode habituel devient le mode avancé."
+    "versionCode": 219,
+    "notes": "Installation de l'appli TV : elle ne demande plus l'accessibilité, mais deux autorisations (« Afficher par-dessus les autres applis » et « Accès aux données d'utilisation »). Le téléphone envoie la nouvelle appli TV."
   },
   "box": {
-    "versionCode": 190,
-    "notes": "Les Paramètres de la TV, ouverts avec le code parent, se reverrouillent dès qu'ils ne sont plus à l'écran : sur certaines TV (Android 8), on pouvait les rouvrir sans code juste après être revenu à l'accueil. Aussi dans les dernières versions : l'épisode se finit à la minute près (Netflix compris), un bonus donné pendant une appli limitée allonge aussi sa limite, et la fiche de l'appli TV demande toujours le code parent."
+    "versionCode": 196,
+    "notes": "L'appli TV n'utilise plus l'accessibilité : Google Play Protect ne bloque plus son installation. À l'installation, deux autorisations sur la TV : « Afficher par-dessus les autres applis » et « Accès aux données d'utilisation ». La protection démarre ensuite toute seule, même après un redémarrage. Ne sont plus possibles : la souris et la saisie de texte depuis le téléphone, et la lecture de la classification affichée à l'écran."
   },
   "enfant": {
     "versionCode": 11,

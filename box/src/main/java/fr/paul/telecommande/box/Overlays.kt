@@ -16,8 +16,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Fenêtres affichées par-dessus les applis (fenêtres d'accessibilité : aucune autorisation
- * supplémentaire). Pilotables à la télécommande de la TV (croix + OK).
+ * Fenêtres affichées par-dessus les applis (accès « Afficher par-dessus les autres applis », Box 1.6.0 : avant, fenêtres
+ * d'accessibilité). Pilotables à la télécommande de la TV (croix + OK) : les fenêtres qui prennent la main reçoivent
+ * elles-mêmes les touches.
  */
 class Overlays(private val ctx: Context) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -37,10 +38,15 @@ class Overlays(private val ctx: Context) {
 
     private fun dp(v: Int) = (v * d).toInt()
 
+    /** Fenêtre par-dessus les applis : TYPE_APPLICATION_OVERLAY depuis Android 8, TYPE_PHONE avant. */
+    @Suppress("DEPRECATION")
+    private val windowType = if (android.os.Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else WindowManager.LayoutParams.TYPE_PHONE
+
     private fun params(focusable: Boolean, fullscreen: Boolean, gravity: Int = Gravity.CENTER) = WindowManager.LayoutParams(
         if (fullscreen) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
         if (fullscreen) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        windowType,
         (if (focusable) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT
@@ -50,11 +56,28 @@ class Overlays(private val ctx: Context) {
     var lastRootForTest: View? = null; private set
     /** Fenêtres plein écran qui prennent la main (l'appli derrière perd le focus) : notées dans le journal. */
     private val named = java.util.WeakHashMap<View, String>()
+    /** Fenêtres affichées en ce moment (lecture de leurs textes pour le banc, Box 1.6.0 : plus d'arbre d'accessibilité). */
+    private val attached = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
     private fun add(v: View, p: WindowManager.LayoutParams, name: String? = null) {
         noClip(v); lastRootForTest = v
         val ok = runCatching { wm.addView(v, p) }.isSuccess
+        if (ok) attached.add(v)
         if (name != null) { named[v] = name; BoxLog.log("FENÊTRE", "Affichée : $name" + if (ok) "" else " (refusée par Android)") }
     }
+
+    /** Textes visibles des fenêtres de l'appli TV (diagnostic « dev_screen »), un tableau par fenêtre. */
+    fun ownTexts(): List<List<String>> = runCatching {
+        attached.toList().filter { it.isAttachedToWindow }.map { root ->
+            val out = ArrayList<String>()
+            fun walk(v: View) {
+                if (v.visibility != View.VISIBLE) return
+                if (v is android.widget.TextView) v.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it.take(200)) }
+                v.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it.take(200)) }
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(root); out
+        }
+    }.getOrDefault(emptyList())
 
     /** Les cartes et boutons grossissent quand ils ont le focus : on ne les rogne pas sur les bords. */
     private fun noClip(v: View) {
@@ -66,6 +89,7 @@ class Overlays(private val ctx: Context) {
     private fun remove(v: View?) {
         if (v == null) return
         runCatching { wm.removeView(v) }
+        attached.remove(v)
         named.remove(v)?.let { BoxLog.log("FENÊTRE", "Fermée : $it") }
     }
 

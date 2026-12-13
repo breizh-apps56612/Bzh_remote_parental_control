@@ -7,6 +7,9 @@ OUT=${OUT:-$PWD/tour-resultats}; MINUTES=${MINUTES:-12}
 source "$HERE/emu-lib.sh"
 emu_demarrer "$OUT/journaux" || exit 1
 emu_installer "$APK_PHONE" "$APK_BOX" || { echo "installation impossible"; exit 1; }
+# Box 1.6.0 : accès « Afficher par-dessus les autres applis » donné comme le ferait le parent (emu-lib.sh inchangé : son
+# empreinte est dans la clé du cache des émulateurs ; ses lignes d'accessibilité n'ont plus d'effet sur la TV)
+timeout 20 adb -s $TV shell appops set $PKG_TV SYSTEM_ALERT_WINDOW allow
 timeout 20 adb -s $TV logcat -c; timeout 20 adb -s $PH logcat -c
 timeout $((MINUTES*60+300)) python3 -I "$HERE/tour.py" $PH $PKG_PH "$OUT/telephone" --minutes "$MINUTES" > "$OUT/journaux/tour-telephone.txt" 2>&1 &
 p1=$!

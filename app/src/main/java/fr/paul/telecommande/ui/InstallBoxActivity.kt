@@ -218,7 +218,7 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
                 manualLabel = "L'appli TV est ouverte",
                 detect = { tvApp == BOX || boxUp }),
             Sub("protect", "Activer la protection",
-                "Sur la TV : « Activer », choisissez « Contrat parental TV » puis activez-la.",
+                "Sur la TV : « Autoriser » sur les deux lignes (« Afficher par-dessus les autres applis » puis « Accès aux données d'utilisation »), et activez « Contrat parental TV » à chaque fois.",
                 manualLabel = "C'est activé",
                 detect = { boxUp })
         )),

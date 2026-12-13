@@ -28,16 +28,12 @@ attendre_box() { # attendre_box <secondes max> → durée dans $ATTENTE ; 0 si l
   while [ $((SECONDS - t0)) -lt "$1" ]; do box_repond && { ATTENTE=$((SECONDS - t0)); return 0; }; sleep 2; done
   ATTENTE=$1; return 1
 }
-# Service de protection réellement lié (« Bound services »), pas seulement cité dans « Crashed services »
-# (Android 11 : « Bound services » n'affiche que le libellé ; on exige donc : activé, au moins un service lié, absent des plantés)
+# Service de protection en marche (Box 1.6.0 : service de premier plan, plus d'accessibilité) : cité par Android parmi les
+# services de l'appli, au premier plan ; à défaut de cette mention (anciens Android), la Box doit répondre.
 service_lie() {
-  local d en; d=$(timeout 30 adb -s $TV shell dumpsys accessibility 2>/dev/null | tr -d '\r')
-  en=$(timeout 20 adb -s $TV shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r')
-  echo "$d" > "$OUT/journaux/dumpsys-accessibilite.txt"
-  # Activé : lu dans les réglages (Android 9 n'écrit pas « Enabled services »). Lié : « Bound services:{Service[ » (Android 11+)
-  # ou « services:{Service[ » (Android 9) ; à défaut, la Box doit répondre (son serveur ne démarre qu'une fois le service lié).
-  [[ $en == *GuardService* ]] && ! grep -iE "crashed services" <<< "$d" | grep -q "GuardService" \
-    && { grep -qiE "services:\{ *Service\[" <<< "$d" || box_repond; }
+  local d; d=$(timeout 30 adb -s $TV shell dumpsys activity services $PKG_TV 2>/dev/null | tr -d '\r')
+  echo "$d" > "$OUT/journaux/dumpsys-services.txt"
+  grep -q "GuardService" <<< "$d" && { grep -q "isForeground=true" <<< "$d" || box_repond; }
 }
 remettre_ports() {
   timeout 20 adb -s $TV forward tcp:7363 tcp:7363 >/dev/null 2>&1
@@ -107,13 +103,13 @@ for i in 1 2 3 4 5; do
   [ "$(box_pid)" = "$p0" ] && vivants=$((vivants+1))
   timeout 20 adb -s $TV shell input keyevent KEYCODE_BACK >/dev/null 2>&1   # ferme un éventuel « l'appli s'est arrêtée »
 done
-etat=$(timeout 30 adb -s $TV shell dumpsys accessibility 2>/dev/null | grep -iE "crashed services" | head -1 | tr -s ' \r\n' ' ' | cut -c1-120)
+etat=$(timeout 30 adb -s $TV shell dumpsys activity services $PKG_TV 2>/dev/null | grep -oE "(crashCount|restartCount)=[0-9]+" | head -2 | tr '\n' ' ')
 nerr=$(stress_json errorsCaught "$(timeout 90 python3 -I "$HERE/boxcli.py" status 2>/dev/null)")
 info "S10 5 erreurs forcées (am crash)" "délais :${delais} même processus $vivants/5, erreurs rattrapées : ${nerr:-?} — ${etat:-}"
 [ $vivants = 5 ] && ok "S10 5 erreurs forcées : la Box reste en marche (erreur rattrapée)" "même processus 5/5, ${nerr:-?} erreur(s) notée(s)" \
   || ko "S10 5 erreurs forcées : la Box reste en marche (erreur rattrapée)" "processus changé $((5 - vivants)) fois — délais :${delais}"
 [[ $delais != *">"* ]] && ok "S10 Après chaque erreur : la Box répond" "délais :${delais}" || ko "S10 Après chaque erreur : la Box répond" "délais :${delais} — ${etat:-}"
-service_lie && ok "S10 Service de protection toujours lié" || ko "S10 Service de protection toujours lié" "${etat:-absent de « Bound services »}"
+service_lie && ok "S10 Service de protection toujours en marche" || ko "S10 Service de protection toujours en marche" "${etat:-absent des services de la Box}"
 if [ $ROOT = 1 ]; then   # vrai arrêt du processus (impossible à rattraper) : Android doit relancer la Box
   p=$(box_pid); timeout 20 adb -s $TV shell kill -9 "$p"; sleep 2
   attendre_box 120 && ok "S10 Processus tué (kill -9) : Box relancée par Android" "${ATTENTE} s" || ko "S10 Processus tué (kill -9) : Box relancée par Android" "pas de retour en 120 s"
@@ -181,7 +177,7 @@ for i in $(seq 1 36); do [ "$(timeout 10 adb -s $TV shell getprop sys.boot_compl
 demarre=$((SECONDS - t0)); remettre_ports
 if attendre_box 180; then ok "S15 Redémarrage de la TV : Box rejointe sans rien toucher" "TV démarrée en ${demarre} s, Box joignable ${ATTENTE} s après"
 else ko "S15 Redémarrage de la TV : Box rejointe sans rien toucher" "injoignable 180 s après le démarrage"; fi
-service_lie && ok "S15 Après redémarrage : service de protection lié" || ko "S15 Après redémarrage : service de protection lié"
+service_lie && ok "S15 Après redémarrage : service de protection en marche" || ko "S15 Après redémarrage : service de protection en marche"
 cap $TV s15-tv-apres-redemarrage
 
 echo "| | **Fin du stress test** | |" >> "$RESUME"

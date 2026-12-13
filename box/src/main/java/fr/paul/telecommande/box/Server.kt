@@ -61,7 +61,7 @@ class Server(private val guard: GuardService) {
 
     fun start() {
         if (running) return
-        // Un seul serveur par processus : si le service d'accessibilité est reconnecté sans être détruit,
+        // Un seul serveur par processus : si le service de protection redémarre sans que le processus soit détruit,
         // l'ancien serveur (et son fil « box-ping ») est arrêté au lieu de s'empiler.
         synchronized(Server::class.java) {
             current?.takeIf { it !== this }?.stop()

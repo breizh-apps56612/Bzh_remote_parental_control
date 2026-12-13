@@ -118,12 +118,20 @@ if [ -n "$AAPT" ]; then
   if cote_tv; then
   [[ $bt == *"application-label:'Contrat parental TV'"* ]] && ok "Nom de l'appli Box" "Contrat parental TV" || ko "Nom de l'appli Box" "attendu : Contrat parental TV"
   timeout 60 "$AAPT2" dump resources "$APK_BOX" 2>/dev/null | grep -A6 "drawable/ic_launcher$" | grep -q "anydpi-v26" && ok "Icône adaptative Box" "Android 8+" || ko "Icône adaptative Box" "icône adaptative absente"
+  # Box 1.6.0 : Google Play Protect bloque l'installation hors Play Store des applis qui déclarent l'une de ces quatre
+  # permissions (protection contre la fraude, vu sur la Freebox le 13/12/2026) : l'appli TV n'en déclare aucune.
+  mf=$(timeout 60 "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK_BOX" 2>/dev/null)
+  bloquantes=$(grep -oE "BIND_ACCESSIBILITY_SERVICE|BIND_NOTIFICATION_LISTENER_SERVICE|RECEIVE_SMS|READ_SMS" <<< "$mf" | sort -u | tr '\n' ' ')
+  if [ -z "$mf" ]; then info "Appli TV installable sans blocage de Play Protect" "manifeste illisible par aapt2"
+  elif [ -z "$bloquantes" ]; then ok "Appli TV installable sans blocage de Play Protect" "ni accessibilité, ni écouteur de notifications, ni SMS"
+  else ko "Appli TV installable sans blocage de Play Protect" "déclare : $bloquantes"; fi
   fi
 else info "Nom et icône" "aapt introuvable sur le banc"; fi
-# Protection activée comme le ferait le parent dans les Paramètres de la TV
+# Protection activée comme le ferait le parent dans les Paramètres de la TV (Box 1.6.0 : plus d'accessibilité, deux accès
+# spéciaux « Afficher par-dessus les autres applis » et « Accès aux données d'utilisation ») ; l'appli ouverte juste après
+# démarre la protection
 if cote_tv; then
-timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services $PKG_TV/.GuardService
-timeout 20 adb -s $TV shell settings put secure accessibility_enabled 1
+timeout 20 adb -s $TV shell appops set $PKG_TV SYSTEM_ALERT_WINDOW allow
 timeout 20 adb -s $TV shell appops set $PKG_TV GET_USAGE_STATS allow
 timeout 20 adb -s $TV logcat -c
 timeout 60 adb -s $TV shell monkey -p $PKG_TV -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1
@@ -381,21 +389,25 @@ timeout 20 adb -s $TV emu redir add tcp:7364:7363 >/dev/null  # 127.0.0.1:7364 i
 # d'adb forward, toujours ouvert même quand l'appli n'écoute pas. Android TV 16 (veille 47810792395, deux passages) :
 # écran « Activez la protection » resté affiché, tout le serveur en « SSL EOF », « sans certificat refusée » vert à tort.
 # Même leçon que l'appli enfant le 02/12 : on regarde si l'appli écoute sur la TV (port 7363 = 1CC3, état 0A) ; sinon on
-# fait comme le parent dans Paramètres › Accessibilité : protection coupée puis remise, une fois.
+# fait comme le parent : accès redonnés et appli TV rouverte (elle démarre la protection), une fois.
 ecoute_tv() { timeout 10 adb -s $TV shell cat /proc/net/tcp6 /proc/net/tcp 2>/dev/null | grep -qiE ':1CC3 [0-9A-F:]+ 0A'; }
 pret_tv=0
 for essai in 1 2; do
   for i in $(seq 1 20); do ecoute_tv && { pret_tv=1; break; }; sleep 3; done
   [ $pret_tv = 1 ] && break
-  info "TV : protection pas démarrée" "coupée puis remise dans les Paramètres (capture 01b-tv-protection-arretee)"
+  info "TV : protection pas démarrée" "accès redonnés, appli TV rouverte (capture 01b-tv-protection-arretee)"
   cap $TV 01b-tv-protection-arretee
-  timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services null
-  sleep 2
-  timeout 20 adb -s $TV shell settings put secure enabled_accessibility_services $PKG_TV/.GuardService
-  timeout 20 adb -s $TV shell settings put secure accessibility_enabled 1
+  timeout 20 adb -s $TV shell appops set $PKG_TV SYSTEM_ALERT_WINDOW allow
+  timeout 20 adb -s $TV shell appops set $PKG_TV GET_USAGE_STATS allow
+  timeout 60 adb -s $TV shell monkey -p $PKG_TV -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1
 done
 if [ $pret_tv = 1 ]; then ok "TV : protection en marche" "l'appli écoute, elle attend le téléphone du parent"
-else ko "TV : protection en marche" "l'appli n'écoute pas après 2 activations (capture 01b) : sécurité du serveur et appairage non testés"; fi
+  # Box 1.6.0 : service de premier plan (plus d'accessibilité) — Android ne l'arrête pas en arrière-plan
+  svc=$(timeout 30 adb -s $TV shell dumpsys activity services $PKG_TV 2>/dev/null | tr -d '\r')
+  if grep -q "GuardService" <<< "$svc" && grep -q "isForeground=true" <<< "$svc"; then ok "TV : protection en service de premier plan" "sans accessibilité"
+  elif grep -q "GuardService" <<< "$svc"; then ko "TV : protection en service de premier plan" "service en marche mais pas au premier plan : Android peut l'arrêter"
+  else ko "TV : protection en service de premier plan" "GuardService absent des services de l'appli"; fi
+else ko "TV : protection en marche" "l'appli n'écoute pas après 2 lancements (capture 01b) : sécurité du serveur et appairage non testés"; fi
 if [ $pret_tv = 1 ]; then
 r=$(cli nocert); [[ $r == *"refusé"* ]] && ok "Connexion sans certificat refusée" || ko "Connexion sans certificat refusée" "$r"
 r=$(cli status); [[ $r == *'"ok": false'* || $r == *"non appairé"* ]] && ok "Téléphone inconnu refusé" "${r:0:120}" || ko "Téléphone inconnu refusé" "$r"
@@ -403,7 +415,7 @@ r=$(cli status); [[ $r == *'"ok": false'* || $r == *"non appairé"* ]] && ok "T�
 r=$(cli pair_start); info "Demande d'appairage" "${r:0:120}"
 # Code lu sur l'écran TV : jusqu'à 3 codes affichés, 3 lectures (tools/analyse/lire_code.py : la ligne des 6 grands
 # chiffres est découpée et lue seule, en noir sur blanc ; avant le 29/11/2026, tesseract sur l'écran entier lisait
-# souvent les 5 comme des 9). Ne PAS lire l'écran avec uiautomator : il suspend le service d'accessibilité de la Box,
+# souvent les 5 comme des 9). Ne PAS lire l'écran avec uiautomator (avant la Box 1.6.0 il suspendait son service d'accessibilité,
 # qui referme alors sa fenêtre d'appairage (vu le 28/11/2026 : code bien lu, appairage refusé).
 appaire=0; faux_fait=0; code=""; ocr_absent=0
 for essai in 1 2 3; do
@@ -523,7 +535,7 @@ except Exception as e: print("erreur " + str(e)[:80])'; }
   cli set_rules '{"rules":{"enabled":false,"version":9002}}' >/dev/null; sleep 2; touche HOME
   fi
 
-  # Contournements par l'enfant : Paramètres par une entrée directe, heure changée, accessibilité coupée, arrêt forcé (Box 1.4.63)
+  # Contournements par l'enfant : Paramètres par une entrée directe, heure changée, accès retiré, arrêt forcé (Box 1.4.63, 1.6.0)
   if zone protection; then
   sortie=$(TV=$TV OUT="$OUT" APK_BOX="$APK_BOX" timeout 540 python3 -I "$HERE/test_contournement.py" 2>&1); echo "$sortie" > "$OUT/journaux/test-contournement.txt"
   while IFS='|' read -r etat nom detail; do

@@ -7,9 +7,9 @@ Une ligne par vérification : « OK|nom|détail », « KO|nom|détail » ou « I
  1. Entrées directes des Paramètres (date et heure, accessibilité, fiche de l'appli Box, liste des applis) : code parent demandé.
  2. Heure de la TV changée : la Box s'en aperçoit et garde la vraie heure (si l'émulateur accepte de changer l'heure ;
     sinon c'est ClockGuardTest, dans le build, qui le vérifie avec une horloge simulée).
- 3. Accessibilité désactivée (ce que ferait un enfant qui a eu accès aux Paramètres) : le téléphone du parent est prévenu,
-    et au retour de la protection la coupure est signalée.
- 4. Arrêt forcé de l'appli Box : la protection doit revenir seule.
+ 3. Accès « Afficher par-dessus les autres applis » retiré (ce que ferait un enfant qui a eu accès aux Paramètres ; Box
+    1.6.0, avant : accessibilité coupée) : le téléphone du parent est prévenu, et au retour de l'accès aussi.
+ 4. Arrêt forcé de l'appli Box : Android ne la relance jamais ; ouvrir l'appli TV la relance, et la coupure est signalée.
 À la fin, la protection est toujours remise en route (les tests suivants du banc en ont besoin).
 """
 import hashlib, json, os, subprocess, sys, time
@@ -19,7 +19,6 @@ import boxcli  # noqa: E402
 TV = os.environ.get("TV", "emulator-5556")
 OUT = os.environ.get("OUT", ".")
 PKG = "fr.paul.telecommande.box"
-SERVICE = PKG + "/.GuardService"
 HERE = os.path.dirname(os.path.abspath(__file__))
 boxcli.ensure_id()
 
@@ -43,24 +42,27 @@ def attendre_box(delai):
         time.sleep(2)
     return None
 
+def ouvrir_appli():
+    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60)
+
 def protection_on():
-    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", SERVICE)
-    adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
+    """Ce que fait le parent (Box 1.6.0) : les deux accès spéciaux donnés, puis l'appli TV ouverte, qui démarre la protection."""
+    adb("shell", "appops", "set", PKG, "SYSTEM_ALERT_WINDOW", "allow")
+    adb("shell", "appops", "set", PKG, "GET_USAGE_STATS", "allow")
+    ouvrir_appli()
 
 def remettre_protection():
-    """Ce que fait le parent après un arrêt forcé : il ouvre l'appli Box (Android la sort de l'état « arrêtée »),
-    puis la protection est réactivée. Renvoie True si la Box répond."""
+    """Ce que fait le parent après un arrêt forcé : il ouvre l'appli Box (Android la sort de l'état « arrêtée » et elle
+    redémarre la protection). Renvoie True si la Box répond."""
     if box_joignable(): return True
-    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(4)
+    ouvrir_appli(); time.sleep(4)
     if attendre_box(10) is not None: return True
-    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", '""')
-    adb("shell", "settings", "put", "secure", "accessibility_enabled", "0"); time.sleep(3)
     protection_on()
-    if attendre_box(20) is not None: return True   # réactivée, elle revient en 0 à 2 s quand Android l'accepte
-    with open(os.path.join(OUT, "journaux", "accessibilite-apres-arret-force.txt"), "w") as j:
-        j.write("enabled=" + adb("shell", "settings", "get", "secure", "enabled_accessibility_services") + "\n")
-        j.write(adb("shell", "dumpsys", "accessibility") + "\n\n")
-        j.write(adb("shell", "logcat", "-d", "-t", "400", "-s", "AccessibilityManagerService:*", "AccessibilityUserState:*", "ActivityManager:*", t=60))
+    if attendre_box(20) is not None: return True
+    with open(os.path.join(OUT, "journaux", "services-apres-arret-force.txt"), "w") as j:
+        j.write(adb("shell", "dumpsys", "activity", "services", PKG) + "\n\n")
+        j.write(adb("shell", "appops", "get", PKG) + "\n\n")
+        j.write(adb("shell", "logcat", "-d", "-t", "400", "-s", "ActivityManager:*", "BoxLog:*", t=60))
     global restauree_par
     apk = os.environ.get("APK_BOX", "")   # dernier recours : réinstaller l'appli (comme une mise à jour), puis la protection
     if apk and os.path.exists(apk):
@@ -69,7 +71,7 @@ def remettre_protection():
         return attendre_box(45) is not None
     return False
 
-restauree_par = "réglages d'accessibilité"
+restauree_par = "appli TV rouverte"
 
 def diag_kinds(depuis):
     ev = appel("diag").get("events") or []
@@ -157,35 +159,31 @@ try:
         adb("shell", "settings", "put", "global", "auto_time", "1")
         ligne("INFO", "Heure de la TV changée", "l'émulateur refuse de changer l'heure : vérifié par ClockGuardTest (build, horloge simulée)")
 
-    # ---------- 3. Accessibilité désactivée ----------
-    debut = int(appel("status").get("now", 0) or time.time() * 1000)
+    # ---------- 3. Accès « Afficher par-dessus les autres applis » retiré (Box 1.6.0 ; avant : accessibilité coupée) ----------
     f = os.path.join(OUT, "journaux", "alertes-parent.txt")
     ec = ecoute(20, f); time.sleep(3)
-    t0 = time.time()
-    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", '""')
+    adb("shell", "appops", "set", PKG, "SYSTEM_ALERT_WINDOW", "deny")
     try: ec.wait(timeout=30)
     except subprocess.TimeoutExpired: ec.kill()
     alertes = open(f).read()
     ok = '"protection_off"' in alertes
-    ligne("OK" if ok else "KO", "Accessibilité désactivée : le téléphone du parent est prévenu", "alerte reçue" if ok else alertes[-160:])
-    coupee = not box_joignable()
-    ligne("INFO", "Accessibilité désactivée : protection arrêtée", "oui (normal : Android coupe le service)" if coupee else "Box encore joignable")
-    time.sleep(max(0, 66 - (time.time() - t0)))   # coupure de plus d'une minute
+    ligne("OK" if ok else "KO", "Accès « Afficher par-dessus » retiré : le téléphone du parent est prévenu", "alerte reçue" if ok else alertes[-160:])
+    depuis = time.time() * 1000
     protection_on()
     d = attendre_box(60)
-    ligne("OK" if d is not None else "KO", "Accessibilité réactivée : protection de retour", "%.0f s" % d if d is not None else "Box injoignable après 60 s")
+    ligne("OK" if d is not None else "KO", "Accès redonné : protection de retour", "%.0f s" % d if d is not None else "Box injoignable après 60 s")
     if d is not None:
-        time.sleep(3)
+        time.sleep(6)   # la Box relit ses accès toutes les 4 s
         with open(os.path.join(OUT, "journaux", "box-log-contournement.txt"), "w") as j:
             j.write("\n".join(l for l in (appel("box_log", max=20000).get("log") or "").splitlines() if any(m in l for m in ("SERVICE", "DÉCISION", "HORLOGE"))))
-        ok = any(e.get("kind") == "protection" for e in diag_kinds(0))
-        ligne("OK" if ok else "KO", "Retour de la protection : coupure signalée au parent", "" if ok else "aucune alerte « protection »")
+        ok = any(e.get("kind") == "protection" for e in diag_kinds(depuis))
+        ligne("OK" if ok else "KO", "Accès redonné : le parent est prévenu du retour", "" if ok else "aucune alerte « protection »")
 
     # ---------- 4. Arrêt forcé de l'appli Box ----------
     if box_joignable():
         pid1 = adb("shell", "pidof", PKG)
         adb("shell", "am", "force-stop", PKG)
-        d = attendre_box(20)   # un service planté revient en ≈ 2 s ; après un arrêt forcé, Android ne le relance jamais
+        d = attendre_box(20)   # après un arrêt forcé, Android ne relance jamais l'appli (règle du système)
         pid2 = adb("shell", "pidof", PKG)
         if d is not None and pid2 and pid2 != pid1: ligne("OK", "Arrêt forcé de l'appli Box : la protection revient seule", "en %.0f s" % d)
         else:
@@ -193,18 +191,16 @@ try:
             # le code (vérifié plus haut) et alerte du téléphone du parent (OutageWatch, testé dans le build).
             ligne("INFO", "Arrêt forcé de l'appli Box : la protection ne revient pas seule",
                   "règle d'Android ; parent prévenu par le téléphone après 2 min (OutageWatchTest)")
-            # Le parent ouvre l'appli sur la TV : elle doit dire que la protection est arrêtée et comment la relancer
-            adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(7)
+            # Box 1.6.0 : le parent ouvre l'appli sur la TV, elle relance la protection elle-même. Coupure de plus d'une
+            # minute d'abord, pour qu'elle soit signalée au parent (en dessous d'une minute, rien n'est signalé).
+            time.sleep(66)
+            ouvrir_appli(); time.sleep(4)
+            d = attendre_box(30)
             adb("shell", "uiautomator", "dump", "/sdcard/ui.xml"); xml = adb("exec-out", "cat", "/sdcard/ui.xml")
-            subprocess.run(["adb", "-s", TV, "exec-out", "screencap", "-p"], stdout=open(os.path.join(OUT, "captures", "11-tv-protection-arretee.png"), "wb"), timeout=30)
-            # Android 11 et + : « La protection est arrêtée » + marche à suivre. Android 7 relance le service puis le coupe
-            # lui-même proprement : l'écran dit alors « Activez la protection » (et le parent a reçu « protection désactivée »).
-            # Dans tous les cas, jamais « La TV est protégée » quand la protection ne tourne pas.
-            arretee = "protection est arrêtée" in xml and "redémarrez la TV" in xml
-            a_activer = "Activez la protection" in xml
-            ok = (arretee or a_activer) and "La TV est protégée" not in xml
-            ligne("OK" if ok else "KO", "Après un arrêt forcé : l'appli TV dit que la protection ne tourne plus",
-                  ("« La protection est arrêtée », « redémarrez la TV »" if arretee else "« Activez la protection »") if ok else "message absent (capture 11)")
+            subprocess.run(["adb", "-s", TV, "exec-out", "screencap", "-p"], stdout=open(os.path.join(OUT, "captures", "11-tv-protection-relancee.png"), "wb"), timeout=30)
+            ok = d is not None and "La TV est protégée" in xml
+            ligne("OK" if ok else "KO", "Après un arrêt forcé : ouvrir l'appli TV relance la protection",
+                  "en %.0f s, « La TV est protégée »" % d if ok else ("Box injoignable" if d is None else "message absent (capture 11)"))
             ok = remettre_protection()
             ligne("OK" if ok else "KO", "Après un arrêt forcé : protection de retour", "par " + restauree_par if ok else "Box injoignable")
             if ok:

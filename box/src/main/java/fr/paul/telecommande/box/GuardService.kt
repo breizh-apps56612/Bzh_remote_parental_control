@@ -1,6 +1,7 @@
 package fr.paul.telecommande.box
 
-import android.accessibilityservice.AccessibilityService
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,14 +29,17 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Cœur de l'appli Box. Activé par l'utilisateur dans Paramètres > Accessibilité, il :
- *  - repère l'appli au premier plan (événements de changement de fenêtre, sans lire leur contenu) ;
+ * Cœur de l'appli Box : service de premier plan, démarré par l'appli TV, au démarrage de la box et après une mise à jour.
+ * Depuis la Box 1.6.0 il n'utilise plus l'accessibilité (Google Play Protect bloque l'installation hors Play Store des
+ * applis qui en déclarent une). Avec deux accès spéciaux donnés par le parent (« Afficher par-dessus les autres applis »
+ * et « Accès aux données d'utilisation »), il :
+ *  - repère l'appli au premier plan (statistiques d'utilisation d'Android, relues en continu, sans lire l'écran) ;
  *  - mesure le temps par appli et applique les règles du parent (limites, horaires, couvre-feu) ;
  *  - affiche le compte à rebours, l'écran « Temps écoulé » et la demande de temps ;
  *  - protège les Paramètres de la box par le code parent ;
  *  - répond aux téléphones appairés (serveur local chiffré).
  */
-class GuardService : AccessibilityService() {
+class GuardService : android.app.Service() {
     lateinit var overlays: Overlays
         private set
     private lateinit var store: BoxStore
@@ -58,7 +62,114 @@ class GuardService : AccessibilityService() {
     private var exempt: Set<String> = emptySet()
 
     private val tick = object : Runnable {
-        override fun run() { watchClock(); verifyForeground(); evaluate(); maybeOfferUpdate(); heartbeat(); familyTick(); liveTick(); historyTick(); main.postDelayed(this, 4_000) }
+        override fun run() { watchClock(); verifyForeground(); evaluate(); maybeOfferUpdate(); heartbeat(); watchAccess(); familyTick(); liveTick(); historyTick(); main.postDelayed(this, 4_000) }
+    }
+
+    // ---------- Sans accessibilité (Box 1.6.0) ----------
+    // La Box ne lit plus le contenu de l'écran ni les touches de la télécommande, et ne fait plus de gestes. Les lectures
+    // ci-dessous rendent « rien de lisible » : ce qui en dépendait (classification affichée, écran « Épisode suivant »,
+    // fiche de l'appli dans les Paramètres, souris et saisie depuis le téléphone, diagnostics de l'écran) ne s'applique
+    // plus, sans erreur. Les changements d'appli viennent des statistiques d'utilisation (pollForeground), transmis au
+    // même traitement qu'avant sous forme d'événements « changement d'écran ».
+    private val windows: List<android.view.accessibility.AccessibilityWindowInfo> get() = emptyList()
+    private val rootInActiveWindow: AccessibilityNodeInfo? get() = null
+
+    // ---------- Appli à l'écran, lue dans les statistiques d'utilisation d'Android ----------
+
+    /** Heure murale de la dernière lecture des statistiques (0 : pas encore lues depuis le démarrage). */
+    private var usageCursor = 0L
+    private var topPkg: String? = null
+    private var topCls: String? = null
+
+    /** Relecture en continu : toutes les 0,7 s TV allumée, toutes les 4 s en veille. */
+    private val watchTop = object : Runnable {
+        override fun run() {
+            pollForeground()
+            val on = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+            main.postDelayed(this, if (on) POLL_MS else 4_000L)
+        }
+    }
+
+    /**
+     * Dernier écran passé au premier plan depuis la lecture précédente. Au démarrage, les 6 dernières heures : l'appli déjà
+     * ouverte avant une mise à jour ou un redémarrage du service est retrouvée tout de suite.
+     */
+    private fun pollForeground() {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
+        val now = System.currentTimeMillis()
+        val from = if (usageCursor <= 0L || usageCursor > now) now - 6 * 3600_000L else usageCursor - 1_500
+        val events = runCatching { usm.queryEvents(from, now + 1_000) }.getOrNull() ?: return
+        usageCursor = now
+        val e = UsageEvents.Event()
+        var pkg: String? = null; var cls: String? = null; var at = 0L
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            @Suppress("DEPRECATION") val premierPlan = e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            if (premierPlan && e.timeStamp >= at) { pkg = e.packageName; cls = e.className; at = e.timeStamp }
+            else if (e.eventType == USER_INTERACTION && e.packageName != packageName && e.timeStamp > from + 1_500) lastInteraction = nowMs()
+        }
+        val p = pkg ?: return
+        if (p == topPkg && cls == topCls) return
+        topPkg = p; topCls = cls
+        onScreenEvent(windowEvent(p, cls))
+    }
+
+    /** Changement d'écran vu dans les statistiques, sous la forme d'un événement « fenêtre changée ». */
+    private fun windowEvent(pkg: String, cls: String?): AccessibilityEvent {
+        @Suppress("DEPRECATION")
+        val e = if (android.os.Build.VERSION.SDK_INT >= 30) AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+            else AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+        e.packageName = pkg; e.className = cls
+        return e
+    }
+
+    // ---------- Accès spéciaux retirés dans les Paramètres : le parent est prévenu ----------
+
+    private var accessLost = false
+
+    private fun watchAccess() {
+        val ok = ready(this)
+        if (!ok && !accessLost) {
+            accessLost = true
+            addDiag("protection_off", "La protection ne peut plus agir sur la TV : « ${missingAccess(this)} » a été retiré dans les Paramètres. " +
+                "Le contrôle parental ne s'applique plus jusqu'à ce que l'accès soit redonné (appli Contrat parental TV).")
+        } else if (ok && accessLost) {
+            accessLost = false
+            addDiag("protection", "Les accès de la protection sont revenus : elle s'applique de nouveau.")
+        }
+    }
+
+    // ---------- Service de premier plan ----------
+
+    override fun onBind(intent: Intent?): android.os.IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        BoxLog.init(this)
+        goForeground()
+        startProtection()
+    }
+
+    /** Relance par Android après un arrêt (START_STICKY) : il faut repasser au premier plan. */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        goForeground()
+        return START_STICKY
+    }
+
+    private fun goForeground() = runCatching {
+        val n = notificationBuilder().setSmallIcon(android.R.drawable.ic_lock_lock).setContentTitle(getString(R.string.app_name))
+            .setContentText("La protection de la TV est active.").setOngoing(true).build()
+        if (android.os.Build.VERSION.SDK_INT >= 34) startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(NOTIF_ID, n)
+    }.onFailure { BoxLog.log("SERVICE", "Premier plan refusé par Android : ${it.javaClass.simpleName} ${it.message.orEmpty().take(120)}") }
+
+    /** Notification discrète du service (canal « Protection de la TV », importance minimale). */
+    @Suppress("DEPRECATION")
+    private fun notificationBuilder(): android.app.Notification.Builder {
+        if (android.os.Build.VERSION.SDK_INT < 26) return android.app.Notification.Builder(this)
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, "Protection de la TV", android.app.NotificationManager.IMPORTANCE_MIN))
+        return android.app.Notification.Builder(this, CHANNEL)
     }
 
     // ---------- Famille : téléphones et tablettes des enfants, temps et contrat partagés sur le Wi-Fi ----------
@@ -224,11 +335,9 @@ class GuardService : AccessibilityService() {
     /** Bon code parent : Paramètres libres 5 min au plus, tant qu'ils restent à l'écran (surveillés chaque seconde). */
     private fun unlockSettings() {
         settingsUnlockedUntil = nowMs() + 5 * 60_000; settingsUnlockedWall = System.currentTimeMillis()
-        settingsMisses = 0
         main.removeCallbacks(settingsWatch); main.postDelayed(settingsWatch, 1_000)
     }
 
-    private var settingsMisses = 0
     private val settingsWatch = object : Runnable {
         override fun run() {
             if (settingsUnlockedUntil <= 0L) return
@@ -238,26 +347,12 @@ class GuardService : AccessibilityService() {
     }
 
     /**
-     * Paramètres déverrouillés, mais plus aucune de leurs fenêtres à l'écran (deux lectures de suite, une seconde
-     * d'écart) : ils se reverrouillent. Android TV 8.0 et 8.1 ne signalent le retour à l'accueil ni par un événement,
-     * ni par la touche Accueil, ni dans les statistiques : les Paramètres rouverts restaient libres (veille du 09/12/2026).
-     * La liste des fenêtres, elle, dit ce qui est vraiment à l'écran.
+     * Paramètres déverrouillés : l'appli à l'écran est relue chaque seconde. Dès qu'une autre appli passe devant, ils se
+     * reverrouillent (foreground) : rouverts, ils redemandent le code.
      */
     private fun relockIfSettingsGone() {
-        if (settingsUnlockedUntil <= 0L || (::overlays.isInitialized && overlays.pinVisible)) { settingsMisses = 0; return }
-        val ws = runCatching { windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } }.getOrNull()
-        if (ws.isNullOrEmpty()) return   // rien de lisible : on ne conclut pas
-        val pkgs = ws.mapNotNull { w -> runCatching { w.root?.packageName?.toString() }.getOrNull() }
-            .ifEmpty { listOfNotNull(runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()) }
-        if (pkgs.isEmpty()) return   // fenêtres illisibles : on ne conclut pas
-        if (pkgs.any { ProtectedApps.isSettings(it) || ProtectedApps.isInstaller(it) || it == packageName }) { settingsMisses = 0; return }
-        if (++settingsMisses < 2) return
-        settingsUnlockedUntil = 0L; settingsUnlockedWall = 0L; settingsMisses = 0
-        val vu = pkgs.firstOrNull()?.let { label(it) } ?: "une autre fenêtre"
-        BoxLog.log("CODE", "Paramètres plus à l'écran ($vu) : de nouveau protégés")
-        // Les Paramètres ne sont plus « l'appli à l'écran » : rouverts, ils redemandent le code (sans pavé sur l'accueil)
-        val autre = pkgs.firstOrNull { it !in TRANSIENT && !isIme(it) }
-        if (autre != null) foreground(autre, null) else current = null
+        if (settingsUnlockedUntil <= 0L || (::overlays.isInitialized && overlays.pinVisible)) return
+        pollForeground()
     }
 
     /** Premier plan relu juste après un changement de fenêtres (250 ms, les fenêtres ont fini de bouger). */
@@ -265,10 +360,7 @@ class GuardService : AccessibilityService() {
 
     private fun verifyForeground() {
         relockIfLeftSettings()
-        val top = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return
-        if (top == current || top == packageName || top in TRANSIENT || isIme(top)) return
-        BoxLog.log("APPLI", "Premier plan relu : ${label(top)} (Android n'a rien signalé)")
-        foreground(top, null)
+        pollForeground()
     }
 
     // ---------- Heure de confiance (l'enfant change l'heure de la TV) ----------
@@ -294,7 +386,7 @@ class GuardService : AccessibilityService() {
         addDiag("clock", "L'heure de la TV a été $sens de $ecart. La protection garde la vraie heure (couvre-feu et temps du jour inchangés).")
     }
 
-    // ---------- Protection coupée (accessibilité désactivée, appli arrêtée) ----------
+    // ---------- Protection coupée (accès retirés, appli arrêtée) ----------
 
     private var lastBeat = 0L
     private fun heartbeat() {
@@ -315,33 +407,10 @@ class GuardService : AccessibilityService() {
         addDiag("protection", "La protection de la TV était coupée depuis $depuis (${RulesEngine.fmt(gap)}). Elle est de nouveau active.")
     }
 
-    /** Android coupe le service : l'accessibilité vient d'être désactivée dans les Paramètres de la TV. */
-    override fun onUnbind(intent: android.content.Intent?): Boolean {
-        // Android garde parfois le service en vie après l'avoir délié : on arrête la mesure tout de suite,
-        // sinon le battement de cœur continuait et la coupure n'était pas signalée au retour.
-        main.removeCallbacks(tick)
-        runCatching {
-            if (::store.isInitialized) { store.setAliveAt(nowMs()); store.setGuardRunning(false) }
-            if (::server.isInitialized) {
-                addDiag("protection_off", "La protection a été désactivée sur la TV (accessibilité coupée dans les Paramètres). " +
-                    "Le contrôle parental ne s'applique plus jusqu'à sa réactivation.")
-                server.flush(1_500)
-            }
-        }
-        return super.onUnbind(intent)
-    }
-
-    override fun onServiceConnected() {
-        super.onServiceConnected()
-        BoxLog.init(this)
-        // Ancienne version : la TV se déclarait lecteur d'écran (exploration tactile) et certaines applis parlaient.
-        // On redemande explicitement la configuration sans ce mode, pour qu'Android le coupe.
-        runCatching { serviceInfo = serviceInfo.apply { flags = flags and android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE.inv() } }
-        main.postDelayed({ BoxLog.log("SERVICE", "Exploration tactile : " + runCatching {
-            if ((getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled) "encore active" else "coupée" }.getOrDefault("?")) }, 3_000)
-        BoxLog.log("SERVICE", "Contrôle parental actif (accessibilité connectée) · lecteur d'écran muet : " +
-            runCatching { val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
-                "exploration ${if (am.isTouchExplorationEnabled) "oui" else "non"}, touches ${if ((serviceInfo?.flags ?: 0) and android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0) "oui" else "non"}" }.getOrDefault("?"))
+    /** Démarrage de la protection (une fois par vie du service). */
+    private fun startProtection() {
+        BoxLog.log("SERVICE", "Contrôle parental actif (service de premier plan, sans accessibilité) · accès : " +
+            if (ready(this)) "tous donnés" else "manque « ${missingAccess(this)} »")
         instance = this
         overlays = Overlays(this)
         overlays.onPinRequest = { id, title -> if (::server.isInitialized) server.push(JSONObject().put("event", "pin_request").put("id", id).put("title", title)) }
@@ -383,7 +452,7 @@ class GuardService : AccessibilityService() {
         } }, "box-diag-start").start()
         // Fin d'épisode en cours avant un redémarrage / une mise à jour : on reprend la même échéance (pas de temps en plus)
         store.graceState().let { (until, gp) ->
-            if (until > nowMs()) { graceUntil = until; gracePkg = gp; watchContent(true) } else if (until != 0L) { store.setGraceState(0, null) }
+            if (until > nowMs()) { graceUntil = until; gracePkg = gp } else if (until != 0L) { store.setGraceState(0, null) }
             Unit
         }
         log = UsageLog.get(this)
@@ -405,7 +474,8 @@ class GuardService : AccessibilityService() {
         BoxLog.log("SERVICE", "Protection prête en ${SystemClock.elapsedRealtime() - t0} ms (stockage chiffré : $tStore ms)")
         main.removeCallbacks(tick)
         main.post(tick)
-        main.postDelayed({ catchUpForeground() }, 800)
+        main.removeCallbacks(watchTop)
+        main.post(watchTop)
     }
 
     // ---------- Mise à jour automatique ----------
@@ -433,7 +503,8 @@ class GuardService : AccessibilityService() {
         }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+    /** Changement d'écran (depuis la Box 1.6.0 : seulement ceux lus dans les statistiques d'utilisation, pollForeground). */
+    private fun onScreenEvent(event: AccessibilityEvent?) {
         event ?: return
         // Fenêtres changées : premier plan relu tout de suite. Sur Android TV 8, l'accueil revenu par la touche Accueil
         // n'envoie aucun « changement d'écran » ; sans ça les Paramètres restaient déverrouillés (Box 1.4.68).
@@ -515,38 +586,12 @@ class GuardService : AccessibilityService() {
             BoxLog.log("CODE", "Paramètres quittés (${label(pkg)}) : de nouveau protégés")
         }
         scheduleBadge(600)
-        if (fr.paul.telecommande.shared.FilmApps.isFilmApp(pkg) && !progWatch) { progWatch = true; refreshEvents() }
+        if (fr.paul.telecommande.shared.FilmApps.isFilmApp(pkg)) progWatch = true
         BoxLog.log("APPLI", "${label(pkg)} ($pkg)" + (className?.let { " · $it" } ?: ""))
         lastBlockPkg = null
         if (::server.isInitialized) server.push(JSONObject().put("event", "app").put("pkg", pkg).put("label", label(pkg)))
         evaluate()
     }
-
-    /**
-     * Après un démarrage du service (plantage, mise à jour, box à court de mémoire), Android ne renvoie aucun
-     * changement de fenêtre tant que l'enfant reste dans la même appli : on lit nous-mêmes l'appli à l'écran,
-     * sinon elle échapperait aux règles jusqu'à la prochaine navigation.
-     */
-    private fun readForeground(): String? = runCatching {
-        val fromWindows = if (android.os.Build.VERSION.SDK_INT >= 21) windows.orEmpty()
-            .filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
-            .sortedByDescending { if (it.isActive) 2 else if (it.isFocused) 1 else 0 }
-            .firstNotNullOfOrNull { w -> runCatching { w.root?.packageName?.toString() }.getOrNull()?.takeIf { it != packageName } }
-        else null
-        fromWindows ?: rootInActiveWindow?.packageName?.toString()
-    }.getOrNull()
-
-    private fun catchUpForeground(attempt: Int = 0) {
-        val pkg = readForeground()
-        if (pkg != null && pkg != packageName && pkg !in TRANSIENT) {
-            BoxLog.log("SERVICE", "Appli déjà à l'écran au démarrage : ${label(pkg)}")
-            foreground(pkg, null)
-        } else if (attempt < 5) {
-            main.postDelayed({ catchUpForeground(attempt + 1) }, 1_500)
-        }
-    }
-
-    override fun onInterrupt() {}
 
     // ---------- Outils de développement (appareil jumelé seulement) ----------
 
@@ -570,8 +615,6 @@ class GuardService : AccessibilityService() {
     /** Arbre complet de l'écran (toutes les fenêtres), pour comprendre ce qu'une appli montre à l'accessibilité. */
     private fun devScreen(max: Int): JSONObject {
         val out = JSONObject().put("ok", true).put("current", current ?: "")
-        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
-        out.put("touchExploration", am.isTouchExplorationEnabled).put("flags", serviceInfo?.flags ?: 0).put("feedback", serviceInfo?.feedbackType ?: 0)
         val wins = JSONArray(); var left = max
         val list = runCatching { windows }.getOrDefault(emptyList())
         for (w in list) {
@@ -595,6 +638,12 @@ class GuardService : AccessibilityService() {
                 }
             }
             wins.put(wo.put("nodes", nodes))
+        }
+        // Box 1.6.0 : plus d'arbre d'accessibilité ; on donne au moins les textes des fenêtres de l'appli TV
+        for (texts in overlays.ownTexts()) {
+            val nodes = JSONArray()
+            texts.forEach { nodes.put(JSONObject().put("text", it)) }
+            wins.put(JSONObject().put("title", "Contrat parental TV").put("pkg", packageName).put("nodes", nodes))
         }
         return out.put("windows", wins)
     }
@@ -702,46 +751,8 @@ class GuardService : AccessibilityService() {
     private fun recentTitle(pkg: String): String? = chosenTitle[pkg]?.takeIf { nowMs() - it.second < 5 * 60_000L }?.first
     private var lastFocusAt = 0L
 
-    /**
-     * Touche OK de la télécommande : jamais bloquée (on renvoie toujours false), seulement repérée. Si l'élément sélectionné
-     * dans une appli de films est « Lecture », la classification est vérifiée avant la première image.
-     */
     /** Un écran de l'appli Box (assistant, mise à jour) est au premier plan. */
     @Volatile private var ownActivityOnTop = false
-
-    /**
-     * Nos propres fenêtres sont à l'écran : aucune lecture de l'écran pendant une touche. onKeyEvent tourne sur notre fil
-     * principal, qui doit aussi répondre pour nos fenêtres : lire leur contenu ici bloquait tout jusqu'au délai d'Android
-     * (touche retenue 5 s puis ANR de l'assistant, vu au banc avec 1 500 appuis au hasard).
-     */
-    private fun ownWindowOnTop() = ownActivityOnTop || (::overlays.isInitialized &&
-        (overlays.pinVisible || overlays.whoVisible || overlays.blockVisible || overlays.stillVisible))
-
-    override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (event.action == android.view.KeyEvent.ACTION_UP) logKey(event)
-        // Touche Accueil alors que les Paramètres sont déverrouillés : on les reverrouille tout de suite. Android TV 7 et 8
-        // ne signalent pas toujours le retour à l'accueil (ni événement, ni statistiques) : les Paramètres rouverts juste
-        // après restaient libres (veille de nuit du 30/11/2026, Android TV 8.0 et 8.1).
-        if (event.action == android.view.KeyEvent.ACTION_UP && event.keyCode == android.view.KeyEvent.KEYCODE_HOME && settingsUnlockedUntil > 0L) {
-            settingsUnlockedUntil = 0L; settingsUnlockedWall = 0L
-            BoxLog.log("CODE", "Touche Accueil : Paramètres de nouveau protégés")
-        }
-        if (ownWindowOnTop()) return false
-        if (badgeEnd != null || swallowUpKey >= 0) badgeKey(event)?.let { return it }
-        if (event.action != android.view.KeyEvent.ACTION_UP) return false
-        val k = event.keyCode
-        if (k != android.view.KeyEvent.KEYCODE_DPAD_CENTER && k != android.view.KeyEvent.KEYCODE_ENTER &&
-            k != android.view.KeyEvent.KEYCODE_MEDIA_PLAY && k != android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return false
-        val pkg = current ?: return false
-        if (!fr.paul.telecommande.shared.FilmApps.isFilmApp(pkg)) return false
-        val focus = runCatching { findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)?.let { nodeLabel(it) } }.getOrNull().orEmpty()
-        rememberChoice(pkg, focus)
-        val sel = focus.ifBlank { lastFocusLabel.takeIf { nowMs() - lastFocusAt < 15_000 }.orEmpty() }
-        val play = k == android.view.KeyEvent.KEYCODE_MEDIA_PLAY || sel.split(" | ").any { fr.paul.telecommande.shared.PlayButtons.isPlay(it) }
-        BoxLog.log("TOUCHE", "${label(pkg)} : ${android.view.KeyEvent.keyCodeToString(k)} sur « ${sel.take(100)} »" + if (play) " → Lecture" else "")
-        if (play) main.post { playClicked(pkg) }
-        return false
-    }
 
     override fun onDestroy() {
         instance = null
@@ -773,19 +784,7 @@ class GuardService : AccessibilityService() {
     private val playerSeen = HashMap<String, Pair<Long, Long>>()
     private var lastPlayerRead = 0L
 
-    /** Écoute des changements de contenu uniquement pendant la grâce (économie de ressources le reste du temps). */
-    private fun watchContent(@Suppress("UNUSED_PARAMETER") on: Boolean) = refreshEvents()
-
-    /** Changements de contenu et annonces : écoutés pendant la grâce, ou quand des règles de programmes / le test sont actifs. */
-    private fun refreshEvents() = runCatching {
-        val info = serviceInfo ?: return@runCatching
-        val extra = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_ANNOUNCEMENT
-        val on = graceUntil > 0 || progWatch
-        val want = if (on) info.eventTypes or extra else info.eventTypes and extra.inv()
-        if (want != info.eventTypes) { info.eventTypes = want; serviceInfo = info }
-    }
-
-    private fun endGrace() { nextSeenSince = 0; graceEnd = 0; graceSource = ""; if (graceUntil != 0L) { graceUntil = 0; store.setGraceState(0, null); watchContent(false) } }
+    private fun endGrace() { nextSeenSince = 0; graceEnd = 0; graceSource = ""; if (graceUntil != 0L) { graceUntil = 0; store.setGraceState(0, null) } }
 
     // Écran de fin d'épisode des applis (Netflix, YouTube, Prime Video, Disney+, myCANAL, france.tv…)
     private val nextWords = listOf("épisode suivant", "episode suivant", "prochain épisode", "prochain episode",
@@ -917,9 +916,7 @@ class GuardService : AccessibilityService() {
     /** true : pastille posée sur l'écran d'accueil de la box (pas dans le bandeau d'Oqee). */
     private var badgeHome = false
     private var badgeSelected = false
-    private var swallowUpKey = -1
     private val badgeCheck = Runnable { updateBadge() }
-    private val badgeIdle = Runnable { if (badgeSelected) { badgeSelected = false; updateBadge() } }
     private var homeCache: String? = null
     private var homeAt = 0L
 
@@ -985,72 +982,6 @@ class GuardService : AccessibilityService() {
             for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
         }
         return nodes
-    }
-
-    private fun focusRect(): IntArray? = runCatching {
-        findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)?.let { f ->
-            val r = android.graphics.Rect().also { f.getBoundsInScreen(it) }; intArrayOf(r.left, r.top, r.right, r.bottom)
-        }
-    }.getOrNull()
-
-    private fun selectBadge(why: String) {
-        badgeSelected = true; updateBadge()
-        BoxLog.log("PROFIL", "Pastille sélectionnée ($why)")
-        main.removeCallbacks(badgeIdle); main.postDelayed(badgeIdle, 10_000)
-    }
-
-    /**
-     * Touches pendant que la pastille est affichée. Flèche droite sur l'avatar d'Oqee : la pastille est sélectionnée.
-     * Pastille sélectionnée : OK ouvre « Qui regarde ? », gauche / haut / bas / retour la quittent.
-     * Renvoie null pour laisser la touche à Oqee.
-     */
-    private fun badgeKey(event: android.view.KeyEvent): Boolean? {
-        val k = event.keyCode
-        if (event.action == android.view.KeyEvent.ACTION_UP) {
-            if (k == swallowUpKey) { swallowUpKey = -1; return true }
-            return null
-        }
-        if (event.action != android.view.KeyEvent.ACTION_DOWN) return null
-        val end = badgeEnd ?: return null
-        if (badgeSelected) {
-            when (k) {
-                android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> {
-                    swallowUpKey = k; badgeSelected = false; hideBadge()
-                    BoxLog.log("PROFIL", "Pastille de l'accueil : changement de profil")
-                    askWhoWatches()
-                    return true
-                }
-                android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_BACK,
-                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    swallowUpKey = k; badgeSelected = false; updateBadge(); return true
-                }
-                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {   // déjà au bout : la pastille reste sélectionnée 10 s de plus
-                    swallowUpKey = k; main.removeCallbacks(badgeIdle); main.postDelayed(badgeIdle, 10_000); return true
-                }
-                else -> { badgeSelected = false; updateBadge(); return null }
-            }
-        }
-        if (k != android.view.KeyEvent.KEYCODE_DPAD_RIGHT && k != android.view.KeyEvent.KEYCODE_DPAD_UP) return null
-        val before = focusRect()
-        if (!badgeHome && k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && before != null &&
-            ProfileBadge.focusAtEnd(before[0], before[1], before[2], before[3], end)) {
-            swallowUpKey = k; selectBadge("flèche droite depuis l'avatar d'Oqee"); return true
-        }
-        val screenH = resources.displayMetrics.heightPixels
-        // Toutes les box : flèche droite sur le dernier élément de la ligne du haut (réglages, horloge…) → la pastille
-        val lastTop = k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && ProfileBadge.lastOfTopRow(before, runCatching { screenNodes() }.getOrNull().orEmpty(), screenH)
-        if (before != null && (before[1] + before[3]) / 2 < screenH * 0.3)
-            BoxLog.change("PASTILLE", "${android.view.KeyEvent.keyCodeToString(k)} · focus ${before.joinToString(",")} · bout de ligne : $lastTop")
-        else if (before == null) BoxLog.change("PASTILLE", "${android.view.KeyEvent.keyCodeToString(k)} · aucun focus lisible")
-        if (lastTop) {
-            swallowUpKey = k; selectBadge("flèche droite au bout de la ligne du haut"); return true
-        }
-        // Flèche haut sans effet tout en haut de l'écran : la pastille aussi
-        if (k == android.view.KeyEvent.KEYCODE_DPAD_UP) main.postDelayed({
-            if (badgeEnd != null && !badgeSelected && ProfileBadge.reachesBadge(before, focusRect(), screenH))
-                selectBadge("flèche haut tout en haut de l'accueil")
-        }, 450)
-        return null
     }
 
     private fun stillThereCheck(rules: BoxRules, now: Long, interactive: Boolean) {
@@ -1159,7 +1090,6 @@ class GuardService : AccessibilityService() {
                     if (graceUntil == 0L && playing && store.claimGrace(graceKey)) {
                         graceUntil = now + rules.graceMin * 60_000L; gracePkg = pkg; silentSince = 0
                         store.setGraceState(graceUntil, pkg)
-                        watchContent(true)
                         val ep = episodeLeft(pkg, now)
                         graceEnd = ep?.let { now + it.first } ?: 0L; graceSource = ep?.second ?: ""
                         val cut = EpisodeEnd.deadline(now, graceUntil, ep?.first)
@@ -1386,7 +1316,7 @@ class GuardService : AccessibilityService() {
             rules.blockedContents.isNotEmpty() || (rules.unknownPolicy != "allow" && fr.paul.telecommande.shared.FilmApps.isFilmApp(pkg)))
         val diag = now < progDiagUntil
         // Écoute des textes passagers dès qu'une lecture est en cours (apprentissage permanent, en arrière-plan)
-        if (!progWatch) { progWatch = true; refreshEvents() }
+        progWatch = true
         // La classification ne se lit que pendant une lecture (bande-annonce comprise) : pas sur l'accueil d'une appli
         // Sans règle de programmes : lecture complète de l'écran toutes les 10 s seulement (économie de la box)
         if (playing && (active || diag || now - lastFullRead > 10_000 || key != lastReadKey)) {
@@ -1634,66 +1564,47 @@ class GuardService : AccessibilityService() {
 
     private fun protectSettings(rules: BoxRules, now: Long, pkg: String) {
         if (!rules.protectSettings || !store.hasPin() || now < settingsUnlockedUntil || overlays.pinVisible) return
-        val title = if (ProtectedApps.isInstaller(pkg)) "Installer ou supprimer une appli" else "Paramètres protégés"
+        val installer = ProtectedApps.isInstaller(pkg)
+        val title = if (installer) "Installer ou supprimer une appli" else "Paramètres protégés"
+        // Installeur : retour à l'accueil d'abord. Il masque les fenêtres des autres applis (Android 10+) : sans
+        // l'accessibilité, le pavé posé dessus serait invisible et l'installation resterait possible.
+        if (installer) act(GLOBAL_ACTION_HOME, "$title : code parent demandé")
         overlays.showPinPadEx(title, ::pinError,
-            onSuccess = { unlockSettings() },
-            onCancel = { act(GLOBAL_ACTION_BACK, "$title : code parent annulé"); act(GLOBAL_ACTION_HOME, "$title : code parent annulé") })
+            // Installeur : libre 3 minutes, le temps de revenir dans l'appli d'où l'installation était partie
+            onSuccess = { if (installer) { allowSelfUpdate(); overlays.showBanner("Code parent accepté : recommencez l'installation") } else unlockSettings() },
+            onCancel = { act(GLOBAL_ACTION_HOME, "$title : code parent annulé") })
     }
 
-    private var lastOwnInfoCheck = 0L
-    private val OWN_INFO_ACTIONS = listOf("Désinstaller", "Forcer l'arrêt", "Uninstall", "Force stop")
+    /** Écrans « fiche d'une appli » (forcer l'arrêt, désinstaller) et de désinstallation, reconnus au nom donné par Android. */
+    private val OWN_INFO_SCREENS = listOf("AppManagement", "InstalledAppDetails", "AppInfo", "AppDetails", "ApplicationDetails", "Uninstall")
 
     /**
-     * Fiche de l'appli TV (forcer l'arrêt, désinstaller) ou désinstallation, d'où qu'on l'ouvre (Paramètres, volet
+     * Fiche d'une appli (forcer l'arrêt, désinstaller) ou désinstallation, d'où qu'on l'ouvre (Paramètres, volet
      * « Applications » de l'accueil Free…) : code parent TOUJOURS, quel que soit le profil (Parents compris) et même
      * règles coupées, dès qu'un code existe. Sans ça, un enfant arrêtait ou supprimait la protection (vu le 29/11/2026
-     * sur Freebox Player POP, Box 1.4.70). On reconnaît la fiche à son contenu : le nom du paquet, ou le nom de l'appli
-     * avec « Désinstaller » / « Forcer l'arrêt ».
+     * sur Freebox Player POP, Box 1.4.70). Depuis la Box 1.6.0 l'écran n'est plus lu : la fiche est reconnue au nom de
+     * son écran, pour toutes les applis (on ne sait plus laquelle est affichée).
      */
     private fun guardOwnAppInfo(event: AccessibilityEvent) {
-        val t = event.eventType
-        if (t != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && t != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val p = event.packageName?.toString() ?: return
         val installer = ProtectedApps.isInstaller(p)
         if (!ProtectedApps.isSettings(p) && !installer) return
+        val cls = event.className?.toString().orEmpty()
+        if (OWN_INFO_SCREENS.none { cls.contains(it, ignoreCase = true) }) return
         if (ownInfoLocked(installer)) return
-        // Lu tout de suite, puis relu un peu plus tard : à l'ouverture, l'arbre de la fiche est souvent encore vide, et
-        // les événements suivants tombaient dans les 700 ms d'attente : la fiche restait ouverte sans code (Android 7, 11)
-        val now = nowMs()
-        if (now - lastOwnInfoCheck >= 700) { lastOwnInfoCheck = now; checkOwnAppInfo(p, installer, runCatching { event.source }.getOrNull()) }
-        if (!ownInfoRecheck) {
-            ownInfoRecheck = true
-            main.postDelayed({ checkOwnAppInfo(p, installer, null) }, 400)
-            main.postDelayed({ ownInfoRecheck = false; checkOwnAppInfo(p, installer, null) }, 1_200)
-        }
+        BoxLog.log("DÉCISION", "Fiche d'une appli ou désinstallation ouverte (${label(p)} · ${cls.substringAfterLast('.')}) : code parent demandé, quel que soit le profil")
+        addDiagOnce("own_info", "Quelqu'un a ouvert la fiche d'une appli de la TV (forcer l'arrêt, désinstaller)")
+        // Désinstallation : retour à l'accueil d'abord (l'installeur masque les fenêtres des autres applis, Android 10+)
+        if (installer) act(GLOBAL_ACTION_HOME, "désinstallation : code parent demandé")
+        overlays.showPinPadEx("Protéger les applis de la TV", ::pinError,
+            onSuccess = { if (installer) allowSelfUpdate() else unlockSettings() },
+            onCancel = { act(GLOBAL_ACTION_HOME, "Applis de la TV protégées : code parent annulé") })
     }
-
-    @Volatile private var ownInfoRecheck = false
 
     private fun ownInfoLocked(installer: Boolean): Boolean {
         val now = nowMs()
         return !store.hasPin() || now < settingsUnlockedUntil || overlays.pinVisible || (installer && now < selfUpdateUntil)
-    }
-
-    private fun checkOwnAppInfo(p: String, installer: Boolean, source: AccessibilityNodeInfo?) {
-        if (ownInfoLocked(installer)) return
-        val nom = label(packageName)
-        val racines = listOfNotNull(source, runCatching { rootInActiveWindow }.getOrNull())
-        // Encore la bonne fenêtre ? (relecture : l'enfant a pu en sortir)
-        if (source == null && racines.none { it.packageName?.toString() == p }) return
-        val mine = racines.any { r ->
-            runCatching {
-                r.findAccessibilityNodeInfosByText(packageName).isNotEmpty() ||
-                    (r.findAccessibilityNodeInfosByText(nom).isNotEmpty() &&
-                        (installer || OWN_INFO_ACTIONS.any { r.findAccessibilityNodeInfosByText(it).isNotEmpty() }))
-            }.getOrDefault(false)
-        }
-        if (!mine) return
-        BoxLog.log("DÉCISION", "Fiche ou désinstallation de l'appli TV ouverte (${label(p)}) : code parent demandé, quel que soit le profil")
-        addDiagOnce("own_info", "Quelqu'un a ouvert la fiche de l'appli TV (forcer l'arrêt, désinstaller)")
-        overlays.showPinPadEx("Protéger l'appli TV", ::pinError,
-            onSuccess = { unlockSettings() },
-            onCancel = { act(GLOBAL_ACTION_BACK, "Appli TV protégée : code parent annulé"); act(GLOBAL_ACTION_HOME, "Appli TV protégée : code parent annulé") })
     }
 
     /** Nouveau téléphone à appairer : le parent valide avant que le code d'appairage s'affiche. */
@@ -1744,23 +1655,23 @@ class GuardService : AccessibilityService() {
             GLOBAL_ACTION_NOTIFICATIONS -> "Notifications"; else -> if (android.os.Build.VERSION.SDK_INT >= 28 && action == GLOBAL_ACTION_LOCK_SCREEN) "Veille" else "action $action" }
         lastBoxActionAt = nowMs(); lastBoxAction = "$name : $reason"
         if (log) BoxLog.log("ACTION", "La Box envoie « $name » · $reason")
-        return performGlobalAction(action)
+        return when (action) {
+            GLOBAL_ACTION_HOME -> goHome()
+            GLOBAL_ACTION_LOCK_SCREEN -> sleepNow()
+            else -> false   // Retour, applis récentes, notifications : impossibles sans accessibilité
+        }
     }
 
-    /** Touches de la vraie télécommande (et du téléphone). Les lettres et chiffres ne sont jamais notés. */
-    private fun logKey(e: android.view.KeyEvent) {
-        val k = e.keyCode
-        if (e.isPrintingKey && k != android.view.KeyEvent.KEYCODE_SPACE) return
-        val name = android.view.KeyEvent.keyCodeToString(k).removePrefix("KEYCODE_")
-        lastKeyAt = nowMs(); lastKeyName = name
-        val arrows = k == android.view.KeyEvent.KEYCODE_DPAD_UP || k == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
-            k == android.view.KeyEvent.KEYCODE_DPAD_LEFT || k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-        val src = runCatching { e.device?.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "?"
-        val msg = "$name · ${current?.let { label(it) } ?: "?"} · source : $src"
-        if (arrows) BoxLog.change("TOUCHE", msg) else BoxLog.log("TOUCHE", msg)
-        val now = lastKeyAt
-        if (now - lastStateLog > 15 * 60_000L) { lastStateLog = now; BoxLog.log("ÉTAT", stateLine()) }
-    }
+    /** Accueil de la box (autorisé en arrière-plan grâce à l'accès « Afficher par-dessus les autres applis »). */
+    private fun goHome(): Boolean = runCatching {
+        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+    }.getOrDefault(false)
+
+    /** Mise en veille : seulement si l'option « Empêcher la désinstallation » (administrateur de l'appareil) est active. */
+    private fun sleepNow(): Boolean = runCatching {
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+        if (dpm.isAdminActive(android.content.ComponentName(this, AdminReceiver::class.java))) { dpm.lockNow(); true } else false
+    }.getOrDefault(false)
 
     /** Une appli quitte l'écran : on dit pourquoi (touche, Box, téléphone) ou que la cause est inconnue. */
     private fun exitReport(old: String, new: String) {
@@ -1893,53 +1804,6 @@ class GuardService : AccessibilityService() {
         if (::server.isInitialized) server.push(JSONObject(e.toString()).put("event", "diag"))
     }
 
-    // ---------- Vraie souris (flèche dessinée + gestes) ----------
-
-    private fun tapAt(x: Float, y: Float, long: Boolean = false): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 24) return false
-        val path = android.graphics.Path().apply { moveTo(x, y) }
-        val g = android.accessibilityservice.GestureDescription.Builder()
-            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, if (long) 700 else 60)).build()
-        return dispatchGesture(g, null, null)
-    }
-
-    private fun swipe(x: Float, y: Float, dy: Float): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 24) return false
-        val (_, h) = resources.displayMetrics.let { it.widthPixels to it.heightPixels }
-        val y2 = (y - dy).coerceIn(5f, h - 5f)
-        val path = android.graphics.Path().apply { moveTo(x, y); lineTo(x, y2) }
-        val g = android.accessibilityservice.GestureDescription.Builder()
-            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 220)).build()
-        return dispatchGesture(g, null, null)
-    }
-
-    // ---------- Saisie de texte depuis le téléphone ----------
-
-    private fun findEditable(n: android.view.accessibility.AccessibilityNodeInfo?, depth: Int = 0): android.view.accessibility.AccessibilityNodeInfo? {
-        if (n == null || depth > 25) return null
-        if (n.isEditable && n.isVisibleToUser) return n
-        for (i in 0 until n.childCount) findEditable(n.getChild(i), depth + 1)?.let { return it }
-        return null
-    }
-
-    private fun typeText(text: String, submit: Boolean): JSONObject {
-        val root = rootInActiveWindow ?: return err("Aucune fenêtre active")
-        val field = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
-            ?: findEditable(root) ?: return err("Aucun champ de saisie à l'écran : sélectionnez d'abord la zone de texte")
-        field.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS)
-        val args = android.os.Bundle().apply {
-            putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-        }
-        val ok = field.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        var submitted = false
-        if (submit && android.os.Build.VERSION.SDK_INT >= 30) {
-            submitted = field.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-        }
-        lastInteraction = nowMs()
-        return if (ok) JSONObject().put("ok", true).put("submitted", submitted).put("hint", if (android.os.Build.VERSION.SDK_INT >= 26) field.hintText?.toString() ?: "" else "")
-        else err("Le champ a refusé le texte")
-    }
-
     // ---------- Applis (avec icônes), lancement, ouverture de liens ----------
 
     private fun iconB64(pkg: String): String? = runCatching {
@@ -2056,14 +1920,11 @@ class GuardService : AccessibilityService() {
         "search" -> if (search(req.optString("q"))) JSONObject().put("ok", true) else err("Recherche impossible sur cette box")
         "continue_watching" -> JSONObject().put("ok", true).put("items", JSONArray(continueWatching(req.optInt("max", 30))))
         "open_row" -> if (openRow(req.optString("id"))) JSONObject().put("ok", true) else err("Programme introuvable")
-        "pointer" -> { overlays.movePointer(req.optDouble("dx").toFloat(), req.optDouble("dy").toFloat()); lastInteraction = nowMs(); JSONObject().put("ok", true) }
-        "pointer_click" -> {
-            overlays.pulsePointer(); lastInteraction = nowMs()
-            if (tapAt(overlays.pointerX + 2, overlays.pointerY + 2, req.optBoolean("long"))) JSONObject().put("ok", true) else err("Clic impossible sur cette box")
-        }
-        "pointer_scroll" -> { swipe(overlays.pointerX, overlays.pointerY, req.optDouble("dy").toFloat()); JSONObject().put("ok", true) }
+        // Souris et saisie de texte : elles passaient par l'accessibilité (retirée en Box 1.6.0). Le téléphone garde ses
+        // flèches, OK et son clavier par la télécommande Android TV.
+        "pointer", "pointer_click", "pointer_scroll" -> err("Souris indisponible sur cette version de l'appli TV : utilisez les flèches")
         "back" -> { act(GLOBAL_ACTION_BACK, "touche Retour envoyée par $phoneName"); JSONObject().put("ok", true) }
-        "type_text" -> typeText(req.optString("text"), req.optBoolean("submit"))
+        "type_text" -> err("Saisie indisponible sur cette version de l'appli TV : utilisez le clavier de la télécommande")
         "message" -> {
             if (req.optBoolean("pause", true)) pauseMedia()
             overlays.showMessage(req.optString("emoji", "📣"), req.optString("title"), req.optString("text")) {
@@ -2358,8 +2219,42 @@ class GuardService : AccessibilityService() {
         val DETAILS_TITLE = Regex("(?:Détails de|Details for)\\s+(.{2,80}?)\\.\\s*$", RegexOption.IGNORE_CASE)
         val TRANSIENT = setOf("com.android.systemui", "android", "com.google.android.katniss", "com.google.android.tvrecommendations")
 
-        fun enabled(ctx: Context): Boolean =
-            Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-                ?.contains(ctx.packageName + "/") == true
+        /** Relecture de l'appli à l'écran, TV allumée (ms). */
+        private const val POLL_MS = 700L
+        /** UsageEvents.Event.USER_INTERACTION (7) : l'utilisateur agit dans une appli. */
+        private const val USER_INTERACTION = 7
+        private const val CHANNEL = "protection"
+        private const val NOTIF_ID = 7363
+        /** Mêmes numéros que les actions globales d'Android (journal et commandes inchangés). */
+        const val GLOBAL_ACTION_BACK = 1
+        const val GLOBAL_ACTION_HOME = 2
+        const val GLOBAL_ACTION_RECENTS = 3
+        const val GLOBAL_ACTION_NOTIFICATIONS = 4
+        const val GLOBAL_ACTION_LOCK_SCREEN = 8
+
+        /** « Afficher par-dessus les autres applis » : écrans de la Box (temps écoulé, code parent, Qui regarde ?). */
+        fun canDrawOverlays(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
+
+        /** « Accès aux données d'utilisation » : savoir quelle appli est ouverte. */
+        fun usageAccess(ctx: Context): Boolean = runCatching {
+            val ops = ctx.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            @Suppress("DEPRECATION")
+            ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName) == android.app.AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(false)
+
+        /** Les deux accès de la protection sont donnés. */
+        fun ready(ctx: Context): Boolean = canDrawOverlays(ctx) && usageAccess(ctx)
+
+        fun missingAccess(ctx: Context): String = listOfNotNull(
+            "Afficher par-dessus les autres applis".takeIf { !canDrawOverlays(ctx) },
+            "Accès aux données d'utilisation".takeIf { !usageAccess(ctx) }).joinToString(" » et « ")
+
+        /** Démarre la protection si ses accès sont donnés (appli TV ouverte, démarrage de la box, mise à jour). */
+        fun start(ctx: Context) {
+            if (!ready(ctx)) return
+            val i = Intent(ctx, GuardService::class.java)
+            runCatching { if (android.os.Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }
+                .onFailure { BoxLog.init(ctx); BoxLog.log("SERVICE", "Démarrage refusé par Android : ${it.javaClass.simpleName}") }
+        }
     }
 }
