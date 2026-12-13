@@ -300,6 +300,15 @@ sa branche.
   Nouveaux tests : manifeste sans permission bloquée par Play Protect, service de premier plan, accès « par-dessus » retiré
   puis redonné (parent prévenu), arrêt forcé puis appli rouverte. Le Freebox Player POP reste à vérifier par Paul.
 
+- 2026-12-13 · **Installation simplifiée (Box 1.6.1, test_installation.py, zone accueil).** Trois leçons : (1) le banc
+  installe avec `-g`, qui accorde déjà « par-dessus » : pour repartir de zéro, `appops set … ignore` (pas `default`) ;
+  (2) sur Android TV 11, `dumpsys window windows` ne donne pas le premier plan : lire `dumpsys activity activities`
+  (ResumedActivity) ; (3) **les Paramètres d'Android TV ouvrent la liste de toutes les applis même avec « package: »**,
+  focus sur la première ligne : un « OK, OK » changeait l'accès d'une autre appli. L'écran de l'appli le dit (descendre
+  jusqu'à « Contrat parental TV ») et le banc lit le rang de la ligne (uiautomator), appuie autant de fois sur la flèche,
+  puis OK ; liste illisible → jamais d'OK. Vert le 13/12 (run 49161289716) : deux autorisations à la télécommande,
+  retour tout seul, relais par le lien du téléphone (par le protocole). Non testable sur émulateur : la vraie Freebox.
+
 ## File des corrections (toutes prises en parallèle par la tâche « Correction des rouges »)
 
 Une ligne par bug : état (à faire / en cours : branche / essai n / corrigé : version), preuve, pistes essayées. Ligne
