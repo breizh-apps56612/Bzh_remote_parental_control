@@ -20,6 +20,7 @@ import os, re, subprocess, time
 TV = os.environ.get("TV", "emulator-5556")
 OUT = os.environ.get("OUT", ".")
 PKG = os.environ.get("PKG_TV", "fr.paul.telecommande.box")
+SCHEME = "contratparentaltv-recette" if PKG.endswith(".recette") else "contratparentaltv"
 ETAPES = [("SYSTEM_ALERT_WINDOW", "Afficher par-dessus les autres applis", 1),
           ("GET_USAGE_STATS", "Données d'utilisation", 2)]
 
@@ -109,8 +110,19 @@ for op, nom, n in ETAPES:
             if "prend le relais" in xml: ligne("OK", "Installation %d : retour sans autoriser, le téléphone prend le relais" % n, "écran de relais affiché")
             else: ligne("KO", "Installation %d : retour sans autoriser, le téléphone prend le relais" % n, "écran de relais absent (capture 00-installation-%d-relais), devant : %s" % (n, devant()))
     if not accorde(op):
-        adb("shell", "appops", "set", PKG, op, "allow")   # comme le relais du téléphone : l'étape suivante peut se tester
-        adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(3)
+        # Relais du téléphone : l'assistant envoie le lien « …://autoriser » par la télécommande d'Android TV (ici par adb,
+        # pas encore manipulé depuis le vrai téléphone) ; la TV doit ouvrir un écran des Paramètres.
+        adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", SCHEME + "://autoriser"); time.sleep(3)
+        ouvert = devant(); capture("00-installation-%d-relais-parametres" % n)
+        if PKG not in ouvert: ligne("OK", "Installation %d : le lien du téléphone ouvre l'écran sur la TV (par le protocole)" % n, ouvert)
+        else: ligne("KO", "Installation %d : le lien du téléphone ouvre l'écran sur la TV (par le protocole)" % n, "la TV reste sur l'appli (capture 00-installation-%d-relais-parametres)" % n)
+        adb("shell", "appops", "set", PKG, op, "allow")   # l'interrupteur, comme guidé par le téléphone
+        if PKG not in ouvert:
+            revenu = attendre(lambda: PKG in devant(), 10)
+            ligne("OK" if revenu else "KO", "Installation %d : relais, retour tout seul dans l'appli une fois autorisé" % n,
+                  "" if revenu else "la TV reste sur %s" % devant())
+        if PKG not in devant():
+            adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(3)
 else:
     time.sleep(2)
     xml = texte(); capture("00-installation-3-telephone")

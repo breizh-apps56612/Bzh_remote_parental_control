@@ -14,6 +14,8 @@ android {
         val recette = providers.gradleProperty("recette").isPresent
         if (recette) applicationIdSuffix = ".recette"
         manifestPlaceholders["appLabel"] = if (recette) "Contrat parental TV (recette)" else "@string/app_name"
+        // Lien ouvert par l'assistant du téléphone (relais de l'installation) : propre à la recette pour ne pas ouvrir l'autre appli
+        manifestPlaceholders["relaisScheme"] = if (recette) "contratparentaltv-recette" else "contratparentaltv"
         minSdk = 23          // Android TV 6.0+ (Freebox Pop, mini 4K, Shield, Chromecast, Sony, Philips, TCL…)
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.

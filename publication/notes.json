@@ -1,7 +1,7 @@
 {
   "phone": {
-    "versionCode": 219,
-    "notes": "Installation de l'appli TV : elle ne demande plus l'accessibilité, mais deux autorisations (« Afficher par-dessus les autres applis » et « Accès aux données d'utilisation »). Le téléphone envoie la nouvelle appli TV."
+    "versionCode": 220,
+    "notes": "Installation de l'appli TV plus simple : « Ouvrir sur la TV » lance l'appli TV directement. Si la TV n'arrive pas à ouvrir le bon écran d'autorisation, « Ouvrir l'écran sur la TV » le fait depuis le téléphone, et les flèches de l'assistant guident jusqu'à l'interrupteur. L'appli TV ne demande plus l'accessibilité, mais deux autorisations (« Afficher par-dessus les autres applis » et « Données d'utilisation »)."
   },
   "box": {
     "versionCode": 197,

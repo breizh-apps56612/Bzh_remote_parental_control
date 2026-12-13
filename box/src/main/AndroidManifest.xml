@@ -50,12 +50,21 @@
         <activity android:name=".UpdateActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SetupActivity"
+            android:launchMode="singleTask"
             android:exported="true"
             android:screenOrientation="landscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Relais de l'installation : l'assistant du téléphone ouvre l'appli (…://ouvrir) ou l'écran de l'autorisation
+                 qui manque (…://autoriser) par le service « télécommande » d'Android TV. Rien d'autre n'est accepté. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${relaisScheme}" />
             </intent-filter>
         </activity>
 

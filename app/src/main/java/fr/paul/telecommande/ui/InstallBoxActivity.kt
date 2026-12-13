@@ -212,14 +212,20 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
                 detect = { tvApp == BOX || boxUp })
         )),
         Step("Activer la protection", listOf(
+            // L'appli TV accepte un lien du téléphone (Box 1.6.1) : elle s'ouvre directement, sans chercher dans les menus
             Sub("openbox", "Ouvrir l'appli TV",
-                "Revenez à l'accueil de la TV, allez dans « Applications », puis ouvrez « Contrat parental TV » avec OK. Cette ligne se coche toute seule.",
-                "Aller à l'accueil de la TV", { tv?.send(RemoteKey.HOME) },
+                "L'appli « Contrat parental TV » s'ouvre sur la TV. Si rien ne se passe : accueil de la TV › Applications › Contrat parental TV, avec OK.",
+                "Ouvrir sur la TV", { tv?.launchApp(BoxProtocol.RELAIS_SCHEME + "://ouvrir") },
                 manualLabel = "L'appli TV est ouverte",
                 detect = { tvApp == BOX || boxUp }),
-            Sub("protect", "Activer la protection",
-                "Sur la TV : « Autoriser » sur les deux lignes (« Afficher par-dessus les autres applis » puis « Accès aux données d'utilisation »), et activez « Contrat parental TV » à chaque fois.",
-                manualLabel = "C'est activé",
+            // Deux autorisations, un écran chacune sur la TV : OK, puis OK sur l'interrupteur, la TV revient seule.
+            // Étape KO sur la TV (« Votre téléphone prend le relais ») : le téléphone ouvre l'écran, ses flèches guident.
+            Sub("protect", "Donner les deux autorisations",
+                "Sur la TV : OK sur « Autoriser », puis OK sur l'interrupteur ; la TV revient toute seule, deux fois. " +
+                    "Si la TV dit « Votre téléphone prend le relais » : touchez « Ouvrir l'écran sur la TV », puis avec les flèches en bas, " +
+                    "descendez jusqu'à « Contrat parental TV », OK, et OK sur l'interrupteur. Cette ligne se coche toute seule.",
+                "Ouvrir l'écran sur la TV", { tv?.launchApp(BoxProtocol.RELAIS_SCHEME + "://autoriser") },
+                manualLabel = "C'est autorisé",
                 detect = { boxUp })
         )),
         Step("Relier au téléphone", listOf(

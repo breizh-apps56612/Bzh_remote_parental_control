@@ -37,6 +37,8 @@ object BoxProtocol {
     val BOX_SERVICE = if (BuildConfig.RECETTE) "_contrattvrec._tcp." else "_contrattv._tcp."
     /** Suffixe des paquets de recette (fr.paul.telecommande.box.recette…). */
     val PACKAGE_SUFFIX = if (BuildConfig.RECETTE) ".recette" else ""
+    /** Liens de l'appli TV ouverts par l'assistant du téléphone (relais de l'installation) : …://ouvrir, …://autoriser. */
+    val RELAIS_SCHEME = if (BuildConfig.RECETTE) "contratparentaltv-recette" else "contratparentaltv"
     const val MAX_LINE = 256 * 1024
 
     fun fingerprint(cert: X509Certificate): String = sha256Hex(cert.encoded)

@@ -70,6 +70,27 @@ class SetupActivity : Activity() {
         BoxLog.init(this)
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(72), dp(48), dp(72), dp(48)) }
         setContentView(ScrollView(this).apply { background = BoxUi.screen(this@SetupActivity); isFillViewport = true; addView(root) })
+        handleLink(intent)
+    }
+
+    /**
+     * Lien envoyé par l'assistant du téléphone (relais, maquette M3) : « …://ouvrir » ouvre seulement l'appli,
+     * « …://autoriser » ouvre l'écran de l'autorisation qui manque (la liste des accès spéciaux, où les flèches du
+     * téléphone guident ; sinon la page de l'appli). L'appli décide elle-même laquelle : le téléphone n'en sait rien.
+     */
+    private fun handleLink(i: Intent?) {
+        if (i?.action != Intent.ACTION_VIEW) return
+        val host = i.data?.host ?: return
+        setIntent(Intent(this, SetupActivity::class.java))   // lien consommé : pas rejoué à la rotation ou au retour
+        val missing = when { !granted(this, OVERLAY) -> OVERLAY; !granted(this, USAGE) -> USAGE; else -> null }
+        BoxLog.log("CONFIG", "Lien du téléphone « $host »" + (missing?.let { " : ${line(it)} à donner" } ?: " : tout est déjà autorisé"))
+        if (host == "autoriser" && missing != null) main.postDelayed({ if (!isFinishing) relayOpen(missing) }, 600)
+    }
+
+    /** Relais du téléphone : la liste des accès spéciaux si la TV la propose, sinon la page de l'appli. */
+    private fun relayOpen(perm: String) {
+        setRelay(perm)
+        if (!openList(perm, quiet = true)) ask(perm)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -93,7 +114,7 @@ class SetupActivity : Activity() {
 
     override fun onPause() { super.onPause(); main.removeCallbacks(refresh) }
 
-    override fun onNewIntent(intent: Intent?) { super.onNewIntent(intent); render() }
+    override fun onNewIntent(intent: Intent?) { super.onNewIntent(intent); handleLink(intent); render() }
 
     @Deprecated("Touche Retour de la télécommande")
     override fun onBackPressed() {
@@ -247,14 +268,17 @@ class SetupActivity : Activity() {
     }
 
     /** La liste « Accès spéciaux » (choisie à la main), quand la page de l'appli n'a pas suffi. */
-    private fun openList(perm: String) {
+    private fun openList(perm: String, quiet: Boolean = false): Boolean {
         val list = specialScreen(if (perm == OVERLAY) Settings.ACTION_MANAGE_OVERLAY_PERMISSION else Settings.ACTION_USAGE_ACCESS_SETTINGS,
             if (perm == OVERLAY) OVERLAY_WORDS else USAGE_WORDS)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (list == null || runCatching { startActivity(list) }.isFailure) {
-            android.widget.Toast.makeText(this, "Cette TV ne propose pas cet écran : suivez votre téléphone.", android.widget.Toast.LENGTH_LONG).show(); return
+            if (!quiet) android.widget.Toast.makeText(this, "Cette TV ne propose pas cet écran : suivez votre téléphone.", android.widget.Toast.LENGTH_LONG).show()
+            return false
         }
+        BoxLog.log("CONFIG", "${line(perm)} : liste ouverte (" + (list.component?.flattenToShortString() ?: list.action) + ")")
         asking = perm; askedAt = SystemClock.elapsedRealtime()
         main.removeCallbacks(watch); main.postDelayed(watch, 500)
+        return true
     }
 
     /** Relier le téléphone du parent (le code s'affiche par-dessus quand le téléphone le demande). */
