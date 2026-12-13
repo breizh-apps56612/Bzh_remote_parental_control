@@ -4,8 +4,8 @@
     "notes": "Nouveau : le mode simple (Réglages › Mode simple). Une phrase dit ce qui se passe à la maison et trois grands boutons changent avec l'activité : accorder une demande, envoyer un message, donner 15 minutes… La télécommande est en haut à gauche : tirez-la vers le bas. « Voir plus » ouvre le reste des réglages. Le mode habituel devient le mode avancé."
   },
   "box": {
-    "versionCode": 193,
-    "notes": "Version de test (recette) : sans service d'accessibilité ni écouteur de notifications, pour vérifier que l'installation passe sans blocage de Google Play Protect. Cette version ne protège pas."
+    "versionCode": 194,
+    "notes": "Version de test (recette) : nouveau nom de paquet, sans accessibilité ni écouteur de notifications, pour vérifier si Play Protect bloque le paquet ou son contenu. Cette version ne protège pas."
   },
   "enfant": {
     "versionCode": 11,

@@ -12,13 +12,13 @@ android {
         // Recette (gradle -Precette) : même code que la prod ; paquet, nom, icône et site de mise à jour à part.
         // versionCode + 1000 : toujours plus grand que les anciennes versions de recette (Android refuse de redescendre).
         val recette = providers.gradleProperty("recette").isPresent
-        if (recette) applicationIdSuffix = ".recette"
+        if (recette) applicationIdSuffix = ".essai"
         manifestPlaceholders["appLabel"] = if (recette) "Contrat parental TV (recette)" else "@string/app_name"
         minSdk = 23          // Android TV 6.0+ (Freebox Pop, mini 4K, Shield, Chromecast, Sony, Philips, TCL…)
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
-        versionCode = 193 + (if (recette) 1000 else 0)
-        versionName = "1.5.9-test"
+        versionCode = 194 + (if (recette) 1000 else 0)
+        versionName = "1.5.10-test"
     }
 
     // Recette : icône orange (src/recette/res remplace le fond de l'icône et la bannière de src/main)
