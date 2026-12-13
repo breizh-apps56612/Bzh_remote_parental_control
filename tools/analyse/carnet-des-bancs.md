@@ -291,6 +291,14 @@ sa branche.
   du premier coup au banc complet ; matrice (téléphone et TV 11), tour et site verts. Seuls rouges : la famille (même
   aller-retour de contrat, et le scénario « contrat de Léo sur l'enfant pas repris par la TV », même cause) et les groupes
   connus (minuit, arrêt forcé, redémarrage 27 → 60). Essai lu, fusionné.
+- 2026-12-13 · **Box 1.6.0 sans accessibilité** (branche `fonction/tv-sans-accessibilite`, commit 24af6c4 ; Play Protect
+  bloquait l'installation hors Play Store à cause du service d'accessibilité). Tests ciblés verts sur la branche (run
+  49056161412 : protection, accueil, famille, code parent, contournements revus). Sur `recette/simple`, même commit (run
+  49057495399) : seule la famille rouge, **même panne que la correction n° 1** (la tablette → TV : « Read timed out »
+  de 02:49:55 à 02:51:27, la TV ne reprend contrat et bonus qu'à son propre échange). Pas lié à la Box 1.6.0 (code de la
+  famille inchangé, vert sur la branche) : pas mélangé à cette correction. Recette publiée (Box 1196, téléphone 1219).
+  Nouveaux tests : manifeste sans permission bloquée par Play Protect, service de premier plan, accès « par-dessus » retiré
+  puis redonné (parent prévenu), arrêt forcé puis appli rouverte. Le Freebox Player POP reste à vérifier par Paul.
 
 ## File des corrections (toutes prises en parallèle par la tâche « Correction des rouges »)
 
