@@ -187,6 +187,16 @@ class SetupActivity : Activity() {
     }
 
     /**
+     * L'écran qui s'ouvrira est-il la liste de toutes les applis (et non la page de l'appli) ? C'est le cas quand rien
+     * n'accepte la page de l'appli, et dans les Paramètres d'Android TV (com.android.tv.settings), qui reçoivent
+     * l'adresse « package: » mais montrent quand même la liste (SystemAlertActivity, AppUsageAccessActivity).
+     */
+    private fun opensList(perm: String): Boolean {
+        val target = directPage(perm)?.resolveActivity(packageManager) ?: return true
+        return target.packageName == "com.android.tv.settings"
+    }
+
+    /**
      * Page de l'appli elle-même (interrupteur déjà sélectionné) : « package: » dans l'intention. Seul un écran qui
      * déclare accepter cette adresse la reçoit (sinon resolveActivity ne trouve rien et on prend la liste).
      */
@@ -234,10 +244,14 @@ class SetupActivity : Activity() {
     private fun permScreen(perm: String, n: Int) {
         header("Autorisation $n sur 2")
         root.addView(text(line(perm), 44f, bold = true), gap(36))
-        root.addView(text(if (perm == OVERLAY)
-            "Pour montrer « Temps écoulé » et le code parent par-dessus les applis. Appuyez sur OK, puis encore OK sur l'interrupteur : la TV revient ici toute seule."
-            else "Pour savoir quelle appli est ouverte et compter son temps. Rien n'est lu à l'écran, rien ne quitte la maison. Appuyez sur OK, puis encore OK sur l'interrupteur.",
-            21f, BoxUi.SOFT), gap(18))
+        val why = if (perm == OVERLAY) "Pour montrer « Temps écoulé » et le code parent par-dessus les applis."
+            else "Pour savoir quelle appli est ouverte et compter son temps. Rien n'est lu à l'écran, rien ne quitte la maison."
+        // Android TV ouvre souvent la liste de toutes les applis, même quand on demande la page de l'appli (Android TV 11,
+        // banc du 13/12/2026) : un OK de trop changerait alors l'accès de la première appli de la liste. On le dit.
+        val how = if (opensList(perm))
+            "Appuyez sur OK : une liste s'ouvre. Descendez avec les flèches jusqu'à « Contrat parental TV », puis OK. La TV revient ici toute seule."
+            else "Appuyez sur OK, puis encore OK sur l'interrupteur de « Contrat parental TV » : la TV revient ici toute seule."
+        root.addView(text("$why $how", 21f, BoxUi.SOFT), gap(18))
         val b = button("Autoriser", primary = true, size = 22f) { ask(perm) }
         root.addView(b, gap(30))
         root.addView(text(if (perm == OVERLAY) "Ensuite : « Données d'utilisation », pareil." else "Ensuite : relier votre téléphone.", 16f, BoxUi.MUTED), gap(26))

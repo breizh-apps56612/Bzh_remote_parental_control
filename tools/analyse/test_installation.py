@@ -65,6 +65,15 @@ def texte():
     return adb("exec-out", "cat", "/sdcard/ui.xml")
 
 
+def focus_sur_nous():
+    """La ligne qui a le focus dans les Paramètres est-elle celle de l'appli ? (uiautomator : nœud focused + ses textes)"""
+    xml = texte()
+    i = xml.find('focused="true"')
+    if i < 0: return False
+    debut = xml.rfind("<node", 0, i)
+    return "Contrat parental" in xml[debut:i + 1200]
+
+
 def attendre(cond, delai):
     fin = time.time() + delai
     while time.time() < fin:
@@ -98,7 +107,15 @@ for op, nom, n in ETAPES:
             break
     else:
         ligne("OK", "Installation %d : OK ouvre les Paramètres" % n, ouvert)
-        touche("DPAD_CENTER")      # OK sur l'interrupteur (sélectionné sur la page de l'appli)
+        # Comme le parent : sur la liste de toutes les applis (Android TV), descendre jusqu'à « Contrat parental TV »
+        # avant OK (un OK sur la première ligne changerait l'accès d'une autre appli). Juge : la ligne qui a le focus.
+        sur_nous = False
+        for _ in range(25):
+            if focus_sur_nous(): sur_nous = True; break
+            touche("DPAD_DOWN")
+        if not sur_nous:
+            ligne("INFO", "Installation %d : « Contrat parental TV » dans la liste" % n, "ligne pas trouvée avec les flèches (capture 00-installation-%d-parametres)" % n)
+        touche("DPAD_CENTER")      # OK sur « Contrat parental TV » (ou sur l'interrupteur de la page de l'appli)
         donne = attendre(lambda: accorde(op), 6)
         if donne:
             revenu = attendre(lambda: PKG in devant(), 10)

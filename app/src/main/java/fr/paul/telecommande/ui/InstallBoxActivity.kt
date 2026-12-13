@@ -221,7 +221,7 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
             // Deux autorisations, un écran chacune sur la TV : OK, puis OK sur l'interrupteur, la TV revient seule.
             // Étape KO sur la TV (« Votre téléphone prend le relais ») : le téléphone ouvre l'écran, ses flèches guident.
             Sub("protect", "Donner les deux autorisations",
-                "Sur la TV : OK sur « Autoriser », puis OK sur l'interrupteur ; la TV revient toute seule, deux fois. " +
+                "Sur la TV : OK sur « Autoriser », puis dans la liste qui s'ouvre, descendez jusqu'à « Contrat parental TV » et OK ; la TV revient toute seule, deux fois. " +
                     "Si la TV dit « Votre téléphone prend le relais » : touchez « Ouvrir l'écran sur la TV », puis avec les flèches en bas, " +
                     "descendez jusqu'à « Contrat parental TV », OK, et OK sur l'interrupteur. Cette ligne se coche toute seule.",
                 "Ouvrir l'écran sur la TV", { tv?.launchApp(BoxProtocol.RELAIS_SCHEME + "://autoriser") },
