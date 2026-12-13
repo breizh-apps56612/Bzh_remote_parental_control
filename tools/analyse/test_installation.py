@@ -65,13 +65,22 @@ def texte():
     return adb("exec-out", "cat", "/sdcard/ui.xml")
 
 
-def focus_sur_nous():
-    """La ligne qui a le focus dans les Paramètres est-elle celle de l'appli ? (uiautomator : nœud focused + ses textes)"""
+RESUMES = ("allowed", "not allowed", "autorisé", "non autorisé", "autorisée", "non autorisée")
+
+
+def rang_dans_la_liste(n):
+    """Comme le parent qui regarde la liste : à quelle ligne est « Contrat parental TV » ? (lignes = noms d'appli suivis
+    de « Allowed / Not allowed »). None si la liste n'est pas lisible. Le texte lu est gardé dans journaux/."""
     xml = texte()
-    i = xml.find('focused="true"')
-    if i < 0: return False
-    debut = xml.rfind("<node", 0, i)
-    return "Contrat parental" in xml[debut:i + 1200]
+    try:
+        os.makedirs(os.path.join(OUT, "journaux"), exist_ok=True)
+        with open(os.path.join(OUT, "journaux", "installation-%d-liste.xml" % n), "w") as f: f.write(xml)
+    except Exception: pass
+    textes = [t for t in re.findall(r'text="([^"]*)"', xml) if t.strip()]
+    lignes = [t for i, t in enumerate(textes[:-1]) if textes[i + 1].strip().lower() in RESUMES]
+    for i, t in enumerate(lignes):
+        if "Contrat parental" in t: return i
+    return None
 
 
 def attendre(cond, delai):
@@ -108,19 +117,20 @@ for op, nom, n in ETAPES:
     else:
         ligne("OK", "Installation %d : OK ouvre les Paramètres" % n, ouvert)
         # Comme le parent : sur la liste de toutes les applis (Android TV), descendre jusqu'à « Contrat parental TV »
-        # avant OK (un OK sur la première ligne changerait l'accès d'une autre appli). Juge : la ligne qui a le focus.
-        sur_nous = False
-        for _ in range(25):
-            if focus_sur_nous(): sur_nous = True; break
-            touche("DPAD_DOWN")
-        if not sur_nous:
-            ligne("INFO", "Installation %d : « Contrat parental TV » dans la liste" % n, "ligne pas trouvée avec les flèches (capture 00-installation-%d-parametres)" % n)
-        touche("DPAD_CENTER")      # OK sur « Contrat parental TV » (ou sur l'interrupteur de la page de l'appli)
+        # avant OK (un OK sur la première ligne changerait l'accès d'une autre appli). Rang lu sur l'écran (uiautomator).
+        rang = rang_dans_la_liste(n)
+        if rang is None:
+            ligne("INFO", "Installation %d : « Contrat parental TV » dans la liste" % n,
+                  "liste illisible (journaux/installation-%d-liste.xml) : pas d'OK, pour ne pas changer l'accès d'une autre appli" % n)
+            touche("BACK")
+        else:
+            for _ in range(rang): touche("DPAD_DOWN")   # le focus part de la première ligne
+        if rang is not None: touche("DPAD_CENTER")   # OK sur « Contrat parental TV »
         donne = attendre(lambda: accorde(op), 6)
         if donne:
             revenu = attendre(lambda: PKG in devant(), 10)
             capture("00-installation-%d-retour" % n)
-            if revenu: ligne("OK", "Installation %d : autorisé en deux OK, retour tout seul dans l'appli" % n, nom)
+            if revenu: ligne("OK", "Installation %d : autorisé à la télécommande (flèches jusqu'à l'appli, OK), retour tout seul" % n, "%s, %s ligne(s) plus bas" % (nom, rang))
             else: ligne("KO", "Installation %d : retour tout seul dans l'appli" % n, "autorisé mais la TV reste sur %s (capture 00-installation-%d-retour)" % (devant(), n))
         else:
             # Pas la page de l'appli sur cet Android (liste, ou interrupteur ailleurs) : Retour, l'appli propose le relais
