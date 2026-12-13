@@ -52,17 +52,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Cœur de la protection : activé par l'utilisateur dans Paramètres > Accessibilité -->
-        <service
-            android:name=".GuardService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/guard_service" />
-        </service>
 
 
         <receiver
