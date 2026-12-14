@@ -175,19 +175,42 @@ class SetupActivity : Activity() {
 
     /** Ouvre la page de l'autorisation : celle de l'appli si la TV la propose, sinon la liste (ou rien : relais). */
     private fun ask(perm: String) {
-        val direct = directPage(perm)
-        val opened = direct != null && runCatching { startActivity(direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-        val how = if (opened) "page de l'appli" else {
-            val list = specialScreen(if (perm == OVERLAY) Settings.ACTION_MANAGE_OVERLAY_PERMISSION else Settings.ACTION_USAGE_ACCESS_SETTINGS,
-                if (perm == OVERLAY) OVERLAY_WORDS else USAGE_WORDS)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (list != null && runCatching { startActivity(list) }.isSuccess) "liste (" + (list.component?.flattenToShortString() ?: list.action) + ")" else null
-        }
-        BoxLog.log("CONFIG", "${line(perm)} : " + (how ?: "aucun écran ne s'ouvre sur cette TV, relais du téléphone"))
+        val r = route(perm)
+        val opened = r.intent != null && runCatching { startActivity(r.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        val how = if (opened) r.kind.label + " (" + (r.intent?.component?.flattenToShortString() ?: r.intent?.action) + ")" else null
+        BoxLog.log("CONFIG", "${line(perm)} : " + (how ?: "aucun écran ne s'ouvre sur cette TV, relais du téléphone") + " · " + screensFound())
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("special_${line(perm)}", how ?: "aucun").apply()
         if (how == null) { setRelay(perm); render(); return }
         asking = perm; askedAt = SystemClock.elapsedRealtime()
         main.removeCallbacks(watch); main.postDelayed(watch, 500)
     }
+
+    /** Ce que « Autoriser » ouvrira : la page de l'appli, la liste de l'autorisation, l'écran « Applications », ou rien. */
+    private enum class Kind(val label: String) { PAGE("page de l'appli"), LIST("liste"), APPS("écran Applications"), NONE("aucun") }
+    private class Route(val kind: Kind, val intent: Intent?)
+
+    /**
+     * Le meilleur écran que cette TV laisse ouvrir pour [perm]. La Freebox Player POP (Android TV 10, journal du 14/12/2026)
+     * n'ouvre aucun écran « Données d'utilisation » (ni l'accès officiel, ni l'écran trouvé par son nom) : on ouvre alors
+     * l'écran « Applications » des Paramètres, d'où l'écran de l'appli décrit le chemin (au lieu de tout faire à la main).
+     */
+    private fun route(perm: String): Route {
+        directPage(perm)?.let { return Route(if (opensList(perm)) Kind.LIST else Kind.PAGE, it) }
+        specialScreen(if (perm == OVERLAY) Settings.ACTION_MANAGE_OVERLAY_PERMISSION else Settings.ACTION_USAGE_ACCESS_SETTINGS,
+            if (perm == OVERLAY) OVERLAY_WORDS else USAGE_WORDS)?.let { return Route(if (it.component?.className?.contains("SpecialAppAccess", true) == true) Kind.APPS else Kind.LIST, it) }
+        listOf(Settings.ACTION_APPLICATION_SETTINGS, Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS, Settings.ACTION_SETTINGS)
+            .map { Intent(it) }.firstOrNull { it.resolveActivity(packageManager) != null }?.let { return Route(Kind.APPS, it) }
+        return Route(Kind.NONE, null)
+    }
+
+    /** Écrans d'accès spéciaux des Paramètres de la TV (pour le journal : « (fermé) » = présent mais interdit aux applis). */
+    private fun screensFound(): String = runCatching {
+        listOf("com.android.tv.settings", "com.android.settings").flatMap { pkg ->
+            runCatching { packageManager.getPackageInfo(pkg, android.content.pm.PackageManager.GET_ACTIVITIES).activities?.toList() }.getOrNull().orEmpty()
+                .filter { a -> listOf("sage", "pecial", "verlay", "lert").any { a.name.contains(it, true) } }
+                .map { a -> a.name.substringAfterLast('.') + if (a.exported) "" else " (fermé)" }
+        }.distinct().joinToString().ifEmpty { "aucun écran d'accès spéciaux" }
+    }.getOrDefault("?")
 
     /**
      * L'écran qui s'ouvrira est-il la liste de toutes les applis (et non la page de l'appli) ? C'est le cas quand rien
@@ -251,9 +274,14 @@ class SetupActivity : Activity() {
             else "Pour savoir quelle appli est ouverte et compter son temps. Rien n'est lu à l'écran, rien ne quitte la maison."
         // Android TV ouvre souvent la liste de toutes les applis, même quand on demande la page de l'appli (Android TV 11,
         // banc du 13/12/2026) : un OK de trop changerait alors l'accès de la première appli de la liste. On le dit.
-        val how = if (opensList(perm))
-            "Appuyez sur OK : une liste s'ouvre. Descendez avec les flèches jusqu'à « Contrat parental TV », puis OK. La TV revient ici toute seule."
-            else "Appuyez sur OK, puis encore OK sur l'interrupteur de « Contrat parental TV » : la TV revient ici toute seule."
+        val how = when (route(perm).kind) {
+            Kind.PAGE -> "Appuyez sur OK, puis encore OK sur l'interrupteur de « Contrat parental TV » : la TV revient ici toute seule."
+            Kind.LIST -> "Appuyez sur OK : une liste s'ouvre. Descendez avec les flèches jusqu'à « Contrat parental TV », puis OK. La TV revient ici toute seule."
+            // Freebox : pas d'écran direct pour « Données d'utilisation » ; le chemin depuis « Applications », pas à pas
+            else -> "Cette TV n'a pas de raccourci pour cette autorisation. Appuyez sur OK : ses Paramètres s'ouvrent sur « Applications ». " +
+                "Descendez tout en bas jusqu'à « Accès spéciaux des applications » (ou « Autorisations supplémentaires »), puis « ${line(perm)} », " +
+                "puis « Contrat parental TV » et OK. La TV revient ici toute seule."
+        }
         root.addView(text("$why $how", 21f, BoxUi.SOFT), gap(18))
         val b = button("Autoriser", primary = true, size = 22f) { ask(perm) }
         root.addView(b, gap(30))
@@ -274,7 +302,7 @@ class SetupActivity : Activity() {
         root.addView(text("Votre téléphone prend le relais", 44f, bold = true), gap(14))
         root.addView(text("Sur votre téléphone, l'assistant d'installation (appli Contrat parental › Enfants › Ajouter la TV) ouvre l'écran sur la TV " +
             "et vous guide avec ses flèches. Cet écran se ferme tout seul dès que c'est autorisé.", 21f, BoxUi.SOFT), gap(16))
-        root.addView(text("À la main : Paramètres › Applications › Accès spéciaux des applications › ${line(perm)} › Contrat parental TV › Autoriser.",
+        root.addView(text("À la main : Paramètres › Applications › Accès spéciaux des applications (ou « Autorisations supplémentaires ») › ${line(perm)} › Contrat parental TV.",
             16f, BoxUi.MUTED), gap(14))
         val again = button("Réessayer avec la télécommande", primary = true, size = 20f) { ask(perm) }
         // Plus de bouton « Ouvrir la liste » : il n'ouvrait rien sur la Freebox (Paul, 14/12/2026) ; « Réessayer » prend le
