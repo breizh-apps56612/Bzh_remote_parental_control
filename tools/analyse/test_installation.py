@@ -165,9 +165,28 @@ else:
 # On reproduit ce qui compte : l'écran « Données d'utilisation » des Paramètres désactivé, l'appli doit le dire
 # (« pas de raccourci ») et OK doit quand même ouvrir les Paramètres (Applications / Accès spéciaux), puis revenir seule.
 COMPOSANT = "com.android.tv.settings/.device.apps.specialaccess.AppUsageAccessActivity"
-r = adb("shell", "pm", "disable-user", "--user", "0", COMPOSANT)
-if "disabled" not in r.lower() and "new state" not in r.lower():
-    ligne("INFO", "Installation façon Freebox (sans écran « Données d'utilisation »)", "non testable : écran des Paramètres pas désactivable ici (%s)" % r[:80])
+def resout():
+    """L'accès officiel « Données d'utilisation » mène-t-il encore à un écran ?"""
+    return "AppUsageAccess" in adb("shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.settings.USAGE_ACCESS_SETTINGS")
+
+
+def sh_err(*a):
+    try:
+        p = subprocess.run(["adb", "-s", TV, "shell", *a], capture_output=True, timeout=30)
+        return (p.stdout + p.stderr).decode(errors="replace").strip()
+    except subprocess.TimeoutExpired: return "délai dépassé"
+
+
+# Sans root d'abord (pm disable-user), sinon avec root (images Android TV sans Play Store : adb root permis), puis on rend la main.
+racine = False
+trace = sh_err("pm", "disable-user", "--user", "0", COMPOSANT)
+if resout():
+    subprocess.run(["adb", "-s", TV, "root"], capture_output=True, timeout=30); time.sleep(4)
+    subprocess.run(["adb", "-s", TV, "wait-for-device"], capture_output=True, timeout=60)
+    racine = True
+    trace += " / root : " + sh_err("pm", "disable", COMPOSANT)
+if resout():
+    ligne("INFO", "Installation façon Freebox (sans écran « Données d'utilisation »)", "non testable : écran des Paramètres pas désactivable ici (%s)" % trace[:110])
 else:
     adb("shell", "appops", "set", PKG, "GET_USAGE_STATS", "ignore")
     adb("shell", "am", "force-stop", PKG); time.sleep(1)
@@ -183,4 +202,7 @@ else:
     if PKG not in ouvert:
         revenu = attendre(lambda: PKG in devant(), 10)
         ligne("OK" if revenu else "KO", "Installation façon Freebox : retour tout seul dans l'appli une fois autorisé", "" if revenu else "la TV reste sur %s" % devant())
-    adb("shell", "pm", "enable", "--user", "0", COMPOSANT)
+    sh_err("pm", "enable", COMPOSANT); sh_err("pm", "enable", "--user", "0", COMPOSANT)
+if racine:
+    subprocess.run(["adb", "-s", TV, "unroot"], capture_output=True, timeout=30); time.sleep(4)
+    subprocess.run(["adb", "-s", TV, "wait-for-device"], capture_output=True, timeout=60)
