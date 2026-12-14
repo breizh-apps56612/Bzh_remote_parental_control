@@ -230,10 +230,10 @@ class InstallBoxActivity : AppCompatActivity(), PairingUi {
         )),
         Step("Relier au téléphone", listOf(
             Sub("pair", "Afficher le code sur la TV et relier",
-                "Un code s'affiche sur la TV, le téléphone le vérifie.",
+                "Touchez « Relier » : un code s'affiche sur la TV, tapez-le ici. C'est tout.",
                 "Relier", {
                     withContext(Dispatchers.Main) {
-                        BoxPairing.start(this@InstallBoxActivity, lifecycleScope, device) {
+                        BoxPairing.start(this@InstallBoxActivity, lifecycleScope, device, ready = boxUp) {
                             startActivity(Intent(this@InstallBoxActivity, BoxDashboardActivity::class.java).putExtra(BoxDashboardActivity.EXTRA_ID, device.id)); finish()
                         }
                     }

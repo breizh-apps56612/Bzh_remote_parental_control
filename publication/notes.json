@@ -1,11 +1,11 @@
 {
   "phone": {
-    "versionCode": 220,
-    "notes": "Installation de l'appli TV plus simple : « Ouvrir sur la TV » lance l'appli TV directement. Si la TV n'arrive pas à ouvrir le bon écran d'autorisation, « Ouvrir l'écran sur la TV » le fait depuis le téléphone, et les flèches de l'assistant guident jusqu'à l'interrupteur. L'appli TV ne demande plus l'accessibilité, mais deux autorisations (« Afficher par-dessus les autres applis » et « Données d'utilisation »)."
+    "versionCode": 221,
+    "notes": "Installation de l'appli TV plus simple : à la dernière étape, « Relier » demande directement le code affiché sur la TV, sans écran d'explication. « Ouvrir sur la TV » lance l'appli TV, et si la TV n'arrive pas à ouvrir le bon écran d'autorisation, « Ouvrir l'écran sur la TV » le fait depuis le téléphone, les flèches de l'assistant guident jusqu'à « Contrat parental TV »."
   },
   "box": {
-    "versionCode": 197,
-    "notes": "Installation plus simple : un écran par autorisation (« Afficher par-dessus les autres applis », puis « Données d'utilisation »). OK ouvre directement le bon interrupteur, encore OK l'active, et la TV revient toute seule dans l'appli. Si la TV n'ouvre pas le bon écran, elle le dit et votre téléphone prend le relais. Ensuite, l'accueil tient en trois grandes cartes, toutes faites pour la télécommande (plus de petit bouton à viser). L'appli n'utilise plus l'accessibilité : Google Play Protect ne bloque plus son installation. Ne sont plus possibles : la souris et la saisie de texte depuis le téléphone, et la lecture de la classification affichée à l'écran."
+    "versionCode": 198,
+    "notes": "Installation plus simple : un écran par autorisation (« Afficher par-dessus les autres applis », puis « Données d'utilisation »). OK ouvre directement le bon interrupteur, encore OK l'active, et la TV revient toute seule dans l'appli. Si la TV n'ouvre pas le bon écran, elle le dit et votre téléphone prend le relais (le bouton « Ouvrir la liste », qui ne marchait pas sur la Freebox, est retiré). Ensuite, l'accueil tient en trois grandes cartes, toutes faites pour la télécommande (plus de petit bouton à viser). L'appli n'utilise plus l'accessibilité : Google Play Protect ne bloque plus son installation. Ne sont plus possibles : la souris et la saisie de texte depuis le téléphone, et la lecture de la classification affichée à l'écran."
   },
   "enfant": {
     "versionCode": 11,

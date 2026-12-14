@@ -87,10 +87,13 @@ class SetupActivity : Activity() {
         if (host == "autoriser" && missing != null) main.postDelayed({ if (!isFinishing) relayOpen(missing) }, 600)
     }
 
-    /** Relais du téléphone : la liste des accès spéciaux si la TV la propose, sinon la page de l'appli. */
+    /**
+     * Relais du téléphone : le même chemin que « Autoriser » (la page demandée à Android, sinon l'écran trouvé par son
+     * nom). Avant (Box 1.6.1) : la liste d'abord, qui ne s'ouvrait pas sur la Freebox (Paul, 14/12/2026).
+     */
     private fun relayOpen(perm: String) {
         setRelay(perm)
-        if (!openList(perm, quiet = true)) ask(perm)
+        ask(perm)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -274,25 +277,10 @@ class SetupActivity : Activity() {
         root.addView(text("À la main : Paramètres › Applications › Accès spéciaux des applications › ${line(perm)} › Contrat parental TV › Autoriser.",
             16f, BoxUi.MUTED), gap(14))
         val again = button("Réessayer avec la télécommande", primary = true, size = 20f) { ask(perm) }
-        root.addView(LinearLayout(this).apply {
-            addView(again)
-            addView(button("Ouvrir la liste", size = 18f) { openList(perm) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(16) })
-        }, gap(28))
+        // Plus de bouton « Ouvrir la liste » : il n'ouvrait rien sur la Freebox (Paul, 14/12/2026) ; « Réessayer » prend le
+        // même chemin que « Autoriser », liste comprise quand la TV n'a que la liste.
+        root.addView(again, gap(28))
         again.requestFocus()
-    }
-
-    /** La liste « Accès spéciaux » (choisie à la main), quand la page de l'appli n'a pas suffi. */
-    private fun openList(perm: String, quiet: Boolean = false): Boolean {
-        val list = specialScreen(if (perm == OVERLAY) Settings.ACTION_MANAGE_OVERLAY_PERMISSION else Settings.ACTION_USAGE_ACCESS_SETTINGS,
-            if (perm == OVERLAY) OVERLAY_WORDS else USAGE_WORDS)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (list == null || runCatching { startActivity(list) }.isFailure) {
-            if (!quiet) android.widget.Toast.makeText(this, "Cette TV ne propose pas cet écran : suivez votre téléphone.", android.widget.Toast.LENGTH_LONG).show()
-            return false
-        }
-        BoxLog.log("CONFIG", "${line(perm)} : liste ouverte (" + (list.component?.flattenToShortString() ?: list.action) + ")")
-        asking = perm; askedAt = SystemClock.elapsedRealtime()
-        main.removeCallbacks(watch); main.postDelayed(watch, 500)
-        return true
     }
 
     /** Relier le téléphone du parent (le code s'affiche par-dessus quand le téléphone le demande). */

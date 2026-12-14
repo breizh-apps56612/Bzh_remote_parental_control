@@ -22,15 +22,19 @@ import kotlinx.coroutines.launch
  */
 object BoxPairing {
 
-    fun start(a: Activity, scope: LifecycleCoroutineScope, device: Device, done: () -> Unit) {
+    /**
+     * [ready] : l'appli TV est déjà ouverte et protégée (assistant d'installation, étape « Relier ») : on demande
+     * directement le code, sans écran d'explication (demande de Paul du 14/12/2026 : « c'est cette étape qu'il faut
+     * rendre plus simple »).
+     */
+    fun start(a: Activity, scope: LifecycleCoroutineScope, device: Device, ready: Boolean = false, done: () -> Unit) {
         // Appareil d'enfant trouvé sur le Wi-Fi : son appli est déjà ouverte, on passe directement au code
-        if (device.isChildDevice) { Ui.createPinIfNeeded(a) { askCode(a, scope, device, done) }; return }
+        if (device.isChildDevice || ready) { Ui.createPinIfNeeded(a) { askCode(a, scope, device, done) }; return }
         AlertDialog.Builder(a)
             .setTitle("Appli TV")
             .setMessage(
-                "1. Sur la TV, installez « Contrat parental TV » et ouvrez-la.\n" +
-                    "2. Activez la protection (une seule étape, guidée à l'écran).\n" +
-                    "3. Appuyez sur « Continuer » : un code s'affichera sur la TV."
+                "1. Sur la TV, ouvrez « Contrat parental TV » et donnez les deux autorisations demandées à l'écran.\n" +
+                    "2. Appuyez sur « Continuer » : un code s'affiche sur la TV, tapez-le ici."
             )
             .setPositiveButton("Continuer") { _, _ -> Ui.createPinIfNeeded(a) { askCode(a, scope, device, done) } }
             .setNegativeButton("Annuler", null)

@@ -17,8 +17,8 @@ android {
         minSdk = 21          // Android 5.0 : ~99 % des appareils en circulation
         targetSdk = 34
         // Numéro de version fixé ici (et non par GitHub) : on l'augmente à chaque publication.
-        versionCode = 220 + (if (recette) 1000 else 0)
-        versionName = "2.8.4"
+        versionCode = 221 + (if (recette) 1000 else 0)
+        versionName = "2.8.5"
         vectorDrawables.useSupportLibrary = true
     }
 
