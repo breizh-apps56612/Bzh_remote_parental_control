@@ -159,3 +159,28 @@ else:
     xml = texte(); capture("00-installation-3-telephone")
     if "Reliez votre téléphone" in xml: ligne("OK", "Installation : écran « Reliez votre téléphone » après les autorisations", "")
     else: ligne("KO", "Installation : écran « Reliez votre téléphone » après les autorisations", "absent (capture 00-installation-3-telephone), devant : %s" % devant())
+
+# ---------- Comme sur la Freebox Player POP (journal du 14/12/2026) : aucun écran « Données d'utilisation » ouvrable ----------
+# On ne peut pas installer le système de la Freebox sur un émulateur (ni Oqee : Play Store seulement, pas d'APK libre).
+# On reproduit ce qui compte : l'écran « Données d'utilisation » des Paramètres désactivé, l'appli doit le dire
+# (« pas de raccourci ») et OK doit quand même ouvrir les Paramètres (Applications / Accès spéciaux), puis revenir seule.
+COMPOSANT = "com.android.tv.settings/.device.apps.specialaccess.AppUsageAccessActivity"
+r = adb("shell", "pm", "disable-user", "--user", "0", COMPOSANT)
+if "disabled" not in r.lower() and "new state" not in r.lower():
+    ligne("INFO", "Installation façon Freebox (sans écran « Données d'utilisation »)", "non testable : écran des Paramètres pas désactivable ici (%s)" % r[:80])
+else:
+    adb("shell", "appops", "set", PKG, "GET_USAGE_STATS", "ignore")
+    adb("shell", "am", "force-stop", PKG); time.sleep(1)
+    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1", t=60); time.sleep(4)
+    xml = texte(); capture("00-installation-freebox-ecran")
+    if "pas de raccourci" in xml: ligne("OK", "Installation façon Freebox : l'écran dit qu'il n'y a pas de raccourci et donne le chemin", "")
+    else: ligne("KO", "Installation façon Freebox : l'écran dit qu'il n'y a pas de raccourci et donne le chemin", "texte absent (capture 00-installation-freebox-ecran)")
+    touche("DPAD_CENTER"); time.sleep(2)
+    ouvert = devant(); capture("00-installation-freebox-parametres")
+    if PKG not in ouvert: ligne("OK", "Installation façon Freebox : OK ouvre quand même les Paramètres", ouvert)
+    else: ligne("KO", "Installation façon Freebox : OK ouvre quand même les Paramètres", "rien ne s'ouvre (capture 00-installation-freebox-parametres)")
+    adb("shell", "appops", "set", PKG, "GET_USAGE_STATS", "allow")   # le parent a suivi le chemin jusqu'à l'interrupteur
+    if PKG not in ouvert:
+        revenu = attendre(lambda: PKG in devant(), 10)
+        ligne("OK" if revenu else "KO", "Installation façon Freebox : retour tout seul dans l'appli une fois autorisé", "" if revenu else "la TV reste sur %s" % devant())
+    adb("shell", "pm", "enable", "--user", "0", COMPOSANT)
